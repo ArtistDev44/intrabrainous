@@ -1,0 +1,77 @@
+---
+import '@fontsource/press-start-2p/latin-400.css';
+import '@fontsource/press-start-2p/latin-ext-400.css';
+import '@fontsource/vt323/latin-400.css';
+import '@fontsource/vt323/latin-ext-400.css';
+import '../styles/pixel.css';
+import { siteConfig } from '../config.ts';
+import { getAlternates, ogLocales, type Locale } from '../i18n/index.ts';
+import { parseSiteNoindex, resolveSeo, type LayoutProps } from '../lib/seo.ts';
+
+type Props = LayoutProps;
+
+const seo = await resolveSeo(Astro.props, {
+  site: Astro.site?.href,
+  base: import.meta.env.BASE_URL,
+  // Preserve request encoding; Astro.url normalizes repeated percent encoding.
+  url: new URL(Astro.request.url),
+  mode: import.meta.env.DEV ? 'dev' : Astro.isPrerendered ? 'build' : 'server',
+  siteNoindex: parseSiteNoindex(import.meta.env['SITE_NOINDEX']),
+  socialImages: siteConfig.socialImages,
+  siteName: siteConfig.name,
+  author: siteConfig.author,
+  mod: siteConfig.mod,
+});
+
+const locale: Locale = seo.lang === 'en' ? 'en' : 'fr';
+const alternates = Astro.site ? getAlternates(Astro.site, import.meta.env.BASE_URL, Astro.url.pathname) : [];
+const ogLocale = ogLocales[locale];
+const ogLocaleAlternate = ogLocales[locale === 'fr' ? 'en' : 'fr'];
+---
+
+<!doctype html>
+<html lang={seo.lang} dir={seo.dir}>
+  <head
+    data-starter-page-v1={seo.pagePolicy ? JSON.stringify(seo.pagePolicy) : undefined}
+    data-starter-social-v1={seo.generatedImageUrl}
+  >
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>{seo.title}</title>
+    <meta name="generator" content={Astro.generator} />
+    <link rel="icon" href={seo.faviconHref} />
+    <link rel="apple-touch-icon" href={`${import.meta.env.BASE_URL}apple-touch-icon.png`} />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content={seo.description} />
+    {seo.canonicalUrl && <link rel="canonical" href={seo.canonicalUrl} />}
+    {
+      !seo.robotsNoindex &&
+        alternates.map((alternate) => <link rel="alternate" hreflang={alternate.hreflang} href={alternate.href} />)
+    }
+    {seo.robotsNoindex && <meta name="robots" content="noindex" />}
+    {seo.social && (
+      <>
+        <meta property="og:type" content="website" />
+        <meta property="og:url" content={seo.social.url} />
+        <meta property="og:title" content={seo.title} />
+        <meta property="og:description" content={seo.description} />
+        {seo.siteName !== undefined && <meta property="og:site_name" content={seo.siteName} />}
+        <meta property="og:locale" content={ogLocale} />
+        <meta property="og:locale:alternate" content={ogLocaleAlternate} />
+        <meta property="og:image" content={seo.social.imageUrl} />
+        <meta property="og:image:alt" content={seo.social.imageAlt ?? seo.title} />
+        <meta name="twitter:card" content="summary_large_image" />
+      </>
+    )}
+    {seo.jsonLd && <script type="application/ld+json" is:inline set:html={seo.jsonLd} />}
+  </head>
+  <body>
+    <slot />
+    <div class="camera" aria-hidden="true">
+      <div class="camera-flou"></div>
+      <div class="camera-lignes"></div>
+      <div class="camera-barre"></div>
+      <div class="camera-rayure"></div>
+    </div>
+  </body>
+</html>

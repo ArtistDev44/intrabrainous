@@ -1,0 +1,194 @@
+# DEAD SIGNAL — origine des ressources livrées (tools/provenance.py --declare)
+# STATUT empreinte_sha256 chemin | source
+# Publiables : ORIGINAL, CC0, PUBLIC_DOMAIN. Tout le reste bloque package.sh --workshop,
+# sauf l'image approuvée par EXCEPTIONS dans tools/provenance.py.
+ORIGINAL 3b94244ee955729905b714dd41074886bd3b6658af7f2df00906274f8271cc05 files/maps/antidote.gdsmap | tools/map_antidote/carte_antidote.py
+ORIGINAL d1e075556824563542930a5f0efc0ad33fbcd3b31dde11b6f782dfa6263dd319 files/maps/quarantine.gdsmap | tools/map_antidote/carte_quarantaine.py, carte construite de zéro
+ORIGINAL 7af45253b62658df090a1562cbf3fb13d3c28ee93557192310ecb67744524f09 files/metadata | fiche du mod, écrite à la main
+ORIGINAL 1e1902ad7a5e22549be2e7ea46ddf26aa36a0ebd3e0d689d6b910d57302d7b89 files/music/ds_ambience_calm.ogg | tools/generate_audio.py
+ORIGINAL 9e9440b622331349b18e174db7db74de0a24ff14f925a537776783dc74cf4ea0 files/music/ds_ambience_combat.ogg | tools/generate_audio.py
+ORIGINAL 189ed3b6bc8977a88635de1c03cb99bbbe8dd69c58c7eede55fdf49e09d500b1 files/music/ds_ambience_tank.ogg | tools/generate_audio.py
+ORIGINAL 3db04925a2b804f17eabb9ccd72ebfa4d0b79d9a0f7e485550f40d8f2fe2b964 files/music/ds_silence.ogg | une seconde de silence (ffmpeg anullsrc)
+ORIGINAL 3612331948a4311d4f827cc32a82c693627339907cc4add37be4a36f203adcb2 files/sounds/ambience/ds_amb_branche.ogg | tools/generate_ambiance_audio.py, synthèse
+ORIGINAL 72e9e3035a673600f897bedbb02d341aa0bacf48f256878deb6d8d16aedc81d3 files/sounds/ambience/ds_amb_carillon.ogg | tools/generate_ambiance_audio.py, synthèse
+ORIGINAL 97ecee57d850f8b63343c4998c7ba00dde47184b8f7abbd2f7f2d74ebec3a4c0 files/sounds/ambience/ds_amb_chouette.ogg | tools/generate_ambiance_audio.py, synthèse
+ORIGINAL 55da1fac44c1146426b5409430e5bd10d08b1b381a4448417fbae1e07424ba58 files/sounds/ambience/ds_amb_corbeau.ogg | tools/generate_ambiance_audio.py, synthèse
+ORIGINAL 14abd9414cf2a4f71261b05f55feea55bf77c1c1bcd22f3edd02778d9ff4d28b files/sounds/ambience/ds_amb_hopital.ogg | tools/generate_ambiance_audio.py, synthèse
+ORIGINAL 6c383069661f8f29f3efd3f97b1f0ee8f53543e168dd998455d83350f7afa8da files/sounds/ambience/ds_amb_klaxon.ogg | tools/generate_ambiance_audio.py, synthèse
+ORIGINAL c1fb90e88a064eb85b085fcc3be129f65100436c5fe6272609dbeadefbbf5ace files/sounds/ambience/ds_amb_moniteur.ogg | tools/generate_ambiance_audio.py, synthèse
+ORIGINAL 6d841b3fd851b0671da0647679352a0e6450d135c2323b064f444e2d5e63dd02 files/sounds/ambience/ds_amb_rame.ogg | tools/generate_ambiance_audio.py, synthèse
+ORIGINAL a1585d196911fdbbbeeebde4c88961d1ba95a338053b6153d913b4fd7fa5b086 files/sounds/ambience/ds_amb_tunnel.ogg | tools/generate_ambiance_audio.py, synthèse
+ORIGINAL 0f838e16525d011fdcb5d07f00da3d55a252bc489e92152eef6943ec5308e93c files/sounds/ambience/ds_creak_1.ogg | tools/generate_audio.py
+ORIGINAL 69bfebdbcf60690e1a38417f12d5a24b0c237be138dd3441212c9e899bbbe687 files/sounds/ambience/ds_creak_2.ogg | tools/generate_audio.py
+ORIGINAL b8eafd24050b262c1737451a90d03989c45e34e2dfa0a53fdb87116252910077 files/sounds/ambience/ds_distant_1.ogg | tools/generate_audio.py
+ORIGINAL 0c513e5a64940433ea2b0a80b2abbde2a7a10697284e30ca7ef372a42f247c9e files/sounds/ambience/ds_wind_loop.ogg | tools/generate_audio.py
+ORIGINAL f9abedfd874ea9f8cddcdd77391a0f0abb040987d1cd6e3b7904c536cf8a7038 files/sounds/player/ds_empty_click.ogg | tools/generate_audio.py
+ORIGINAL cceb4ec61440695d735352afe76998f6d9d9071276e2bd2721f5e62614de7efe files/sounds/player/ds_low_ammo.ogg | tools/generate_audio.py
+ORIGINAL a1724f15482d73b31d98753172423c76837c63ec0682414797ab7ff2d2847ef8 files/sounds/player/ds_pickup_ammo.ogg | tools/generate_audio.py
+ORIGINAL 54e24279805bd382def983434ff1dd6306554d3c6ea71328bcca87ff87edd2f9 files/sounds/player/ds_player_death.ogg | tools/generate_audio.py
+ORIGINAL 67232077e51278d84ac3dd241ff4083d298027acbafa3102fa25352460efe975 files/sounds/ui/ds_ui_back.ogg | tools/generate_audio.py
+ORIGINAL d2235a2563f6493d9f2417447e4f55a9d6342689656b854e5922b0ea9b886792 files/sounds/ui/ds_ui_confirm.ogg | tools/generate_audio.py
+ORIGINAL a375efa45c64d1d98e0582d62240b197e2b3fd0746c0887b1dc2f5d031c923f7 files/sounds/ui/ds_ui_error.ogg | tools/generate_audio.py
+ORIGINAL ab774f9837620db17c37271e57225565b878bc4ca0de09ac201bb4a93a7d651c files/sounds/ui/ds_ui_hover.ogg | tools/generate_audio.py
+ORIGINAL d6c3b19027057413986782d246efe92dba7bdbe3d89f359e9569958f35e0363a files/sounds/waves/ds_emitter_alarm.ogg | tools/generate_audio.py
+ORIGINAL 91d7ea8f29d131b0cfb432fa7ac3011ea3dceafac0e929542ea4e1d1b5ea4f7c files/sounds/waves/ds_emitter_pulse.ogg | tools/generate_audio.py
+ORIGINAL 7e4b78d90f2592f83983d7e97cb8216bdd2500632a2c958b67dac1618f024c88 files/sounds/waves/ds_horde_over.ogg | tools/generate_horde_audio.py
+ORIGINAL acf9ab1d5b504e45904a68f3061f3b7d6edcb1483d565d8ee57859c50ee10069 files/sounds/waves/ds_horde_rumble.ogg | tools/generate_horde_audio.py
+ORIGINAL 7a5bab5beef2a8b9280cc5ceee33f7485946e6f06be42f4abad468c60381f8ef files/sounds/waves/ds_horde_tremor.ogg | tools/generate_horde_audio.py
+ORIGINAL 6422bd2a9d10cbcbe719a96fc22843f1faba839b929821dff9ba469cd3f8cf8d files/sounds/waves/ds_horde_wave.ogg | tools/generate_horde_audio.py
+ORIGINAL 88134b4154ead2a52efd0141e1250f3f4409ec770c79f1991805758f2788fcfa files/sounds/waves/ds_spawn_distant.ogg | tools/generate_audio.py
+ORIGINAL ad738adb92daffd0ae702b19988fb3f58ed8d838c0988d40b7256627c65b8e28 files/sounds/waves/ds_wave_end.ogg | tools/generate_audio.py
+ORIGINAL 64aa223dc866df06fdb6383d8845597fc47994ec4672a23186c333785a0cf1ac files/sounds/waves/ds_wave_start.ogg | tools/generate_audio.py
+ORIGINAL 6beb5587c50bd2fdc78bd04086471f46149715ff1e55f473a1861a9960e5bc62 files/sounds/weapons/ds_xbow_draw.ogg | tools/generate_crossbow.py, entièrement calculé
+ORIGINAL 9437fbbed97c3814291a7b668178a541e6f176b51fd0d69978c744526445f269 files/sounds/weapons/ds_xbow_fire.ogg | tools/generate_crossbow.py, entièrement calculé
+ORIGINAL d19716f429f41ee8cdc9a0456a5f00aa4baedcbf34c9064198690ebc7dad9003 files/sounds/weapons/ds_xbow_latch.ogg | tools/generate_crossbow.py, entièrement calculé
+ORIGINAL e9a48d5e4d579081ebde70f1992998dad8fd7418192f57e59113017d8aca70c9 files/sounds/weapons/ds_xbow_nock.ogg | tools/generate_crossbow.py, entièrement calculé
+ORIGINAL e4b9ebc59984dc47c03e0ea5925a23d03b4713388543e4a84171c9a93082192d files/sounds/zombies/ds_attack_normal.ogg | tools/generate_audio.py
+ORIGINAL bcb0f9192d9bc8b7af03de59205e1a6ae23174a19d359d39e510b082877a53b4 files/sounds/zombies/ds_attack_sprinter.ogg | tools/generate_audio.py
+ORIGINAL 2844d5b78e3b26049025ce186d8710740640fac3b1efaa19e34dad20089a67b1 files/sounds/zombies/ds_attack_tank.ogg | tools/generate_audio.py
+ORIGINAL 03d26892c800a9dd2b1149e78675cdd389feae6ffeb6dd67c090a73f48a35f45 files/sounds/zombies/ds_boss_blinde_attack.ogg | tools/generate_boss_audio.py
+ORIGINAL 5321ea606512b3cfc5a2736dd1d3f0ddc53732b7e500b63c0c459fe5d7118744 files/sounds/zombies/ds_boss_blinde_death.ogg | tools/generate_boss_audio.py
+ORIGINAL 20b4d5771e30f47f9c5a6f15b7dd05336179474a5999cad8cc1fe0de43a67476 files/sounds/zombies/ds_boss_blinde_hurt.ogg | tools/generate_boss_audio.py
+ORIGINAL 3ddc9507f3f4bb2fce569b4f68d8c79a93ced564d318b10d3f47f9fbb7fd8a5a files/sounds/zombies/ds_boss_blinde_idle.ogg | tools/generate_boss_audio.py
+ORIGINAL 2f7fa1cee160a4a7028f1dbb33991eeb00f250033a4fef96085eca9d2846a427 files/sounds/zombies/ds_boss_blinde_spawn.ogg | tools/generate_boss_audio.py
+ORIGINAL be07ac76c9cf6c0c8196700b2a599a84eb3e67d797ac8490143759ae470e3a81 files/sounds/zombies/ds_boss_boucher_attack.ogg | tools/generate_boss_audio.py
+ORIGINAL 7a9a5ad3e6b533e9306038d7dae34c2b3274c1d1c603b40d9fced320e29bd44d files/sounds/zombies/ds_boss_boucher_death.ogg | tools/generate_boss_audio.py
+ORIGINAL 2b50fcabb6b212f4240964fee5389d6d51f717bf1d09a65a4a700ec08f9c113b files/sounds/zombies/ds_boss_boucher_hurt.ogg | tools/generate_boss_audio.py
+ORIGINAL 1dc242a06885b0c37e7d4257249e3e29db46424a5a93bc7cfb703e7201e0be57 files/sounds/zombies/ds_boss_boucher_idle.ogg | tools/generate_boss_audio.py
+ORIGINAL 84e1053338c53bedcd46205f1255222f3f96ea8806a27d7e2386085a87e2ac8a files/sounds/zombies/ds_boss_boucher_spawn.ogg | tools/generate_boss_audio.py
+ORIGINAL 21f82e553ebeeefa190d7c01c6f7fd675c85564c9b29f2740f4e578053988770 files/sounds/zombies/ds_boss_brumeux_attack.ogg | tools/generate_boss_audio.py
+ORIGINAL bea7c05ad42b1e44d27066a23b54655eb52af3622187cb1646fe96064ae2dd4f files/sounds/zombies/ds_boss_brumeux_death.ogg | tools/generate_boss_audio.py
+ORIGINAL f1a77f8815a4f55c112ce3801ac09bc597e5be4aa870ac3bb5b3dac21e0a3d83 files/sounds/zombies/ds_boss_brumeux_hurt.ogg | tools/generate_boss_audio.py
+ORIGINAL 0b9dbcbacd7e6d2e3bc3f9c37998003dd3a69593697ef2dd987cdf52bb9bf0a3 files/sounds/zombies/ds_boss_brumeux_idle.ogg | tools/generate_boss_audio.py
+ORIGINAL 6ec29abaf161eeb9bce4d45994f0e4c4d5a3056ef75612d08c37eb19158846bb files/sounds/zombies/ds_boss_brumeux_spawn.ogg | tools/generate_boss_audio.py
+ORIGINAL cfd675f0f2d06729dd21f85351874ec1fcf720c127e20a1f2e0f03471b103961 files/sounds/zombies/ds_boss_couveuse_attack.ogg | tools/generate_boss_audio.py
+ORIGINAL 5613959de646b0fcd29b628107d7efafb37e238363665b2370c90dd0737a521b files/sounds/zombies/ds_boss_couveuse_death.ogg | tools/generate_boss_audio.py
+ORIGINAL be53554b669468044c940065ba3a94edde855adfc48676c64083711b50ae4c66 files/sounds/zombies/ds_boss_couveuse_hurt.ogg | tools/generate_boss_audio.py
+ORIGINAL 6bd88987568c9cb6289036eb6d3cb82659700a4ee630e2911a78068dd6ec798c files/sounds/zombies/ds_boss_couveuse_idle.ogg | tools/generate_boss_audio.py
+ORIGINAL b3eaaf89f9580c89c8ab1b70d6ba45c55220d9d3f0e7af12a4ceddc405e01462 files/sounds/zombies/ds_boss_couveuse_spawn.ogg | tools/generate_boss_audio.py
+ORIGINAL 73abab6c1b04c4c47107cf7d7809b1aab2497672b3e6eb30c3a1629e1f90e14e files/sounds/zombies/ds_boss_ecorche_attack.ogg | tools/generate_boss_audio.py
+ORIGINAL acc6eb7106e88468c1e8ce1734d9517539f98637def998f76ec788a431de37f8 files/sounds/zombies/ds_boss_ecorche_death.ogg | tools/generate_boss_audio.py
+ORIGINAL 9c3684647bcf59b9e9886b7d2e0df87d61ecd6d2d34e8b43f71af777dfd397b9 files/sounds/zombies/ds_boss_ecorche_hurt.ogg | tools/generate_boss_audio.py
+ORIGINAL f650d8fe63ccc9b7e168236ab8262e6dcb9ed6423279d7695ac22c2c91693f2e files/sounds/zombies/ds_boss_ecorche_idle.ogg | tools/generate_boss_audio.py
+ORIGINAL 4da1b0f8829623878fdc63de4a0264c1c6fa6f757078e15c153ad74423027d17 files/sounds/zombies/ds_boss_ecorche_spawn.ogg | tools/generate_boss_audio.py
+ORIGINAL 88429cb28240cfb69d2b6af912ab92de406ecb651b8a714ffa0684cc131ce491 files/sounds/zombies/ds_boss_goule_attack.ogg | tools/generate_boss_audio.py
+ORIGINAL 433c5ef7e84b660c8e446b54304401b828299af09c042748efde10645152f064 files/sounds/zombies/ds_boss_goule_death.ogg | tools/generate_boss_audio.py
+ORIGINAL a036b82db16cf732dc6a37c2a40c688da8b486de8cb5ff69477b983226b39787 files/sounds/zombies/ds_boss_goule_hurt.ogg | tools/generate_boss_audio.py
+ORIGINAL 3708981ce6b8fd83ff4305570c719770cd4ed76d323d0b6dfdddb7a762b9c703 files/sounds/zombies/ds_boss_goule_idle.ogg | tools/generate_boss_audio.py
+ORIGINAL 77297b4405cf7986f624fdd5e211d671fd3b61d46357456c8b9e610385072960 files/sounds/zombies/ds_boss_goule_spawn.ogg | tools/generate_boss_audio.py
+ORIGINAL 44c3d2a5db25f6d5b142ef734c026889f895e5f59d925ea92b6b2f2f828b8ec6 files/sounds/zombies/ds_boss_sonneur_attack.ogg | tools/generate_boss_audio.py
+ORIGINAL eb8ae7f98ba647ba81798c780817bab6144c9494c66242b05cbb6b9570bba3ab files/sounds/zombies/ds_boss_sonneur_death.ogg | tools/generate_boss_audio.py
+ORIGINAL 61cd0eb3871d747e604eabb8155f2d54f30504a2230010aed52b0d825078c269 files/sounds/zombies/ds_boss_sonneur_hurt.ogg | tools/generate_boss_audio.py
+ORIGINAL d979d69d6b5bb28506872a6a52d28fbc2a6f0ff971467eaaed57aa6b1747e93b files/sounds/zombies/ds_boss_sonneur_idle.ogg | tools/generate_boss_audio.py
+ORIGINAL 7c6ae37b10a398bfad0581d5f9d4d6039a80910cb7d167530ff399515c3d9fb9 files/sounds/zombies/ds_boss_sonneur_spawn.ogg | tools/generate_boss_audio.py
+ORIGINAL ffbab16df5f31daa027df4adf9f9378a51391eeffe39a3773ac09d9f696c3b4d files/sounds/zombies/ds_death_normal.ogg | tools/generate_audio.py
+ORIGINAL 62555f3088910bc4a80870c08e389b211028030cb6252b28b766050307c317a3 files/sounds/zombies/ds_death_sprinter.ogg | tools/generate_audio.py
+ORIGINAL 410d8bc5f3baa61d27ffd44ae8d41dd333f4258881e5a493bd32cda82679c475 files/sounds/zombies/ds_death_tank.ogg | tools/generate_audio.py
+ORIGINAL 1df0e85a289928f9de08cfa3461a9f25e0d4c3bfa8f61abc1bdba1e4ddc58a32 files/sounds/zombies/ds_exploder_burst.ogg | tools/generate_audio.py
+ORIGINAL 55492add152077bb32db2642af9dd85d76563677ab41a5951354b2398fda0873 files/sounds/zombies/ds_exploder_fuse.ogg | tools/generate_audio.py
+CC0 5ca3950ccfdd07e94bded4dae8ee42e958641405bfc4d3ed0eb4172b456e1093 files/sounds/zombies/ds_external_bellow_tank.ogg | voir LICENSES.md, Voix externes
+CC0 4e5cde868a04f5c117edd7c76b409ef24fc27742a86168da965fdbc9303fb221 files/sounds/zombies/ds_external_bubble_spitter.ogg | voir LICENSES.md, Voix externes
+CC0 44cf8be641a3f4d407896e6e624a04e0b90376822b21c4ae85f6f4a48bc0f819 files/sounds/zombies/ds_external_death_exploder.ogg | voir LICENSES.md, Voix externes
+CC0 cb205e55ffb1c10a735ff59fa9d4ad6b305549d75e668530e823babec567eb0e files/sounds/zombies/ds_external_death_normal.ogg | voir LICENSES.md, Voix externes
+CC0 ca282d1d6f1c158f8105f63e2c0591b9c2000dedec68c1c0eb217781746e878c files/sounds/zombies/ds_external_death_screamer.ogg | voir LICENSES.md, Voix externes
+CC0 f0ae86a9eb33030e32a5c3f272fb34cc3124f97410a7461134a975fed64a4573 files/sounds/zombies/ds_external_death_sprinter.ogg | voir LICENSES.md, Voix externes
+CC0 444356820f4a08c70e5349e961acd050fdd29c7f44b743163c0381efee50ef0b files/sounds/zombies/ds_external_death_tank.ogg | voir LICENSES.md, Voix externes
+CC0 c95df27adfa846833a3b065213bd5831b888cf249ede62126ee43652ef2af529 files/sounds/zombies/ds_external_gargle2_spitter.ogg | voir LICENSES.md, Voix externes
+CC0 0a898fc8dc8aeda8a913702282c519a5e45d5e73754a0db491ce52d952c1ad5f files/sounds/zombies/ds_external_gargle_spitter.ogg | voir LICENSES.md, Voix externes
+CC0 b5fa39d33ec30f819bbe30a46cbe49ca02a797f91f414317969b7c947598b07e files/sounds/zombies/ds_external_groan_normal.ogg | voir LICENSES.md, Voix externes
+CC0 2ba0cc70475a49eef63aae7d1b1628392f66dfca264ca3ba5fbc7281e6cf8600 files/sounds/zombies/ds_external_growl_normal.ogg | voir LICENSES.md, Voix externes
+CC0 e6385f02255d91ba833284d84baa35bfec08bf590fc6ae221f9b0511aea18df3 files/sounds/zombies/ds_external_growl_sprinter.ogg | voir LICENSES.md, Voix externes
+CC0 f3554dab644a17bf29d9b490585a51006672381e2bf57abd5e5a2e797788eb9f files/sounds/zombies/ds_external_growl_tank.ogg | voir LICENSES.md, Voix externes
+CC0 5e850bccf21d893242c29658e3187c120846f6dd0456cd45eb5bdac4fc09d3f5 files/sounds/zombies/ds_external_howl_screamer.ogg | voir LICENSES.md, Voix externes
+CC0 3632d0b92b598061689d2ac9b9db0a26cf01089f0ec3a2637d59a4bcc62dcb7e files/sounds/zombies/ds_external_huff_exploder.ogg | voir LICENSES.md, Voix externes
+CC0 80e3d5c1f712f1fd2047f4385b4c74ac657fa4b4d2181b1d767720880de256e0 files/sounds/zombies/ds_external_keen_screamer.ogg | voir LICENSES.md, Voix externes
+PUBLIC_DOMAIN 7d318e83625dcab446e1d0bef61f5f3b223ccffad17a9d7fe17c3a797779cb09 files/sounds/zombies/ds_external_moan_normal.ogg | voir LICENSES.md, Voix externes
+PUBLIC_DOMAIN 77261bb0b007c090ca4a5a653d74be3ae652bd7b14480b53988c4e0ef4a3c3c5 files/sounds/zombies/ds_external_moan_tank.ogg | voir LICENSES.md, Voix externes
+CC0 6c9d338bbb13ec2db5d8d6a2c3a0ade6d18ff61b07f459d66ae9e55f12439c71 files/sounds/zombies/ds_external_pant_exploder.ogg | voir LICENSES.md, Voix externes
+CC0 e38e4463fce6ff2b4a8599329f15883dad8d15636854e1831a6fbaf8746e7530 files/sounds/zombies/ds_external_rasp_exploder.ogg | voir LICENSES.md, Voix externes
+CC0 29369a62a242e698f86be44ab244c3f16f6756afcfc991f5b58d8e5e209a45f8 files/sounds/zombies/ds_external_rattle_normal.ogg | voir LICENSES.md, Voix externes
+CC0 fb9d548f07146a24c2b4d095cf90ed073793d46447ba8b68edded9a8318a9d56 files/sounds/zombies/ds_external_retch_spitter.ogg | voir LICENSES.md, Voix externes
+CC0 529d46b723ac472e92a3583e627f3652d64d57bfd49540c37f3b11bdd19fc2e8 files/sounds/zombies/ds_external_roar_tank.ogg | voir LICENSES.md, Voix externes
+CC0 a08d5b35418e1d7b5b9c11cd601344e6817e55a84850acd110eb7f7e4d387b0b files/sounds/zombies/ds_external_rumble_tank.ogg | voir LICENSES.md, Voix externes
+CC0 83b580f1446c9cf42dc195291fa3b5d215002aaf972826c659591a283907a21e files/sounds/zombies/ds_external_run_sprinter.ogg | voir LICENSES.md, Voix externes
+CC0 d345ce6f410f4f7790c34528e7be5aecb850090e979eec8589b3e45fed315e5a files/sounds/zombies/ds_external_scream_normal.ogg | voir LICENSES.md, Voix externes
+CC0 d51a957ccf9d968b3d5d73445d398cb576a67df407cb52de4643f273ac41b5b7 files/sounds/zombies/ds_external_scream_screamer.ogg | voir LICENSES.md, Voix externes
+CC0 c873741c461094dadaf14433a82d95a2d9166e30fa4f72cac3305d9377624a31 files/sounds/zombies/ds_external_screech_sprinter.ogg | voir LICENSES.md, Voix externes
+CC0 7bcd089011d7e82f0b5a51601a2f74f3354e090b8ea29575bb9592b4fdbc8235 files/sounds/zombies/ds_external_shriek_sprinter.ogg | voir LICENSES.md, Voix externes
+CC0 f74b750718fb0fe0eb0cf0e98a488643a4caed51e47571e6e231269bde0984b8 files/sounds/zombies/ds_external_snarl_normal.ogg | voir LICENSES.md, Voix externes
+CC0 a34a24724b6c8c5dac66a7388199fc974316042dd8990a84237cce92ec0cd593 files/sounds/zombies/ds_external_snarl_sprinter.ogg | voir LICENSES.md, Voix externes
+CC0 45fd5e6ae148762a5bc882be4b998ed813d63322d26eaf80ded67b198cd928b5 files/sounds/zombies/ds_external_sob_screamer.ogg | voir LICENSES.md, Voix externes
+CC0 2d82081f770f3509ba75d32a804c8501e689e4d418ba3cbe303a76686113ffd7 files/sounds/zombies/ds_external_step_tank.ogg | voir LICENSES.md, Voix externes
+CC0 5b7c84a8e501fe3ac8bfd83ef7fd14c08e663a56d496b60db0ba2ae165f529db files/sounds/zombies/ds_external_wail_screamer.ogg | voir LICENSES.md, Voix externes
+CC0 3cfef0645f43f123a2aeaced6d8c595107c881425af2f8e5b6f07eb30bec06d8 files/sounds/zombies/ds_external_wheeze_exploder.ogg | voir LICENSES.md, Voix externes
+CC0 f6553812faba545ee54522b6758ec69050f69e8ed3af06571d0228e281fce7c5 files/sounds/zombies/ds_external_whimper_screamer.ogg | voir LICENSES.md, Voix externes
+CC0 8cafebf277b9931464b925582f462d640ab388f79dfa9c728e7a57f80fb03754 files/sounds/zombies/ds_external_yap_sprinter.ogg | voir LICENSES.md, Voix externes
+ORIGINAL c703de1311d0dc34538aa9b10cb364a5b94cd1287e1969acfd4a73d44175b81a files/sounds/zombies/ds_feast_1.ogg | tools/generate_feast_audio.py
+ORIGINAL 396ad47bc9736016b8913c4d20808fcddfa81389db9a5a4c88dd7d953e690ea3 files/sounds/zombies/ds_feast_2.ogg | tools/generate_feast_audio.py
+ORIGINAL 801e3a2d37e36de3dab1e68c0d157bc547f7c63e8ada0112b768e69329fdf137 files/sounds/zombies/ds_feast_3.ogg | tools/generate_feast_audio.py
+ORIGINAL 3e7296ece8703922291f88a66bf0e47ac64d87e82aa0541254dc8a4104f48a39 files/sounds/zombies/ds_growl_normal.ogg | tools/generate_audio.py
+ORIGINAL d8b7a848143a17b940360b035a22ba65cc857cf08e7b501c75759d0911aeb94b files/sounds/zombies/ds_growl_tank.ogg | tools/generate_audio.py
+ORIGINAL 27e9b6ab0aca51461009733bd609a7b0cb44549d80a303cb6a3ca5173e31f5b1 files/sounds/zombies/ds_impact_normal.ogg | tools/generate_audio.py
+ORIGINAL e86f4e028048537c495816b4fe4630454cd2eeadd10a77cf7f464eff1866f4f9 files/sounds/zombies/ds_impact_sprinter.ogg | tools/generate_audio.py
+ORIGINAL d112a35b93879da8c714f8ccc9c563f5278c4194a098187e276943f0dcb6fd93 files/sounds/zombies/ds_impact_tank.ogg | tools/generate_audio.py
+ORIGINAL 12ec7b4da1334f002ceb48bb7f24aae3797bed698e5ec7e6cddfea6d4afa776b files/sounds/zombies/ds_run_sprinter.ogg | tools/generate_audio.py
+ORIGINAL 0d00693fe6f2866a320dd0f79b3ffe836865d082bd7c6f63a71a1c94597a591f files/sounds/zombies/ds_screamer_inhale.ogg | tools/generate_audio.py
+ORIGINAL 861645c232a5359f00519c4d2c0aeaf8bb5334394647864ebdfcba4d35d72478 files/sounds/zombies/ds_screamer_scream.ogg | tools/generate_audio.py
+ORIGINAL bfe64bb85d3ce629ecb10e672be517a209424cf04041dbc71e76992ef8ca726f files/sounds/zombies/ds_screech_sprinter.ogg | tools/generate_audio.py
+ORIGINAL 47e8d9252eeac767618f371aea502efa2c1a8b5fa60d6c20b734865eceb6f263 files/sounds/zombies/ds_step_tank.ogg | tools/generate_audio.py
+ORIGINAL d289e853ee5aea5957e909a97d8c9b050ffdb1444fb4f86a6b7d04e74d0ae03a files/textures/effects/ds_ambient_toxic_clouds.png | tools/generate_ambient_clouds.py
+ORIGINAL cea69e4f6b0b87f3271589386d3385db05f786b7d13d0061972e62feb5dc9c58 files/textures/effects/ds_decals.png | tools/generate_assets.py
+ORIGINAL c428d1968fe831d6a0b477d2943773ceb3b880e96f681f3993c7e5023b921cc4 files/textures/effects/ds_decals.txt | tools/generate_assets.py
+ORIGINAL 12f39daeafec8b99be85d31fde53c534749c63c24e01ed37dd829a39184a6d13 files/textures/effects/ds_explosion.png | tools/generate_assets.py
+ORIGINAL 75d2b4415efb991c2a2b3a031d49a768103104e20bf7b93f3a21a1c93ae93c9f files/textures/effects/ds_explosion.txt | tools/generate_assets.py
+ORIGINAL f1d1d3c7a6b7c611fc05d76dc148e1baca49424226781bf1c6f00d8d5d185e31 files/textures/ui/ds_icons.png | tools/generate_assets.py
+ORIGINAL bc51649dff59c38df1daf0ce2630ab3f07a3cb90fb3537317101273a9e85a6ee files/textures/ui/ds_icons.txt | tools/generate_assets.py
+ORIGINAL 903ae8d1363c0468be6b01550004d1c0235fb65f096cf3a3cd7d134333289d07 files/textures/ui/ds_survivor_portraits.png | tools/generate_portraits.py, dessin entièrement calculé (consignes de peinture des portraits du mode zombie)
+ORIGINAL 52a72524708ced5f7a1bf6657674037ac6abd275e17f668dd37cb486ac111932 files/textures/weapons/ds_crossbow.png | tools/generate_crossbow.py, entièrement calculé
+ORIGINAL c9086993b279898d21c90d6181dd3ed7635193f254c1da91eec26a42c80bc707 files/textures/weapons/ds_crossbow.txt | tools/generate_crossbow.py, entièrement calculé
+ORIGINAL 87e057bbc83e49102c2b639be63c6e40e4faabcec279b2c7136971a9f9501a84 files/textures/world/ds_decay.png | tools/generate_decay.py, dessin entièrement calculé
+ORIGINAL 78b8565aae082c96b577c5af1fea63be03cf3c3160e67daf98de677fb2ebc506 files/textures/world/ds_decay.txt | tools/generate_decay.py, dessin entièrement calculé
+ORIGINAL 2cec4d3e73fb24effeb9c1b4fc230c0cd92f7bf5591168c628e2c3da98f3b7c0 files/textures/world/ds_doors.png | tools/generate_broken_doors.py, dessin entièrement calculé
+ORIGINAL 5871b3be54d735304866000ec74ae778adc6b6f9d6b43e4a375b0093c96d4148 files/textures/world/ds_doors.txt | tools/generate_broken_doors.py, dessin entièrement calculé
+ORIGINAL e753787622fe8b1fa5a4dfb4eb466ccc1ea4764f4576cd2ff7155669dc19303e files/textures/world/ds_horror.png | tools/generate_horror_assets.py, dessin entièrement calculé
+ORIGINAL 35cc70ffda70c324b14c3dd43dbee06e7dcda67efb0492a15d553a6b8cdbe878 files/textures/world/ds_horror.txt | tools/generate_horror_assets.py, dessin entièrement calculé
+ORIGINAL 719b81fc10f6308bedfbace5273b793b638a5e1f8e2f89cc69b610006d69f5f8 files/textures/world/ds_horror_over.png | tools/generate_horror_assets.py, dessin entièrement calculé
+ORIGINAL 4afb148b7e63e0cdb7620e6f5a1aee22f60a45f26a51920e11a8fee6975243ac files/textures/world/ds_metro.png | tools/generate_metro_art.py, dessin entièrement calculé
+ORIGINAL c6c19378bdfddb376d33844467422db107cb4c7456861134f501234b34d5a33b files/textures/world/ds_metro.txt | tools/generate_metro_art.py, dessin entièrement calculé
+ORIGINAL 568e0d525b9b00d5bf36d61e8aaab56a6e6d6abbc18aad2257c41f8420ea35ed files/textures/world/ds_planks.png | tools/generate_planks.py, dessin entièrement calculé
+ORIGINAL 26cf6e0f0c658bab80e65358365636e7e936d712c6b95cbd0c0b8d041a60c488 files/textures/world/ds_planks.txt | tools/generate_planks.py, dessin entièrement calculé
+ORIGINAL 31e9e81dabbcf98a7f2013c53fa0d0e02e2f638fadf76c6b7063624155dae6a5 files/textures/world/ds_soldiers.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL ad4c807bc34523ba2187f482dd2bdc3db130430b33d28f823cc3599fd2778038 files/textures/world/ds_soldiers.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL e4e8bf7b00d39c0a9c484eec92d82caac57f3ecaa5f482f753a92b2adf90f723 files/textures/world/ds_turrets.png | tools/generate_turret_art.py
+ORIGINAL bdc1e1c92077a69c2a79bbe92f9d79295ae603176226a15805b8aa5a4f70da9a files/textures/world/ds_turrets.txt | tools/generate_turret_art.py
+ORIGINAL 722c2cb81c3bc40a5863c38da2a43a5f57062e8152346f718e19b7644512a30f files/textures/world/ds_world.png | tools/generate_world_art.py, dessin entièrement calculé
+ORIGINAL 66a14c36d187317d224942a51f8e73eb1103c293eece8ec9fedade8c330241d9 files/textures/world/ds_world.txt | tools/generate_world_art.py, dessin entièrement calculé
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_boss_blinde.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 05690dd5f8b534e0d98a961f8c833466aff4385784df728480379bf2fed3e6ee files/textures/zombies/ds_zombie_boss_blinde.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_boss_boucher.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL e6e5d0381b28b56fd9d0bf4fe9f34b468ea682bd41d709832e1decf1504a4b6f files/textures/zombies/ds_zombie_boss_boucher.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_boss_brumeux.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL a1a76150665925ab631055e4885a26290e4ba59459edde165eb5e37c040630b1 files/textures/zombies/ds_zombie_boss_brumeux.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_boss_couveuse.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL cd1b11fc7591260fb668417cb024f91a83feb5b3976f89bf5bd3ba6aa6d4c078 files/textures/zombies/ds_zombie_boss_couveuse.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_boss_ecorche.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL b8c5dbad40df48c5a4f4ef4493126bd987efd8145c079cb76db1ddb93383ce47 files/textures/zombies/ds_zombie_boss_ecorche.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_boss_goule.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 0e9fc644096deecfbabaf8a6705caf36dc6c8e6291688e09755c5fb674fc3205 files/textures/zombies/ds_zombie_boss_goule.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_boss_sonneur.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 9b7aa1f290efa4db864ea5baaf78fb42a603b2823d52d7143a2c9095fc4ccd02 files/textures/zombies/ds_zombie_boss_sonneur.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_exploder.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 06cca5bc18b6888376249a70cb8f367dca0551d1b2b08c13369269eb0db9ea1d files/textures/zombies/ds_zombie_exploder.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_normal.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL dfeefcbacb3657604ff3b4e938b92095a317df745bab8ba2435730076741368a files/textures/zombies/ds_zombie_normal.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_screamer.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL f6afb9e017f8749aec707daff8013a2e0e80ac0057f8017604b2e6895e4dceec files/textures/zombies/ds_zombie_screamer.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_soldier.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 0f1c1b9cb752789d8deecc9f92eee2e4bdcd2e8a5a68d0392cc3c0ffb2ea0379 files/textures/zombies/ds_zombie_soldier.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_spitter.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL f484193577426c71eda963380e1d08f90644350fcd0c8c83352fb991c9490776 files/textures/zombies/ds_zombie_spitter.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_sprinter.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 2d2ec2991962a43862d4fd1c827f2d96672ceec3e40acac9f82ce6a21ec80b1c files/textures/zombies/ds_zombie_sprinter.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 196ab9edd0a663a237e9ed2ccc68afcb0ccd3939c98f84344d3fc66d3c7b9b6d files/textures/zombies/ds_zombie_tank.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL d6195ca363f5fcd3065cb7bd11d399be4be2127025d7a362d2fb7abb1c1ae1b9 files/textures/zombies/ds_zombie_tank.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+DERIVED_GAME e7e5dfb953d82d80608ece5f9fd69249c088f733e1222b1d512269e5923add69 preview.png | tools/apercu.py, d'après un tableau du menu du jeu ; image exacte approuvée par l'auteur du mod

@@ -1,0 +1,3 @@
+ds_plank_1 = 1 1 48 7
+ds_plank_2 = 1 9 48 7
+ds_plank_3 = 1 17 48 7

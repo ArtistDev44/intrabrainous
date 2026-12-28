@@ -1,0 +1,1143 @@
+-- DEAD SIGNAL — portes qui résistent et barricades (mode zombie).
+--
+-- Un zombie n'ouvre JAMAIS une porte avec la mécanique du jeu, quel que soit son état.
+-- Missions de campagne : au repos, ils n'en frappent aucune (ctx.stayOut).
+-- Hors mission, et dès qu'il va vers quelque chose (soupçon, fouille, chasse), il la frappe,
+-- et reste dessus tant que dure son doute, même si le jeu a fini son chemin.
+-- Porte verrouillée (route de SOURDINE, clé, carte) : ils la frappent, elle ne cède jamais.
+-- Une porte fermée retient les zombies en chasse : ils la frappent avec les bras
+-- jusqu'à ce qu'elle cède. Le joueur peut y clouer des planches, en nombre limité.
+-- Tant qu'il l'attaque, il reste tourné vers elle (npc.__dsDoorAim).
+-- À plusieurs, chaque coup porte plus fort (crowdBonus, plafonné à crowdMax).
+--
+-- API réelle, prouvée par désassemblage (_reference/api_dump/game/) :
+--   Rencontre : goon.usePath (actors/goon.lua:5758) demande chaque porte à
+--     scanForDoorInPath (5962). Porte rendue : tâche interact_door, donc ouverture
+--     et chemin effacé. nil : le zombie garde son chemin et bute sur la porte, qui
+--     est un corps statique. Retenir un zombie = rendre nil. Rien n'est figé, aucune
+--     tâche n'est posée : module coupé, le comportement du jeu revient tout seul.
+--     Contact : toucher le battant l'ouvre aussi, sans scanForDoorInPath. Toutes les voies
+--     (usePath et les objectCollisionHandlers des états) demandent shouldInitDoorTask
+--     (goon.lua:5738) : toujours faux pour un zombie.
+--   Regard : goon.update tourne viewAngle vers targetViewAng, posé par setTargetViewAngle
+--     (chemin, déplacement, tâches, Override) ou setViewAngle. Les deux sont enveloppés.
+--   Coup : actor.performMelee (actor.lua:1621), après canPerformMelee et canMelee,
+--     comme contre le joueur. La porte est MELEE_HITABLE et sans onHitMelee
+--     (entity.lua:309) : le jeu joue l'impact, ce module compte les points.
+--   Céder : goon.bashDoor (goon.lua:1725) -> door:interactDoorBash (door.lua:1870).
+--     Au premier et au deuxième enfoncement la porte pend ouverte, au troisième elle
+--     est détruite (bashLogic, 1178). bash_door_task n'est pas utilisée : elle
+--     replace le zombie par setPos (adjustActorPosition, bash_door_task.lua:76).
+--   Verrou : un battant verrouillé est un obstacle du pathfinding (door.setLocked :537 ->
+--     addObstacle). Aucun chemin ne le traverse : usePath ne le demande pas et le zombie
+--     s'arrête devant, ou avant. Il est alors envoyé contre le panneau (z.doorGoal, lu
+--     par controller.reassertDirectChase) et frappe sans chemin.
+--   Géométrie : door.x, door.y = milieu du panneau ; body:getAngle() = son sens
+--     (setPivot, door.lua:897) ; width = 48.
+--   Joueur : objectSelector.doorController.currentDoor (door_controller.lua:198) =
+--     porte à portée, nil s'il ne peut pas interagir. Ouvrir et enfoncer sont sur
+--     COMMANDS.CLIMB ; COMMANDS.INTERACT (key_binds.lua:252, manette comprise) passe
+--     par objectSelector:attemptInteract, qui rend false s'il n'y a rien à prendre :
+--     c'est là que se pose une planche.
+--   Aide : gui.create('HUDKeyPrompt'), comme door_controller.setupUI.
+--   Sauvegarde : rien n'est écrit sur la porte. Une partie rechargée repart avec
+--     des portes neuves, sans planche.
+local log = require('scripts/log')
+local horde_ai = require('scripts/horde_ai')
+
+local barricade = {}
+
+barricade.DEFAULTS = {
+	enabled = true,
+	doorPoints = 120,      -- résistance d'une porte intacte
+	bashedFactor = 0.6,    -- reste après chaque enfoncement
+	damage = { normal = 10, sprinter = 4, tank = 60, spitter = 8, exploder = 8,
+		screamer = 0 },    -- 0 = ne frappe jamais
+	defaultDamage = 10,    -- classe inconnue
+	strikeInterval = 0.6,  -- s minimum entre deux coups comptés d'un même zombie
+	reach = 38,            -- px du centre du zombie au panneau
+	crowdRadius = 90,      -- px : ceux qui attendent derrière ne sont pas bloqués
+	crowdBonus = 0.25,     -- dégâts de chaque coup en plus par autre assaillant...
+	crowdMax = 2,          -- ...jusqu'à ce multiplicateur (atteint à cinq)
+	memory = 2.5,          -- s sans revoir la porte avant de quitter l'assaut
+	noStrikeMax = 5,       -- s sans aucun coup : un coup d'épaule, ou l'assaut est abandonné
+	loneDamage = 4,        -- qui ne frappe pas (hurleur), seul devant une porte sans planche
+	maxHold = 40,          -- s : au-delà la porte cède (relance de vague : 45 s)
+	releaseTime = 10,      -- s laissées au comportement du jeu
+	seekRange = 220,       -- px : porte verrouillée qu'un chasseur arrêté va frapper
+	seekStill = 1,         -- s sur place avant d'y aller
+	doubtStill = 2,        -- idem pour un zombie calme (le temps que le jeu cherche un chemin)
+	heardMemory = 30,      -- s : au-delà, un bruit entendu n'est plus une destination
+	seekTimeout = 8,       -- s pour l'atteindre, sinon il reprend sa chasse
+	burstDamage = 20,      -- à qui est contre la porte quand elle cède (jeu : 80 / 100)
+	-- Planches
+	plankPoints = 80,
+	maxPerDoor = 3,
+	startPlanks = 4,
+	planksPerWave = 2,     -- à partir de la vague 2
+	killsPerPlank = 6,     -- sans vagues seulement
+	maxPlanks = 8,
+	plankDelay = 0.7,      -- s entre deux planches
+}
+barricade.BASE_PRIORITY = 1000000
+barricade.PRIORITY_OFFSET = 5.4  -- sous le noir (+5.5) : le cône et les murs les découpent
+barricade.GHOST_OFFSET = 5.6     -- sur le noir : trace pâle, pour retrouver ses barricades
+barricade.GHOST_RANGE, barricade.GHOST_ALPHA = 320, 0.22
+-- La largeur d'une porte : rien ne dépasse du cadre.
+barricade.PLANK_LENGTH, barricade.PLANK_WIDTH = 48, 7
+barricade.PLANK_DEPTH = 9 -- px entre le milieu du panneau et les planches
+-- { angle en radians, décalage du centre } de chaque planche : clouées à la main, à peine de travers.
+barricade.LAYOUT = { { 0.04, -5 }, { -0.05, 5 }, { 0.02, 0 } }
+barricade.PLANK_QUADS = 3        -- ds_plank_1..3 (textures/world/ds_planks, lue par world_art)
+-- Aide : mêmes unités que door_controller.setupUI, qui pose « Ouvrir » à (-12, 16).
+barricade.PROMPT_X, barricade.PROMPT_Y, barricade.PROMPT_GAP = -12, 16, 3
+
+-- MODENV n'a pas de _G (steam_envinit.lua) : chaque global du jeu est nommé ici.
+local GLOBALS = {
+	objectSelector = function() return objectSelector end,
+	gui = function() return gui end,
+	keyBinding = function() return keyBinding end,
+	playerActor = function() return playerActor end,
+	game = function() return game end,
+	cutscene = function() return cutscene end,
+	priorityRenderer = function() return priorityRenderer end,
+	sound = function() return sound end,
+	love = function() return love end,
+	quadLoader = function() return quadLoader end,
+	_S = function() return _S end,
+}
+
+local function finite(v)
+	return type(v) == 'number' and v == v and v > -math.huge and v < math.huge
+end
+
+local function merge(target, source)
+	for k, v in pairs(source or {}) do target[k] = v end
+	return target
+end
+
+local function try(object, method, ...)
+	if not object or type(object[method]) ~= 'function' then return nil end
+	local ok, a, b = pcall(object[method], object, ...)
+	if not ok then return nil end
+	return a, b
+end
+
+local function centerOf(object)
+	local x, y = try(object, 'getCenter')
+	if not (finite(x) and finite(y)) then x, y = try(object, 'getPos') end
+	if finite(x) and finite(y) then return x, y end
+	return nil, nil
+end
+
+--- Porte ordinaire : ni à carte, coulissante, de garage ou scellée (autres
+-- classes), ni verrouillée, à clé, indestructible ou liée à un dialogue.
+-- Les cartes notent « pas de clé » par key = '' (une porte du jeu sur cinq,
+-- toutes celles d'ANTIDOTE) : en Lua, ce texte vide est vrai.
+function barricade.isEligible(door)
+	return type(door) == 'table' and door.class == 'door' and door.body ~= nil
+		and not (door.locked or (door.key and door.key ~= '') or door.interactDialogue or door.unbreakable)
+		and try(door, 'isValid') ~= false
+end
+
+--- Fermée et au repos : personne ne l'ouvre, ne la ferme ou ne l'enfonce.
+function barricade.isShut(door)
+	return not (door.opened or door.moving or door.bashing or door.bashPrepare or door.inUse)
+end
+
+--- Verrouillée, ou à carte (un zombie n'en a pas : keycard_door.interactDoor ne fait rien),
+-- et fermée : le jeu ne l'ouvre pas pour eux, et eux ne la cassent pas.
+function barricade.isLockedShut(door)
+	return type(door) == 'table' and door.body ~= nil
+		and (door.class == 'keycard_door' or door.class == 'door' and door.locked == true)
+		and barricade.isShut(door) and try(door, 'isValid') ~= false
+end
+
+--- Fermée, et les coups n'y font rien : verrou, carte, ou porte d'histoire,
+-- à clé ou indestructible. Le jeu ne l'ouvre pas pour eux non plus.
+function barricade.isUnyielding(door)
+	if barricade.isLockedShut(door) then return true end
+	return type(door) == 'table' and door.class == 'door' and door.body ~= nil
+		and not barricade.isEligible(door) and barricade.isShut(door)
+		and try(door, 'isValid') ~= false
+end
+
+--- De quel côté du panneau (prolongé) est ce point : 1 ou -1.
+function barricade.side(door, x, y)
+	local angle = door.body:getAngle()
+	return (x - door.x) * -math.sin(angle) + (y - door.y) * math.cos(angle) >= 0 and 1 or -1
+end
+
+--- Distance d'un point au panneau, et point le plus proche.
+function barricade.distanceTo(door, x, y)
+	local angle, half = door.body:getAngle(), (door.width or 48) / 2
+	local ux, uy = math.cos(angle), math.sin(angle)
+	local along = (x - door.x) * ux + (y - door.y) * uy
+	along = math.max(-half, math.min(half, along))
+	local nx, ny = door.x + ux * along, door.y + uy * along
+	return math.sqrt((x - nx) ^ 2 + (y - ny) ^ 2), nx, ny
+end
+
+--- Décalage des planches en travers du panneau, côté (x, y) : là où se tient celui qui cloue.
+-- Le centre du corps physique donne la place réelle du panneau par rapport à door.x, door.y.
+function barricade.plankOffset(door, x, y)
+	local angle = door.body:getAngle()
+	local nx, ny = -math.sin(angle), math.cos(angle)
+	local cx, cy = try(door.body, 'getWorldCenter')
+	local panel = 0
+	if finite(cx) and finite(cy) then panel = (cx - door.x) * nx + (cy - door.y) * ny end
+	local side = (x - door.x) * nx + (y - door.y) * ny >= panel and 1 or -1
+	return panel + side * barricade.PLANK_DEPTH
+end
+
+--- Résistance d'une porte sans planche, selon ses enfoncements passés.
+function barricade.doorPoints(cfg, door)
+	return cfg.doorPoints * cfg.bashedFactor ^ math.max(0, tonumber(door.bashes) or 0)
+end
+
+function barricade.new(cfg, deps)
+	cfg = merge(merge({}, barricade.DEFAULTS), cfg)
+	deps = merge({ promptText = function(nailed, max, left)
+		return string.format('%d/%d (%d)', nailed, max, left)
+	end }, deps)
+	local state, api = nil, {}
+
+	local function fresh()
+		return {
+			active = false, failed = false, lastError = nil, time = 0, unattended = 0,
+			members = {},     -- [acteur] = entrée du contrôleur, relu deux fois par seconde
+			records = {},     -- [porte] = état ; garde l'usure jusqu'à la fin de la partie
+			live = {},        -- portes assaillies ou barricadées, seules suivies à chaque image
+			planks = cfg.startPlanks, kills = 0, wave = nil, nextPlank = 0, attachIn = 0,
+			seekIn = 0, seekers = {}, -- [acteur] = arrêt constaté, ou porte visée
+			aimed = {},       -- [acteur] tourné vers la porte qu'il attaque
+			strikes = 0, bursts = 0, releases = 0,
+		}
+	end
+	state = fresh()
+
+	local function note(msg) pcall(deps.log or log.write, 'barricade : ' .. tostring(msg)) end
+
+	local function report(msg)
+		if msg == state.lastError then return end
+		state.lastError = msg
+		note(msg)
+	end
+
+	local function notify(name, ...)
+		if type(deps[name]) ~= 'function' then return end
+		local ok, err = pcall(deps[name], ...)
+		if not ok then report(name .. ' a échoué : ' .. tostring(err)) end
+	end
+
+	local function global(name)
+		if deps[name] ~= nil then return deps[name] end
+		return GLOBALS[name]()
+	end
+
+	local function doorSound(name, door, npc)
+		local ok, err = pcall(function()
+			global('sound'):playWorld(name, npc, door.x, door.y)
+		end)
+		if not ok then report('son ' .. name .. ' : ' .. tostring(err)) end
+	end
+
+	-- -----------------------------------------------------------------------
+	-- Portes
+	-- -----------------------------------------------------------------------
+
+	local function recordOf(door)
+		local record = state.records[door]
+		if not record then
+			record = { door = door, points = barricade.doorPoints(cfg, door), planks = {},
+				attackers = {}, assault = 0, quiet = 0, idle = 0 }
+			state.records[door] = record
+		end
+		if not record.live then
+			record.live = true
+			state.live[#state.live + 1] = record
+		end
+		return record
+	end
+
+	local function addPlanks(count)
+		local before = state.planks
+		state.planks = math.max(0, math.min(cfg.maxPlanks, before + count))
+		return state.planks - before
+	end
+
+	--- La porte n'est plus fermée : les planches du joueur qui l'ouvre lui
+	-- reviennent, les autres sont perdues.
+	local function dropPlanks(record)
+		local door, count = record.door, #record.planks
+		if count == 0 then return end
+		record.planks = {}
+		if door.openerPlayer and not door.bashing and try(door, 'isValid') ~= false then
+			local got = addPlanks(count)
+			if got > 0 then notify('onPlanks', got, state.planks) end
+		else
+			doorSound('door_break', door)
+		end
+	end
+
+	--- Abandonne l'assaut : personne ne frappe cette porte pendant releaseTime.
+	local function release(record, why)
+		state.releases = state.releases + 1
+		record.releasedUntil = state.time + cfg.releaseTime
+		record.attackers, record.assault, record.quiet = {}, 0, 0
+		note('assaut abandonné (' .. why .. ')')
+	end
+
+	--- Rend à la porte ses dégâts d'enfoncement. Le battant blesse pendant tout
+	-- son mouvement (bash_sensor_data.onCollide -> door.onBashed, 665) : pas avant.
+	-- @return true tant qu'il faut encore suivre la porte
+	local function settleDamage(record, now)
+		local door, old = record.door, record.bashDamage
+		if not old then return false end
+		if not now and (door.moving or door.bashing) then return true end
+		door.bashDamage, door.bashDamageNPC = old[1], old[2]
+		record.bashDamage = nil
+		return false
+	end
+
+	--- La porte cède : enfoncée par le mécanisme du jeu, sans setPos.
+	local function burst(record, npc)
+		local door = record.door
+		record.bashDamage = record.bashDamage
+			or { rawget(door, 'bashDamage'), rawget(door, 'bashDamageNPC') }
+		local ok, err = pcall(function()
+			door.bashDamage, door.bashDamageNPC = cfg.burstDamage, cfg.burstDamage
+			for actor in pairs(state.members) do
+				local x, y = centerOf(actor)
+				if x and actor.disableObjectCollision
+					and barricade.distanceTo(door, x, y) <= cfg.crowdRadius then
+					-- Comme goon.openDoor (1714) : le battant ne les bouscule pas.
+					actor:disableObjectCollision(door, actor.postCollideDoorMaxNoCollDist or 44)
+					if actor.addAvoidObject then actor:addAvoidObject(door) end
+				end
+			end
+			npc:bashDoor(door)
+		end)
+		settleDamage(record)
+		if not ok then report('enfoncement : ' .. tostring(err)) end
+		if barricade.isShut(door) and try(door, 'isValid') ~= false then
+			return release(record, 'enfoncement sans effet')
+		end
+		state.bursts = state.bursts + 1
+		note('porte enfoncée après ' .. string.format('%.1f s', record.assault))
+		if #record.planks > 0 then doorSound('door_break', door) end
+		record.planks, record.attackers = {}, {}
+		record.points = barricade.doorPoints(cfg, door)
+		record.assault, record.quiet = 0, 0
+		return true
+	end
+
+	local function gone(npc)
+		return state.members[npc] == nil or try(npc, 'isValid') == false
+			or try(npc, 'isDead') == true or try(npc, 'isUnconscious') == true
+	end
+
+	--- Un hurleur ne frappe pas : seul, il ne doit ni user une barricade ni la
+	-- faire ouvrir au motif qu'aucun coup ne porte.
+	local function strikes(z)
+		return z ~= nil and (cfg.damage[z.category] or cfg.defaultDamage) > 0
+	end
+
+	--- Multiplicateur de foule : ceux qui frappent la porte et ceux qui poussent
+	-- derrière (crowdRadius), car peu de zombies tiennent contre le panneau.
+	local function crowdFactor(record)
+		local count = 0
+		for npc in pairs(record.attackers) do
+			if not gone(npc) and strikes(state.members[npc]) then
+				local x, y = centerOf(npc)
+				if x and barricade.distanceTo(record.door, x, y) <= cfg.crowdRadius then
+					count = count + 1
+				end
+			end
+		end
+		return math.max(1, math.min(cfg.crowdMax, 1 + cfg.crowdBonus * (count - 1)))
+	end
+
+	local function hasStriker(record)
+		for npc in pairs(record.attackers) do
+			if strikes(state.members[npc]) then return true end
+		end
+		return false
+	end
+
+	--- Un coup porte : les planches d'abord, la porte ensuite.
+	local function land(record, entry)
+		local z = state.members[entry.npc]
+		local damage = cfg.damage[z and z.category] or cfg.defaultDamage
+		if damage <= 0 and #record.planks == 0 and not hasStriker(record) then damage = cfg.loneDamage end
+		local amount = damage * crowdFactor(record)
+		state.strikes, record.quiet = state.strikes + 1, 0
+		record.shakeUntil = state.time + 0.12
+		if state.time >= (record.nextSound or 0) then
+			record.nextSound = state.time + 0.1
+			doorSound('door_bash', record.door, entry.npc) -- door.emitBashNoise, 1206
+		end
+		local top = #record.planks
+		while amount > 0 and top > 0 do
+			local left = record.planks[top] - amount
+			if left > 0 then
+				record.planks[top] = left
+				return
+			end
+			record.planks[top], amount, top = nil, -left, top - 1
+			doorSound('door_break', record.door)
+		end
+		if barricade.isUnyielding(record.door) then return end -- des coups, du bruit, aucun dégât
+		record.points = record.points - amount
+		if record.points <= 0 then burst(record, entry.npc) end
+	end
+
+	-- -----------------------------------------------------------------------
+	-- Zombies
+	-- -----------------------------------------------------------------------
+
+	-- -----------------------------------------------------------------------
+	-- Regard : tant qu'il attaque la porte, rien ne l'en détourne
+	-- -----------------------------------------------------------------------
+
+	--- Angle imposé par la porte, sauf à terre, sonné ou mort.
+	local function aimOf(npc)
+		local angle = npc.__dsDoorAim
+		if not angle or npc.dead or npc.unconscious
+			or horde_ai.isPhysicalState(horde_ai.stateID(npc)) then return nil end
+		return angle
+	end
+
+	local function guardView(npc)
+		for _, name in ipairs({ 'setTargetViewAngle', 'setViewAngle' }) do
+			local original = npc[name]
+			if type(original) == 'function' then
+				npc[name] = function(self, angle, ...)
+					return original(self, aimOf(self) or angle, ...)
+				end
+			end
+		end
+	end
+
+	local function unaim()
+		for npc in pairs(state.aimed) do npc.__dsDoorAim = nil end
+		state.aimed = {}
+	end
+
+	local function face(npc, x, y, tx, ty)
+		local angle = math.deg(math.atan2(ty - y, tx - x)) % 360
+		if npc.setTargetViewAngleOverride then npc:setTargetViewAngleOverride(angle) end
+		if npc.forceViewAngle then npc:forceViewAngle() end
+	end
+
+	--- La cible est de son côté (passage libre) : au contact, ou la porte n'est plus
+	-- sur son chemin. Il la quitte.
+	local function givesUp(record, entry)
+		if not state.px then return false end
+		local x, y = centerOf(entry.npc)
+		if not x or barricade.side(record.door, x, y) ~= barricade.side(record.door, state.px, state.py) then
+			return false
+		end
+		return (state.px - x) ^ 2 + (state.py - y) ^ 2 < 3600 or state.time - entry.seen > 0.7
+	end
+
+	--- Le tourne vers le panneau et l'y tient, s'il est à portée de coup.
+	local function aimAt(record, entry)
+		local npc = entry.npc
+		if givesUp(record, entry) then return end
+		local x, y = centerOf(npc)
+		if not x or gone(npc) or (deps.isBusy and deps.isBusy(state.members[npc])) then return end
+		local distance, nx, ny = barricade.distanceTo(record.door, x, y)
+		if distance > cfg.reach then return end
+		if distance < 1 then nx, ny = record.door.x, record.door.y end
+		npc.__dsDoorAim = math.deg(math.atan2(ny - y, nx - x)) % 360
+		state.aimed[npc] = true
+		if aimOf(npc) then face(npc, x, y, nx, ny) end
+	end
+
+	--- Regarde-t-il ce point, à 60 degrés près ? Vrai si le jeu ne le dit pas.
+	local function facing(npc, x, y, tx, ty)
+		local view, distance = try(npc, 'getViewAngleRad'), math.sqrt((tx - x) ^ 2 + (ty - y) ^ 2)
+		if not finite(view) or distance < 1 then return true end
+		return ((tx - x) * math.cos(view) + (ty - y) * math.sin(view)) / distance >= 0.5
+	end
+
+	--- Avance un assaillant. Un coup lancé contre le joueur à travers la porte
+	-- compte aussi : sinon la porte tiendrait tant qu'il reste collé derrière.
+	local function stepAttacker(record, entry)
+		local npc, now = entry.npc, state.time
+		if entry.landAt then
+			if now < entry.landAt then return end
+			entry.landAt = nil
+			land(record, entry)
+			if not record.attackers[npc] then return end
+		end
+		local x, y = centerOf(npc)
+		if not x then return end
+		local distance, nx, ny = barricade.distanceTo(record.door, x, y)
+		if distance > cfg.reach then return end
+		if npc.melee == true then
+			if not facing(npc, x, y, nx, ny) then return end
+		else
+			entry.swinging = false
+			if horde_ai.isPhysicalState(horde_ai.stateID(npc))
+				or (deps.isBusy and deps.isBusy(state.members[npc])) then return end
+			if not (npc:canPerformMelee() and npc:canMelee()) then return end
+			if distance < 1 then nx, ny = record.door.x, record.door.y end
+			face(npc, x, y, nx, ny)
+			if npc:performMelee('immediate') == false then return end
+		end
+		if entry.swinging then return end
+		entry.swinging = true
+		if now >= (entry.nextHit or 0) then
+			entry.nextHit = now + cfg.strikeInterval
+			entry.landAt = now + math.max(0, math.min(0.6, tonumber(npc.meleeDamageDelay) or 0.15))
+		end
+	end
+
+	--- Calme mais en route vers quelque chose : ailleurs qu'au repos (soupçon, fouille...).
+	local function searching(z, npc)
+		if z.dormant or not z.senses then return false end
+		local id = horde_ai.stateID(npc)
+		-- goon_idle, goon_idle_sitting, goon_idle_interacting... : au repos.
+		return type(id) == 'string' and id:sub(1, 9) ~= 'goon_idle'
+	end
+
+	--- Le jeu ne redemande la porte qu'à celui qui suit un chemin. Un zombie qui doute et
+	-- reste contre elle (fouille, regard autour) n'en a plus : il continue de la frapper.
+	local function stillDoubting(record, entry)
+		local z = state.members[entry.npc]
+		if not (z and searching(z, entry.npc)) then return false end
+		local x, y = centerOf(entry.npc)
+		return x ~= nil and barricade.distanceTo(record.door, x, y) <= cfg.reach
+	end
+
+	local function stepRecord(record, dt)
+		local door = record.door
+		if try(door, 'isValid') == false or not door.body then
+			record.planks, record.attackers = {}, {}
+			state.records[door] = nil
+			return false
+		end
+		local swinging = settleDamage(record)
+		if door.opened or door.moving or door.bashing then
+			dropPlanks(record)
+			record.attackers, record.assault, record.quiet = {}, 0, 0
+			record.releasedUntil = nil
+			return swinging
+		end
+		local locked = barricade.isUnyielding(door)
+		if locked then record.releasedUntil = nil end
+		if not locked and not barricade.isEligible(door) then
+			record.attackers = {}
+			return #record.planks > 0
+		end
+		local present, nearest, best = false, nil, math.huge
+		for npc, entry in pairs(record.attackers) do
+			if stillDoubting(record, entry) then entry.seen = state.time end
+			if gone(npc) or state.time - entry.seen > cfg.memory or givesUp(record, entry) then
+				record.attackers[npc] = nil
+			end
+		end
+		-- Copie : un coup peut faire céder la porte et vider la liste.
+		local entries = {}
+		for _, entry in pairs(record.attackers) do entries[#entries + 1] = entry end
+		for _, entry in ipairs(entries) do
+			if not record.attackers[entry.npc] then break end
+			present = true
+			stepAttacker(record, entry)
+		end
+		if not barricade.isShut(door) then return true end
+		if not present then
+			record.idle = record.idle + dt
+			if record.idle > 5 then record.assault, record.quiet = 0, 0 end
+			return #record.planks > 0 or record.idle <= 5
+		end
+		if (record.releasedUntil or 0) > state.time then return true end
+		record.idle = 0
+		-- Verrouillée : ni délai, ni reprise par le jeu, qui ne saurait pas l'ouvrir.
+		if locked then
+			record.assault, record.quiet = 0, 0
+			return true
+		end
+		record.assault = record.assault + dt
+		record.quiet = hasStriker(record) and record.quiet + dt or 0
+		if record.quiet >= cfg.noStrikeMax or record.assault >= cfg.maxHold then
+			for npc in pairs(record.attackers) do
+				local x, y = centerOf(npc)
+				local distance = x and barricade.distanceTo(door, x, y) or math.huge
+				if distance < best then nearest, best = npc, distance end
+			end
+			if record.assault >= cfg.maxHold then
+				if best <= cfg.reach then burst(record, nearest)
+				else release(record, 'délai maximal') end
+			elseif best <= cfg.reach then
+				land(record, record.attackers[nearest]) -- ses bras ne portent pas : de l'épaule
+			else
+				release(record, 'aucun zombie à portée')
+			end
+		end
+		return true
+	end
+
+	local function engage(npc, record)
+		local entry = record.attackers[npc]
+		if not entry then
+			entry = { npc = npc }
+			record.attackers[npc] = entry
+		end
+		entry.seen = state.time
+		aimAt(record, entry)
+	end
+
+	--- Un zombie rencontre une porte sur son chemin. true = elle le retient, chemin gardé.
+	function api:meet(npc, door)
+		if not state.active or state.failed then return false end
+		-- Sans update (jeu arrêté, erreur ailleurs), plus personne n'est retenu.
+		state.unattended = state.unattended + 1
+		if state.unattended > 2000 then return false end
+		local z = state.members[npc]
+		if not z or type(door) ~= 'table' or door.opened then return false end
+		local calm = (z.dormant or z.senses) and not searching(z, npc)
+		if state.stayOut and calm then return true end
+		local locked = barricade.isUnyielding(door)
+		if not locked and not (barricade.isEligible(door) and barricade.isShut(door)) then
+			return false
+		end
+		local record = state.records[door]
+		-- Au repos, il ne s'acharne pas sur un verrou.
+		if locked and calm and not (record and #record.planks > 0) then return false end
+		if not locked and record and (record.releasedUntil or 0) > state.time then return false end
+		engage(npc, recordOf(door))
+		return true
+	end
+
+	--- Est-il de ceux dont le jeu ne doit plus ouvrir de porte ? Faux module coupé.
+	local function isZombie(npc)
+		return state.active and not state.failed and state.unattended <= 2000
+			and state.members[npc] ~= nil
+	end
+
+	-- -----------------------------------------------------------------------
+	-- Portes verrouillées : aucun chemin ne les traverse, il faut y envoyer
+	-- -----------------------------------------------------------------------
+
+	--- La porte verrouillée la plus proche qui sépare (x, y) de (tx, ty).
+	local function lockedBetween(doors, x, y, tx, ty)
+		local best, range = nil, cfg.seekRange
+		for _, door in ipairs(doors) do
+			if barricade.isLockedShut(door)
+				and barricade.side(door, x, y) ~= barricade.side(door, tx, ty) then
+				local distance = barricade.distanceTo(door, x, y)
+				if distance <= range then best, range = door, distance end
+			end
+		end
+		return best
+	end
+
+	--- Le dernier bruit qu'un zombie calme est allé chercher, ou nil.
+	local function heardBy(npc, now)
+		local heard = npc.__dsHeard
+		if not heard or now and now - (heard.at or 0) > cfg.heardMemory then return nil end
+		return heard.x, heard.y
+	end
+
+	--- Envoie le zombie contre le panneau. Un chasseur y est mené par le contrôleur
+	-- (z.doorGoal) ; un zombie calme n'est pas dans sa boucle, sa destination est posée ici.
+	local function sendToDoor(z, npc, calm, force)
+		if calm then horde_ai.glueSetDestCached(npc, z.doorGoal.x, z.doorGoal.y, force) end
+	end
+
+	--- Arrêté faute de chemin, son but derrière une porte verrouillée : il va la frapper.
+	-- Chasseur : le joueur. Zombie qui doute : le bruit entendu.
+	local function seek(z, npc, ctx)
+		local s = state.seekers[npc]
+		local x, y = centerOf(npc)
+		local calm = searching(z, npc)
+		local tx, ty
+		if calm then tx, ty = heardBy(npc, ctx.now)
+		else tx, ty = z.goalX or state.px, z.goalY or state.py end
+		if not (x and tx) or z.dormant or (z.senses and not calm) or z.turretTarget or gone(npc)
+			or (deps.isBusy and deps.isBusy(z)) then
+			state.seekers[npc], z.doorGoal = nil, nil
+			return
+		end
+		if not s or s.calm ~= calm then
+			z.doorGoal = nil
+			state.seekers[npc] = { x = x, y = y, since = state.time, calm = calm }
+			return
+		end
+		local door = s.door
+		if door then
+			local arrived = barricade.distanceTo(door, x, y) <= cfg.reach
+			if not barricade.isLockedShut(door) or barricade.side(door, tx, ty) == s.side
+				or (not arrived and state.time - s.since > cfg.seekTimeout) then
+				state.seekers[npc], z.doorGoal = nil, nil
+			elseif arrived then
+				s.since = state.time
+				engage(npc, recordOf(door))
+			else
+				sendToDoor(z, npc, calm)
+			end
+			return
+		end
+		-- Il avance, il est au contact, ou le joueur est là : rien à chercher. Un zombie
+		-- calme qui a un chemin contourne déjà.
+		if (x - s.x) ^ 2 + (y - s.y) ^ 2 > 64 or (tx - x) ^ 2 + (ty - y) ^ 2 < 2304
+			or calm and try(npc, 'getPath') then
+			s.x, s.y, s.since = x, y, state.time
+			return
+		end
+		if state.time - s.since < (calm and cfg.doubtStill or cfg.seekStill) then return end
+		door = lockedBetween(ctx.doors, x, y, tx, ty)
+		if not door then
+			s.since = state.time
+			return
+		end
+		local angle, side = door.body:getAngle(), barricade.side(door, x, y)
+		s.door, s.side, s.since = door, side, state.time
+		z.doorGoal = { x = door.x - math.sin(angle) * side * 20,
+			y = door.y + math.cos(angle) * side * 20 }
+		sendToDoor(z, npc, calm, true)
+	end
+
+	local function stepSeek(dt, ctx)
+		state.seekIn = state.seekIn - dt
+		if state.seekIn > 0 or not ctx.doors then return end
+		state.seekIn = 0.5
+		local present = {}
+		for _, z in ipairs(ctx.zombies or {}) do
+			if z.actor then
+				present[z.actor] = true
+				seek(z, z.actor, ctx)
+			end
+		end
+		for npc in pairs(state.seekers) do
+			if not present[npc] then state.seekers[npc] = nil end
+		end
+	end
+
+	--- Une porte enfoncée par un zombie n'a pas d'auteur : goon.bashDoor (1725) ne
+	-- remplit pas door.opener. Si le battant touche un autre ennemi, door.onBashed (665)
+	-- le blesse sans attaquant, et le jeu plante (base_goon_state.attemptTripMelee, 419 ;
+	-- rapport du 24/12/2026 22-09-09). Sans auteur, le battant ne touche que le joueur.
+	local function guardDoor(door)
+		if type(door) ~= 'table' or rawget(door, '__dsBashGuard') then return end
+		local bashed = door.onBashed
+		if type(bashed) ~= 'function' then return end
+		door.__dsBashGuard = true
+		door.onBashed = function(self, victim, ...)
+			if victim and victim.NPC and not self.opener then return end
+			return bashed(self, victim, ...)
+		end
+	end
+
+	--- Branche un zombie. L'enveloppe suit l'instance, l'état reste ici.
+	function api:attach(z)
+		local npc = z and z.actor
+		if type(npc) ~= 'table' then return false end
+		state.members[npc] = z
+		if npc.__dsDoorWatch or type(npc.scanForDoorInPath) ~= 'function' then return false end
+		local scan = npc.scanForDoorInPath
+		npc.__dsDoorWatch = true
+		guardView(npc)
+		local bash = npc.bashDoor
+		if type(bash) == 'function' then
+			npc.bashDoor = function(self, door, ...)
+				guardDoor(door)
+				return bash(self, door, ...)
+			end
+		end
+		npc.scanForDoorInPath = function(self, ...)
+			local door = scan(self, ...)
+			if door == nil then return nil end
+			local ok, held = pcall(api.meet, api, self, door)
+			if not ok then
+				api:fail('rencontre : ' .. tostring(held))
+				return door
+			end
+			if held then return nil end
+			-- Battant ouvert ou en mouvement : le jeu irait le manœuvrer, et sans
+			-- tâche il effacerait le chemin. Le zombie garde le sien.
+			if isZombie(self) and (door.opened or door.moving or door.bashing) then return nil end
+			return door
+		end
+		-- Le jeu ouvre aussi une porte dès qu'un ennemi la touche, sans passer par
+		-- scanForDoorInPath : objectCollisionHandlers des états (alert.lua:46,
+		-- combat.lua:87, idle.lua:55). Les deux voies demandent shouldInitDoorTask.
+		local should = npc.shouldInitDoorTask
+		if type(should) == 'function' then
+			npc.shouldInitDoorTask = function(self, door, ...)
+				local ok, err = pcall(api.meet, api, self, door)
+				if not ok then api:fail('contact : ' .. tostring(err)) end
+				if isZombie(self) then return false end -- jamais le geste d'ouverture
+				return should(self, door, ...)
+			end
+		end
+		return true
+	end
+
+	--- Retenu par une porte, ou coincé derrière ceux qui la frappent : immobile,
+	-- mais pas bloqué. Toujours faux dès que la porte est rendue au jeu.
+	function api:isHolding(npc)
+		if not state.active or npc == nil then return false end
+		local x, y = nil, nil
+		for _, record in ipairs(state.live) do
+			if next(record.attackers) and (record.releasedUntil or 0) <= state.time then
+				if record.attackers[npc] then return true end
+				if not x then
+					x, y = centerOf(npc)
+					if not x then return false end
+				end
+				local door = record.door
+				if door.body and barricade.distanceTo(door, x, y) <= cfg.crowdRadius then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	-- -----------------------------------------------------------------------
+	-- Joueur : planches, touche, aide
+	-- -----------------------------------------------------------------------
+
+	--- Porte devant le joueur qu'il peut renforcer maintenant, ou nil.
+	local function targetDoor()
+		if not state.active or state.planks <= 0 then return nil end
+		local selector = global('objectSelector')
+		local control = selector and selector.doorController
+		local door = control and control.currentDoor
+		if not door or not barricade.isEligible(door) or not barricade.isShut(door) then return nil end
+		local record = state.records[door]
+		if record and #record.planks >= cfg.maxPerDoor then return nil end
+		return door, record
+	end
+
+	--- Interagir, quand le jeu n'a rien à faire de la touche. true = touche prise.
+	function api:interact(player)
+		local door = targetDoor()
+		if not door or not player then return false end
+		if global('objectSelector'):getCanInteract(player) == false then return false end
+		if state.time < state.nextPlank then return true end
+		state.nextPlank = state.time + cfg.plankDelay
+		state.planks = state.planks - 1
+		local record = recordOf(door)
+		record.planks[#record.planks + 1] = cfg.plankPoints
+		local px, py = centerOf(player)
+		if px then record.offset = barricade.plankOffset(door, px, py) end
+		record.idle = 0
+		record.shakeUntil = state.time + 0.12
+		doorSound('door_interact_blocked', door)
+		try(player, 'goToInteractAnimation')
+		return true
+	end
+
+	local function hookKey()
+		local selector = global('objectSelector')
+		if not selector or type(selector.attemptInteract) ~= 'function' then
+			report('objectSelector absent')
+			return
+		end
+		if state.hook and state.hook.selector == selector
+			and selector.attemptInteract == state.hook.ours then return end
+		local original = selector.attemptInteract
+		local ours = function(self, player, index, ...)
+			local done = original(self, player, index, ...)
+			-- index : interaction secondaire, réservée au jeu.
+			if done or index ~= nil or not state.active then return done end
+			local ok, placed = pcall(api.interact, api, player)
+			if not ok then api:fail('touche : ' .. tostring(placed)) end
+			return ok and placed or done
+		end
+		selector.attemptInteract = ours
+		state.hook = { selector = selector, original = original, ours = ours }
+	end
+
+	local function unhookKey()
+		local hook = state.hook
+		state.hook = nil
+		if hook and hook.selector.attemptInteract == hook.ours then
+			hook.selector.attemptInteract = hook.original
+		end
+	end
+
+	local function hidePrompt()
+		local prompt = state.prompt
+		state.prompt, state.promptText, state.promptDoor, state.promptY = nil, nil, nil, nil
+		if prompt and try(prompt, 'isValid') ~= false then try(prompt, 'kill') end
+	end
+
+	--- Ordonnée de la ligne sous « Ouvrir » : la hauteur d'une pastille du jeu, qui
+	-- change avec la résolution et la manette, plus un petit écart.
+	local function promptY()
+		local y = 44
+		pcall(function()
+			local control = global('objectSelector').doorController
+			local open = control:getDoorUIElements()
+			local unit = global('_S')(100) / 100
+			if finite(open.h) and open.h > 0 and finite(unit) and unit > 0 then
+				y = barricade.PROMPT_Y + math.ceil(open.h / unit) + barricade.PROMPT_GAP
+			end
+		end)
+		return y
+	end
+
+	--- Même élément que « Ouvrir » et « Enfoncer », une ligne plus bas.
+	local function updatePrompt()
+		local door, record = targetDoor()
+		if not door then return hidePrompt() end
+		if state.prompt and try(state.prompt, 'isValid') == false then hidePrompt() end
+		local text = deps.promptText(record and #record.planks or 0, cfg.maxPerDoor, state.planks)
+		if not state.prompt then
+			local prompt = global('gui').create('HUDKeyPrompt')
+			state.prompt = prompt
+			prompt:setCommand(global('keyBinding').COMMANDS.INTERACT)
+			prompt:addDepth(global('playerActor').UI_PROMPTS_DEPTH)
+			global('game').addHUDElement(prompt)
+		end
+		local y = promptY()
+		if state.promptDoor ~= door or state.promptY ~= y then
+			state.promptDoor, state.promptY = door, y
+			state.prompt:setCenterObject(door, barricade.PROMPT_X, y)
+		end
+		if state.promptText ~= text then
+			state.promptText = text
+			state.prompt:setText(text)
+		end
+	end
+
+	--- Un zombie est mort. Sans vagues, une planche tous les killsPerPlank morts.
+	function api:onKill()
+		if not state.active or state.wave then return end
+		state.kills = state.kills + 1
+		if state.kills % cfg.killsPerPlank == 0 and addPlanks(1) > 0 then
+			notify('onPlanks', 1, state.planks)
+		end
+	end
+
+	local function followWave(wave)
+		if not finite(wave) then return end
+		local gained = math.max(0, wave - math.max(1, state.wave or wave))
+		state.wave = wave
+		if gained > 0 then
+			local got = addPlanks(cfg.planksPerWave * gained)
+			if got > 0 then notify('onPlanks', got, state.planks) end
+		end
+	end
+
+	-- -----------------------------------------------------------------------
+	-- Rendu (coordonnées monde)
+	-- -----------------------------------------------------------------------
+
+	--- Image de la nième planche, ou nil si la planche d'images n'a pas été lue.
+	local function plankImage(i)
+		local ok, quad = pcall(function()
+			return global('quadLoader').allQuads['ds_plank_' .. ((i - 1) % barricade.PLANK_QUADS + 1)]
+		end)
+		if ok and quad and quad.texture and quad.quad then return quad end
+		return nil
+	end
+
+	local function drawPlanks(g, record, alpha, tint)
+		local door = record.door
+		local shake = (record.shakeUntil or 0) > state.time and 1.5 or 0
+		local length, width = barricade.PLANK_LENGTH, barricade.PLANK_WIDTH
+		g.push()
+		g.translate(door.x + shake * math.sin(state.time * 90), door.y + shake * math.cos(state.time * 70))
+		g.rotate(door.body:getAngle())
+		for i, points in ipairs(record.planks) do
+			local layout = barricade.LAYOUT[(i - 1) % #barricade.LAYOUT + 1]
+			local worn = 0.6 + 0.4 * math.max(0, math.min(1, points / cfg.plankPoints))
+			g.push()
+			g.translate(0, (record.offset or 0) + layout[2] * 0.4)
+			g.rotate(layout[1])
+			local image = plankImage(i)
+			if image then
+				g.setColor(255 * tint[1] * worn, 255 * tint[2] * worn, 255 * tint[3] * worn, 255 * alpha)
+				g.draw(image.texture, image.quad, -length / 2, -width / 2)
+			else
+				g.setColor(38 * tint[1], 24 * tint[2], 12 * tint[3], 255 * alpha)
+				g.rectangle('fill', -length / 2, -width / 2, length, width)
+				g.setColor(145 * tint[1] * worn, 101 * tint[2] * worn, 55 * tint[3] * worn, 255 * alpha)
+				g.rectangle('fill', -length / 2 + 1, -width / 2 + 1, length - 2, width - 2)
+			end
+			g.pop()
+		end
+		g.pop()
+	end
+
+	--- Dessin d'une image. Ne touche jamais à la liste de rendu : une erreur
+	-- coupe le dessin, les portes continuent de résister.
+	function api:drawFrame(ghost)
+		if not state.applied or state.drawFailed or not state.active then return false end
+		if ghost and not state.dark then return false end
+		local cutsceneAPI = global('cutscene')
+		if try(cutsceneAPI and cutsceneAPI.state, 'getCutscene') then return false end
+		local g, drawn = global('love').graphics, false
+		local shader, depth = nil, 0
+		local counted = setmetatable({
+			push = function() g.push() depth = depth + 1 end,
+			pop = function() g.pop() depth = depth - 1 end,
+		}, { __index = g })
+		local ok, err = pcall(function()
+			for _, record in ipairs(state.live) do
+				local door = record.door
+				local near = not ghost or (state.px and (door.x - state.px) ^ 2
+					+ (door.y - state.py) ^ 2 <= barricade.GHOST_RANGE ^ 2)
+				if #record.planks > 0 and near and door.body then
+					if not drawn then
+						drawn = true
+						if g.getShader then shader = g.getShader() end
+						g.setShader()
+						g.setBlendMode('alpha', 'alphamultiply')
+					end
+					drawPlanks(counted, record, ghost and barricade.GHOST_ALPHA or 1,
+						state.goggles and { 0.45, 1, 0.5 } or { 1, 1, 1 })
+				end
+			end
+		end)
+		while depth > 0 do
+			depth = depth - 1
+			pcall(g.pop)
+		end
+		if drawn then
+			pcall(g.setColor, 255, 255, 255, 255)
+			if shader then pcall(g.setShader, shader) else pcall(g.setShader) end
+		end
+		if not ok then
+			state.drawFailed = true
+			report('dessin impossible : ' .. tostring(err))
+			return false
+		end
+		return drawn
+	end
+
+	local function applyDrawing()
+		if state.applied or state.drawFailed or state.time < (state.drawRetry or 0) then return end
+		state.drawRetry = state.time + 1
+		local renderer = global('priorityRenderer')
+		if not (renderer and renderer.add and renderer.remove) then
+			return report('priorityRenderer absent')
+		end
+		local gameAPI = global('game')
+		local base = gameAPI and tonumber(gameAPI.MAIN_FRAMEBUFFER_PRIORITY) or barricade.BASE_PRIORITY
+		state.renderer = renderer
+		state.objects = { { draw = function() api:drawFrame(false) end },
+			{ draw = function() api:drawFrame(true) end } }
+		for i, offset in ipairs({ barricade.PRIORITY_OFFSET, barricade.GHOST_OFFSET }) do
+			local ok, err = pcall(renderer.add, renderer, state.objects[i], base + offset)
+			if not ok then
+				api:detach()
+				return report('priorityRenderer:add : ' .. tostring(err))
+			end
+		end
+		state.applied = true
+	end
+
+	function api:detach()
+		for _, object in ipairs(state.objects or {}) do
+			pcall(state.renderer.remove, state.renderer, object)
+		end
+		state.objects, state.renderer, state.applied = nil, nil, false
+	end
+
+	-- -----------------------------------------------------------------------
+	-- Cycle de vie
+	-- -----------------------------------------------------------------------
+
+	local function step(dt, ctx)
+		state.time = state.time + dt
+		state.unattended, state.active = 0, true
+		state.dark, state.goggles = ctx.dark == true, ctx.goggles == true
+		state.stayOut = ctx.stayOut == true
+		state.px, state.py = centerOf(ctx.player)
+		state.attachIn = state.attachIn - dt
+		if state.attachIn <= 0 then
+			state.attachIn, state.members = 0.5, {} -- oublie les morts
+		end
+		for _, z in ipairs(ctx.zombies or {}) do
+			if z.actor and state.members[z.actor] ~= z then api:attach(z) end
+		end
+		followWave(ctx.wave)
+		unaim() -- reposé ci-dessous pour ceux qui attaquent encore
+		stepSeek(dt, ctx)
+		local kept = {}
+		for _, record in ipairs(state.live) do
+			if stepRecord(record, dt) then kept[#kept + 1] = record
+			else record.live = false end
+		end
+		state.live = kept
+		for _, record in ipairs(kept) do
+			if barricade.isShut(record.door) and (record.releasedUntil or 0) <= state.time then
+				for _, entry in pairs(record.attackers) do aimAt(record, entry) end
+			end
+		end
+		hookKey()
+		updatePrompt()
+		applyDrawing()
+	end
+
+	--- Une image. ctx = { zombies, player, wave (nil sans vagues), dark, goggles }
+	function api:update(dt, ctx)
+		if state.failed or cfg.enabled ~= true or not finite(dt) or dt < 0 then return false end
+		local ok, err = pcall(step, dt, ctx or {})
+		if not ok then api:fail('mise à jour : ' .. tostring(err)) end
+		return ok
+	end
+
+	--- Panne : la nouveauté s'arrête seule jusqu'à la prochaine partie.
+	function api:fail(why)
+		report(why)
+		state.active, state.failed = false, true
+		pcall(unaim)
+		pcall(unhookKey)
+		pcall(hidePrompt)
+		for _, record in pairs(state.records) do pcall(settleDamage, record, true) end
+		for _, z in pairs(state.members) do z.doorGoal = nil end
+		state.live = {}
+	end
+
+	--- Nouvelle partie, mort du joueur, changement de carte, mutator décoché :
+	-- planches, points, touche, aide et dessin disparaissent. Idempotent.
+	function api:reset()
+		pcall(unaim)
+		pcall(unhookKey)
+		pcall(hidePrompt)
+		for _, record in pairs(state.records) do pcall(settleDamage, record, true) end
+		for _, z in pairs(state.members) do z.doorGoal = nil end
+		api:detach()
+		state = fresh()
+		return true
+	end
+	api.restore = api.reset
+
+	function api:configure(newCfg, newDeps)
+		merge(cfg, newCfg)
+		merge(deps, newDeps)
+	end
+
+	--- Planches trouvées (scripts/scavenge.lua). @return le nombre reçu
+	function api:givePlanks(count) return addPlanks(count) end
+
+	function api:planksOn(door)
+		local record = state.records[door]
+		return record and #record.planks or 0
+	end
+	function api:getState() return state end
+
+	return api
+end
+
+-- Singleton paresseux ; des arguments ultérieurs complètent ses réglages.
+local default = nil
+function barricade.get(cfg, deps)
+	if not default then
+		default = barricade.new(cfg, deps)
+	elseif cfg or deps then
+		default:configure(cfg, deps)
+	end
+	return default
+end
+
+return barricade

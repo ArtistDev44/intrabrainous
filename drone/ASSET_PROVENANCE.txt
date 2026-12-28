@@ -1,0 +1,18 @@
+# DRONE — origine des ressources livrées (tools/provenance.py --declare)
+# STATUT empreinte_sha256 chemin | source
+# Publiables : ORIGINAL, CC0, PUBLIC_DOMAIN. Tout le reste interdit la publication.
+ORIGINAL 26b4759096660ed833bd38ff4a96f288c4ebf8f393d5b65a929c493782fc162d files/metadata | tools/generate_assets.py (calculé)
+ORIGINAL 3bb8140d859ca956fc639b5823fa94b967a2b03d5aa3365dbb4180b169047f64 files/sounds/drone_arm.ogg | tools/generate_assets.py (calculé)
+ORIGINAL 58bac2c0cf0c8e2382e6d9e4758db308d78d54bffc79a9c29fde52a8043f9cb4 files/sounds/drone_battery.ogg | tools/generate_assets.py (calculé)
+ORIGINAL e3d7ba132c5fdb993c51850f4e0cee5c3ef1839ee8b80182fb271a24d86c8938 files/sounds/drone_beacon.ogg | tools/generate_assets.py (calculé)
+ORIGINAL d45565dfc2b67079f08158f0842ca5709a3634083283515038395fe1d872f383 files/sounds/drone_blast.ogg | tools/generate_assets.py (calculé)
+ORIGINAL 2b183cda3cb41d045e6ef3e01b0bbcc14a1d46ac3fb44f9538dac156fb29e128 files/sounds/drone_deny.ogg | tools/generate_assets.py (calculé)
+ORIGINAL 1b06553aba4a70e204e85be48d3133f26a104fa70db2c2acf20d3c419961b462 files/sounds/drone_land.ogg | tools/generate_assets.py (calculé)
+ORIGINAL c908cb71d2053a62ee37fa6cef02224ef89f46568de69ae06cef16bbd6b97708 files/sounds/drone_mark.ogg | tools/generate_assets.py (calculé)
+ORIGINAL 3db993a0799069c4b5c91f3b9379b79e7becb152abac948802bb2dfdcd8c98d4 files/sounds/drone_motor.ogg | tools/generate_assets.py (calculé)
+ORIGINAL 14ec936b2ad9a75278c4d2bd0c02ed2dabc729ef4536c71270e95ec54071a0e6 files/sounds/drone_select.ogg | tools/generate_assets.py (calculé)
+ORIGINAL b2abfebfa93a29531f997c1848b3539d57ee2e460fcf64ed071aa61924dff1a3 files/sounds/drone_static.ogg | tools/generate_assets.py (calculé)
+ORIGINAL 2a7b9ccf505d254b3abf232b6b8d24adfe09f39ffa6777698308c9915f4e5101 files/sounds/drone_takeoff.ogg | tools/generate_assets.py (calculé)
+ORIGINAL 5104ce130d8ebb3f0ba278752ffe321bc9435ab92d43aad2c80ed4a58d6235bc files/sounds/drone_zap.ogg | tools/generate_assets.py (calculé)
+ORIGINAL 70ed5bdcdffba94f2894ce1ec43c6374077bd9ad7be23185c4733e71451334df files/textures/drone_icons.png | tools/generate_assets.py (calculé)
+ORIGINAL e152d2a53c605b4424ba84ca99dc4cffd733d01df8cdc64d9402c78bc49889b2 files/textures/drone_icons.txt | tools/generate_assets.py (calculé)

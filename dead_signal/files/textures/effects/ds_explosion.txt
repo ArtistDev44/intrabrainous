@@ -1,0 +1,13 @@
+ds_explosion_1 = 2 2 64 64
+ds_explosion_2 = 68 2 64 64
+ds_explosion_3 = 134 2 64 64
+ds_explosion_4 = 2 68 64 64
+ds_explosion_5 = 68 68 64 64
+ds_explosion_6 = 134 68 64 64
+ds_explosion_decal_1 = 2 134 64 64
+ds_explosion_decal_2 = 68 134 64 64
+ds_explosion_decal_3 = 134 134 64 64
+ds_gib_1 = 200 134 14 14
+ds_gib_2 = 216 134 14 14
+ds_gib_3 = 232 134 14 14
+ds_gib_4 = 2 200 14 14

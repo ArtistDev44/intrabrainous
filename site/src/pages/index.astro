@@ -1,0 +1,9 @@
+---
+import OnePage from '../components/OnePage.astro';
+import { fr } from '../i18n/fr.ts';
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout home lang="fr" title={fr.meta.title} description={fr.meta.description}>
+  <OnePage dict={fr} lang="fr" />
+</Layout>

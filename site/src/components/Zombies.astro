@@ -1,0 +1,32 @@
+---
+import type { Dictionary } from '../i18n/fr.ts';
+import Pixel from './Pixel.astro';
+
+interface Props {
+  dict: Dictionary;
+}
+
+const { dict } = Astro.props;
+---
+
+<section id="zombies" class="section" aria-labelledby="titre-zombies">
+  <Pixel src="decal-handprints.png" width={132} height={90} class="decal decal-sang" />
+  <div class="conteneur">
+    <h2 id="titre-zombies">{dict.zombies.heading}</h2>
+    <ul class="horde" role="list">
+      {
+        dict.zombies.items.map((zombie) => (
+          <li tabindex="0">
+            <Pixel src={zombie.icon} width={160} height={160} />
+            <h3>{zombie.name}</h3>
+            <div class="fiche">
+              <p>{zombie.desc}</p>
+              <p class="tag">{zombie.wave}</p>
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="boss">{dict.zombies.bossText}</p>
+  </div>
+</section>

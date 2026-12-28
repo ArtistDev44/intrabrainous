@@ -1,0 +1,9 @@
+icon_normal = 1 1 32 32
+icon_sprinter = 35 1 32 32
+icon_tank = 69 1 32 32
+icon_alert = 103 1 32 32
+icon_ammo = 1 35 32 32
+icon_skull = 35 35 32 32
+icon_wave = 69 35 32 32
+icon_drop = 103 35 32 32
+icon_health = 1 69 32 32

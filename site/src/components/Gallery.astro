@@ -1,0 +1,76 @@
+---
+import { galleryImages } from '../data/images.ts';
+import type { Dictionary } from '../i18n/fr.ts';
+import type { Locale } from '../i18n/index.ts';
+import Vignette from './Vignette.astro';
+
+interface Props {
+  dict: Dictionary;
+  lang: Locale;
+}
+
+const { dict, lang } = Astro.props;
+---
+
+<section id="galerie" class="section" aria-labelledby="titre-galerie">
+  <div class="conteneur">
+    <h2 id="titre-galerie">{dict.gallery.heading}</h2>
+    <p class="tag">{dict.gallery.hint}</p>
+    <div class="galerie">
+      {
+        galleryImages().map((spec) => (
+          <Vignette id={spec.id} lang={lang} placeholderLabel={dict.images.placeholder} />
+        ))
+      }
+    </div>
+  </div>
+</section>
+
+<dialog id="lightbox" aria-label={dict.gallery.heading}>
+  <button type="button" class="btn dialog-fermer" data-close>{dict.a11y.closeLightbox}</button>
+  <img alt="" />
+</dialog>
+
+<script>
+  // Lightbox native <dialog> en progressive enhancement : sans JavaScript,
+  // chaque vignette reste un lien qui ouvre l'image en grand (href).
+  const dialog = document.getElementById('lightbox') as HTMLDialogElement | null;
+  const dialogImg = dialog?.querySelector('img');
+  const closeButton = dialog?.querySelector<HTMLButtonElement>('[data-close]');
+
+  if (dialog && dialogImg) {
+    let trigger: HTMLAnchorElement | null = null;
+
+    document.querySelectorAll<HTMLAnchorElement>('[data-lightbox]').forEach((link) => {
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        dialogImg.src = link.getAttribute('href') ?? '';
+        dialogImg.alt = link.dataset.alt ?? '';
+        trigger = link;
+        dialog.showModal();
+        closeButton?.focus(); // focus dans le dialogue dès l'ouverture
+      });
+    });
+
+    closeButton?.addEventListener('click', () => dialog.close());
+
+    // Clic sur le backdrop = clic en dehors de la boîte du dialogue
+    // (un clic dans le padding du dialogue ne ferme pas).
+    dialog.addEventListener('click', (event) => {
+      const rect = dialog.getBoundingClientRect();
+      const outside =
+        event.clientX < rect.left ||
+        event.clientX > rect.right ||
+        event.clientY < rect.top ||
+        event.clientY > rect.bottom;
+      if (outside) dialog.close();
+    });
+
+    // Échap est géré nativement par <dialog> ; à toute fermeture (bouton,
+    // backdrop, Échap), on rend le focus à la vignette déclencheuse.
+    dialog.addEventListener('close', () => {
+      trigger?.focus();
+      trigger = null;
+    });
+  }
+</script>

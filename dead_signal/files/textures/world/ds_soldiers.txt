@@ -1,0 +1,8 @@
+ds_soldier_green_death_1_15 = 1 1 18 51
+ds_soldier_green_death_2_13 = 20 1 37 57
+ds_soldier_green_death_3_8 = 58 1 20 54
+ds_soldier_green_death_4_16 = 79 1 19 42
+ds_soldier_brown_death_1_15 = 99 1 18 51
+ds_soldier_brown_death_2_13 = 118 1 37 57
+ds_soldier_brown_death_3_8 = 156 1 20 54
+ds_soldier_brown_death_4_16 = 177 1 19 42

@@ -1,0 +1,32 @@
+---
+import type { Dictionary } from '../i18n/fr.ts';
+import type { Locale } from '../i18n/index.ts';
+import Screenshot from './Screenshot.astro';
+
+interface Props {
+  dict: Dictionary;
+  lang: Locale;
+}
+
+const { dict, lang } = Astro.props;
+---
+
+<section id="cartes" class="section" aria-labelledby="titre-cartes">
+  <div class="conteneur">
+    <h2 id="titre-cartes">{dict.maps.heading}</h2>
+    {
+      dict.maps.items.map((map) => (
+        <article class="map">
+          <figure class="map-image">
+            <Screenshot id={`${map.id}-01`} lang={lang} placeholderLabel={dict.images.placeholder} />
+          </figure>
+          <div class="map-texte">
+            <h3>{map.name}</h3>
+            <p class="tag">{map.tag}</p>
+            <p>{map.desc}</p>
+          </div>
+        </article>
+      ))
+    }
+  </div>
+</section>

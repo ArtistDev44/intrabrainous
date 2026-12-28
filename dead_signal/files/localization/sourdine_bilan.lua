@@ -1,0 +1,33 @@
+-- DEAD SIGNAL — textes du bilan de chapitre de SOURDINE (scripts/sourdine_report.lua).
+translation.addBulk('en', {
+	ds_sd_bilan_titre = 'CHAPTER %d COMPLETE',
+	ds_sd_bilan_temps = 'Time: %s',
+	ds_sd_bilan_tirs = 'Shots asked of Steve: %d',
+	ds_sd_bilan_evites = 'Infected avoided: %d',
+	ds_sd_bilan_evites_def = '(came close to you and were left alive)',
+	ds_sd_bilan_niveau = 'Difficulty: %s',
+	ds_sd_niveau_facile = 'Easy',
+	ds_sd_niveau_normal = 'Normal',
+	ds_sd_niveau_dur = 'Hard',
+	ds_sd_bilan_suite = 'Chapter %d reached, your gear is kept.',
+	ds_sd_bilan_reprise = 'Resume it any time from Load map, Zombie group.',
+	ds_sd_bilan_continuer = 'Continue',
+	ds_sd_bilan_clavier = 'Enter or click to continue.',
+	ds_sd_bilan_pad = 'A to continue.',
+})
+translation.addBulk('fr', {
+	ds_sd_bilan_titre = 'CHAPITRE %d TERMINÉ',
+	ds_sd_bilan_temps = 'Temps : %s',
+	ds_sd_bilan_tirs = 'Tirs demandés à Steve : %d',
+	ds_sd_bilan_evites = 'Infectés évités : %d',
+	ds_sd_bilan_evites_def = '(passés près de vous et laissés en vie)',
+	ds_sd_bilan_niveau = 'Difficulté : %s',
+	ds_sd_niveau_facile = 'facile',
+	ds_sd_niveau_normal = 'normale',
+	ds_sd_niveau_dur = 'difficile',
+	ds_sd_bilan_suite = 'Chapitre %d atteint, votre matériel est gardé.',
+	ds_sd_bilan_reprise = 'Reprenez-le quand vous voulez : Load map, groupe Zombie.',
+	ds_sd_bilan_continuer = 'Continuer',
+	ds_sd_bilan_clavier = 'Entrée ou clic pour continuer.',
+	ds_sd_bilan_pad = 'A pour continuer.',
+})

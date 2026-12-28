@@ -1,0 +1,39 @@
+---
+import type { Dictionary } from '../i18n/fr.ts';
+import Pixel from './Pixel.astro';
+
+interface Props {
+  dict: Dictionary;
+}
+
+const { dict } = Astro.props;
+
+/** Dimensions intrinsèques des visuels de public/pixel/ (anti-CLS). */
+const VISUALS: Record<string, { width: number; height: number; wide?: boolean }> = {
+  'xbow.png': { width: 303, height: 111, wide: true },
+  'icon-barricade.png': { width: 96, height: 96 },
+  'icon-stealth.png': { width: 96, height: 96 },
+  'icon-coop.png': { width: 144, height: 144 },
+  'icon-nvg.png': { width: 96, height: 96 },
+  'icon-ammo.png': { width: 96, height: 96 },
+  'icon-modes.png': { width: 96, height: 96 },
+  'icon-drop.png': { width: 96, height: 96 },
+};
+---
+
+<section id="fonctionnalites" class="section" aria-labelledby="titre-fonctionnalites">
+  <div class="conteneur">
+    <h2 id="titre-fonctionnalites">{dict.features.heading}</h2>
+    <dl class="atouts">
+      {
+        dict.features.items.map((feature) => (
+          <div>
+            <Pixel src={feature.icon} {...VISUALS[feature.icon]!} />
+            <dt>{feature.title}</dt>
+            <dd>{feature.desc}</dd>
+          </div>
+        ))
+      }
+    </dl>
+  </div>
+</section>

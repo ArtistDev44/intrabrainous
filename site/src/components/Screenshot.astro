@@ -1,0 +1,67 @@
+---
+import { Picture } from 'astro:assets';
+import { images } from '../data/images.ts';
+import type { Locale } from '../i18n/index.ts';
+import {
+  DEFAULT_SCREENSHOT_HEIGHT,
+  DEFAULT_SCREENSHOT_WIDTH,
+  displayPresets,
+  getScreenshot,
+} from '../lib/screenshots.ts';
+
+interface Props {
+  /** Identifiant dans le manifeste src/data/images.ts. */
+  id: string;
+  lang: Locale;
+  placeholderLabel: string;
+  /**
+   * 'eager' + fetchpriority="high" + decoding="sync" réservé au héros (LCP) ;
+   * 'lazy' + decoding="async" partout ailleurs.
+   */
+  loading?: 'eager' | 'lazy';
+  class?: string;
+}
+
+const { id, lang, placeholderLabel, loading = 'lazy', class: className } = Astro.props;
+const spec = images.find((image) => image.id === id);
+if (!spec) throw new Error(`Image inconnue dans le manifeste : ${id}`);
+const metadata = getScreenshot(spec.file);
+const preset = displayPresets[spec.display];
+const eager = loading === 'eager';
+// Ratio réservé par le placeholder : mêmes dimensions que l'image finale (anti-CLS).
+const ratioWidth = spec.width ?? DEFAULT_SCREENSHOT_WIDTH;
+const ratioHeight = spec.height ?? DEFAULT_SCREENSHOT_HEIGHT;
+// Côté template : <Picture> génère un <source> AVIF puis WebP (srcset + sizes)
+// et un <img> de repli dans le format d'origine. width/height sont émis par
+// astro:assets depuis les métadonnées du fichier : le ratio est réservé, pas de
+// CLS. display: contents sur <picture> pour que l'<img> garde le comportement
+// de mise en page de .screenshot (width: 100%).
+---
+
+{
+  metadata ? (
+    <Picture
+      src={metadata}
+      alt={spec.alt[lang]}
+      widths={preset.widths}
+      sizes={preset.sizes}
+      formats={['avif', 'webp']}
+      loading={loading}
+      fetchpriority={eager ? 'high' : 'auto'}
+      decoding={eager ? 'sync' : 'async'}
+      class:list={['screenshot', className]}
+      pictureAttributes={{ style: 'display: contents' }}
+    />
+  ) : (
+    <div
+      class:list={['screenshot-placeholder', className]}
+      role="img"
+      aria-label={spec.alt[lang]}
+      style={`aspect-ratio: ${ratioWidth} / ${ratioHeight}; min-height: 0;`}
+    >
+      <span>
+        {placeholderLabel} — {spec.file}
+      </span>
+    </div>
+  )
+}

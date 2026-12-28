@@ -1,0 +1,48 @@
+---
+import { Picture } from 'astro:assets';
+import { images } from '../data/images.ts';
+import type { Locale } from '../i18n/index.ts';
+import { displayPresets, getScreenshot } from '../lib/screenshots.ts';
+import Screenshot from './Screenshot.astro';
+
+interface Props {
+  id: string;
+  lang: Locale;
+  placeholderLabel: string;
+}
+
+const { id, lang, placeholderLabel } = Astro.props;
+const spec = images.find((image) => image.id === id);
+if (!spec) throw new Error(`Image inconnue dans le manifeste : ${id}`);
+const metadata = getScreenshot(spec.file);
+---
+
+<figure class="vignette">
+  {
+    metadata ? (
+      <a
+        href={metadata.src}
+        class="galerie-item"
+        data-lightbox
+        data-alt={spec.alt[lang]}
+        aria-label={spec.alt[lang]}
+        aria-haspopup="dialog"
+      >
+        <Picture
+          src={metadata}
+          alt={spec.alt[lang]}
+          widths={displayPresets.gallery.widths}
+          sizes={displayPresets.gallery.sizes}
+          formats={['avif', 'webp']}
+          loading="lazy"
+          decoding="async"
+          class="screenshot"
+          pictureAttributes={{ style: 'display: contents' }}
+        />
+      </a>
+    ) : (
+      <Screenshot id={id} lang={lang} placeholderLabel={placeholderLabel} />
+    )
+  }
+  {spec.legend && <figcaption>{spec.legend[lang]}</figcaption>}
+</figure>

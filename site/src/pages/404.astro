@@ -1,0 +1,20 @@
+---
+import Layout from '../layouts/Layout.astro';
+
+const home = import.meta.env.BASE_URL;
+---
+
+<Layout
+  title="Page introuvable"
+  description="La page demandée est introuvable."
+  lang="fr"
+  noindex={true}
+  canonical={false}
+  image={false}
+>
+  <main class="conteneur section">
+    <h1>Page introuvable</h1>
+    <p>La page a peut-être été déplacée, ou l'adresse est incorrecte.</p>
+    <p><a class="btn" href={home}>Retour à l'accueil</a></p>
+  </main>
+</Layout>

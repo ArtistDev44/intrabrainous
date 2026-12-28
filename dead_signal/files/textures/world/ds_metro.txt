@@ -1,0 +1,14 @@
+ds_metro_turnstile_1 = 205 322 34 16
+ds_metro_turnstile_2 = 343 1 34 34
+ds_metro_map = 444 1 50 24
+ds_metro_sign_exit = 170 322 34 16
+ds_metro_sign_name = 1 322 72 18
+ds_metro_sign_saintpaul = 74 322 72 18
+ds_metro_totem = 413 1 30 30
+ds_metro_suitcase_1 = 147 322 22 17
+ds_metro_suitcase_2 = 495 1 16 24
+ds_metro_suitcase_3 = 378 1 34 30
+ds_metro_barricade = 276 1 66 34
+ds_metro_rail = 195 1 80 48
+ds_metro_car = 1 1 96 320
+ds_metro_car_roof = 98 1 96 320

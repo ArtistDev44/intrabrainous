@@ -1,0 +1,30 @@
+---
+import type { Dictionary } from '../i18n/fr.ts';
+
+interface Props {
+  dict: Dictionary;
+}
+
+const { dict } = Astro.props;
+---
+
+<section id="installation" class="section" aria-labelledby="titre-installation">
+  <div class="conteneur">
+    <h2 id="titre-installation">{dict.install.heading}</h2>
+    <ol class="etapes" role="list">
+      {dict.install.steps.map((step) => <li>{step}</li>)}
+    </ol>
+    <aside class="carte mods-conseilles" aria-labelledby="titre-mods">
+      <h3 id="titre-mods">{dict.install.modsTitle}</h3>
+      <ul class="points" role="list">
+        {
+          dict.install.mods.map((mod) => (
+            <li>
+              <a href={`https://steamcommunity.com/sharedfiles/filedetails/?id=${mod.id}`}>{mod.name} (Workshop {mod.id})</a> — {mod.desc}
+            </li>
+          ))
+        }
+      </ul>
+    </aside>
+  </div>
+</section>

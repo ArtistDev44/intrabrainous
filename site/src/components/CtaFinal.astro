@@ -1,0 +1,52 @@
+---
+import { Picture } from 'astro:assets';
+import fin from '../assets/screenshots/fin.png';
+import { siteConfig } from '../config.ts';
+import type { Dictionary } from '../i18n/fr.ts';
+import Pixel from './Pixel.astro';
+
+interface Props {
+  dict: Dictionary;
+}
+
+const { dict } = Astro.props;
+// '#' dans siteConfig.workshopUrl = mod pas encore publié : pas de faux lien.
+const published = siteConfig.workshopUrl !== '#';
+---
+
+<section id="workshop" class="section cta-final" aria-labelledby="titre-workshop">
+  <Picture
+    src={fin}
+    alt=""
+    widths={[640, 960, 1600]}
+    sizes="100vw"
+    formats={['avif', 'webp']}
+    class="cta-fond"
+    pictureAttributes={{ style: 'display: contents' }}
+  />
+  <div class="conteneur">
+    <Pixel src="graffiti-noise.png" width={512} height={128} class="cta-graffiti" />
+    <h2 id="titre-workshop">{dict.cta.heading}</h2>
+    <p>{dict.cta.text}</p>
+    {
+      published ? (
+        <a class="btn" href={siteConfig.workshopUrl}>
+          {dict.cta.button}
+        </a>
+      ) : (
+        <span class="btn btn-disabled" role="link" aria-disabled="true">
+          {dict.cta.button}
+        </span>
+      )
+    }
+    <p class="signaler">
+      {
+        siteConfig.feedbackUrl === '#' ? (
+          <span class="tag">{dict.cta.feedback}</span>
+        ) : (
+          <a href={siteConfig.feedbackUrl}>{dict.cta.feedbackReady}</a>
+        )
+      }
+    </p>
+  </div>
+</section>

@@ -1,0 +1,23 @@
+---
+import type { Dictionary } from '../i18n/fr.ts';
+
+interface Props {
+  dict: Dictionary;
+}
+
+const { dict } = Astro.props;
+---
+
+<section id="faq" class="section" aria-labelledby="titre-faq">
+  <div class="conteneur etroit">
+    <h2 id="titre-faq">{dict.faq.heading}</h2>
+    {
+      dict.faq.items.map((item) => (
+        <details class="question">
+          <summary>{item.q}</summary>
+          <p>{item.a}</p>
+        </details>
+      ))
+    }
+  </div>
+</section>

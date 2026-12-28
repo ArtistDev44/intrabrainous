@@ -1,0 +1,4 @@
+hud_wep_mod_drone_active = 1 1 54 29
+hud_wep_mod_drone_inactive = 57 1 54 29
+hud_wep_mod_drone_idle = 113 1 54 29
+world_mod_drone = 169 1 22 22

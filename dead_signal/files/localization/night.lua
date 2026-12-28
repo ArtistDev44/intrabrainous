@@ -1,0 +1,78 @@
+-- DEAD SIGNAL — textes du début guidé (scripts/first_steps.lua) et du bilan de nuit
+-- (scripts/night_report.lua). Lignes courtes : elles tiennent sans retour à la ligne.
+local function add(language, texts)
+	if not (translation.defaultTexts and translation.defaultTexts[language]) then return end
+	translation.addBulk(language, texts)
+end
+
+add('en', {
+	ds_guide1_title = 'FIRST STEPS %d/4',
+	ds_guide1_loot = 'Head out and pick something up',
+	ds_guide1_loot_why = 'Explore by day, the farther the better',
+	ds_guide1_back = 'Go back to the outpost',
+	ds_guide1_back_why = 'At night you defend it',
+	ds_guide1_turret = 'Deploy a turret: %s twice',
+	ds_guide1_turret_why = 'Stand on a ground mark',
+	ds_guide1_kit = 'Buy a kit at the bench: %s, then %s',
+	ds_guide1_defend = 'Defend the transmitter tonight',
+	ds_guide1_defend_why = 'If it falls, the game is lost',
+	ds_guide1_wait = 'Night waits for you',
+	ds_guide1_skip = '%s: skip the guide',
+	ds_guide1_key_back = 'Backspace',
+	ds_guide1_pad_back = 'Select',
+	ds_guide1_pad_up = 'D-pad up',
+
+	ds_night_held = 'NIGHT %d HELD',
+	ds_night_over = 'NIGHT %d OVER',
+	ds_night_kills = 'Infected killed: %d',
+	ds_night_by = 'by you %d, by turrets %d',
+	ds_night_emitter_hit = 'Transmitter: -%d%% (%d%% left)',
+	ds_night_emitter_ok = 'Transmitter: untouched (%d%%)',
+	ds_night_walls_hit = 'Barriers: %d damage, %d down',
+	ds_night_walls_ok = 'Barriers: untouched',
+	ds_night_scrap = 'Scrap earned: +%d',
+	ds_night_ammo = 'Ammo picked up: +%d',
+	ds_night_stations = 'Outpost stations restocked',
+	ds_night_boss_down = 'Boss killed: %s',
+	ds_night_boss_alive = 'Boss still alive: %s',
+	ds_night_boss_loot = 'Boss loot: %s',
+	ds_night_continue = 'Continue',
+	ds_night_keys = 'Enter or click to continue.',
+	ds_night_keys_pad = 'A to continue.',
+})
+
+add('fr', {
+	ds_guide1_title = 'PREMIERS PAS %d/4',
+	ds_guide1_loot = 'Sortez et ramassez du butin',
+	ds_guide1_loot_why = 'Le jour on explore : plus loin, mieux',
+	ds_guide1_back = 'Revenez à l’avant-poste',
+	ds_guide1_back_why = 'La nuit, on le défend',
+	ds_guide1_turret = 'Posez une tourelle : %s deux fois',
+	ds_guide1_turret_why = 'Placez-vous sur une marque au sol',
+	ds_guide1_kit = 'Kit à l’établi : %s, puis %s',
+	ds_guide1_defend = 'Cette nuit, défendez l’émetteur',
+	ds_guide1_defend_why = 'S’il tombe, la partie est perdue',
+	ds_guide1_wait = 'La nuit vous attend',
+	ds_guide1_skip = '%s : passer le guide',
+	ds_guide1_key_back = 'Retour arrière',
+	ds_guide1_pad_back = 'Select',
+	ds_guide1_pad_up = 'croix haut',
+
+	ds_night_held = 'NUIT %d TENUE',
+	ds_night_over = 'NUIT %d PASSÉE',
+	ds_night_kills = 'Infectés abattus : %d',
+	ds_night_by = 'par vous %d, par les tourelles %d',
+	ds_night_emitter_hit = 'Émetteur : -%d %% (reste %d %%)',
+	ds_night_emitter_ok = 'Émetteur : intact (%d %%)',
+	ds_night_walls_hit = 'Barricades : %d dégâts, %d tombée(s)',
+	ds_night_walls_ok = 'Barricades : intactes',
+	ds_night_scrap = 'Ferraille gagnée : +%d',
+	ds_night_ammo = 'Munitions récupérées : +%d',
+	ds_night_stations = 'Postes de l’avant-poste réapprovisionnés',
+	ds_night_boss_down = 'Boss abattu : %s',
+	ds_night_boss_alive = 'Boss toujours en vie : %s',
+	ds_night_boss_loot = 'Butin de boss : %s',
+	ds_night_continue = 'Continuer',
+	ds_night_keys = 'Entrée ou clic pour continuer.',
+	ds_night_keys_pad = 'A pour continuer.',
+})

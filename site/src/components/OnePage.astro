@@ -1,0 +1,40 @@
+---
+import type { Dictionary } from '../i18n/fr.ts';
+import type { Locale } from '../i18n/index.ts';
+import Changelog from './Changelog.astro';
+import Controls from './Controls.astro';
+import CtaFinal from './CtaFinal.astro';
+import Faq from './Faq.astro';
+import Features from './Features.astro';
+import Footer from './Footer.astro';
+import Gallery from './Gallery.astro';
+import Header from './Header.astro';
+import Hero from './Hero.astro';
+import Install from './Install.astro';
+import Maps from './Maps.astro';
+import Zombies from './Zombies.astro';
+
+interface Props {
+  dict: Dictionary;
+  lang: Locale;
+}
+
+const { dict, lang } = Astro.props;
+---
+
+<Header dict={dict} lang={lang} />
+<main id="contenu" tabindex="-1">
+  <Hero dict={dict} lang={lang} />
+  <Maps dict={dict} lang={lang} />
+  <Zombies dict={dict} />
+  <Gallery dict={dict} lang={lang} />
+  <Features dict={dict} />
+  <Controls dict={dict} />
+  <Install dict={dict} />
+  <div class="duo">
+    <Faq dict={dict} />
+    <Changelog dict={dict} />
+  </div>
+  <CtaFinal dict={dict} />
+</main>
+<Footer dict={dict} />
