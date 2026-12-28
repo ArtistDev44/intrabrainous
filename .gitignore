@@ -39,3 +39,5 @@ diagnostics/
 .claude/
 .agents/
 skills-lock.json
+# Working files (ne pas committer)
+og-alternatives/
