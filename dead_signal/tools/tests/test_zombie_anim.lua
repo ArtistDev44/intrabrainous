@@ -115,11 +115,11 @@ T.test('élan : le coup attend les bras levés puis le plongeon, la cadence ne c
 	T.assertEqual(draw()[1], 'pose_wind_3')
 	T.assertEqual(npc.y, 0, 'sur place pendant l\'élan')
 	run(o, 0.3)
-	T.assertEqual(draw()[1], 'pose_dive_1')
+	T.assertTrue(draw()[1]:find('pose_dive'), 'en plein bond')
 	T.assertEqual(npc.strikes, 0)
-	run(o, 0.15)
+	run(o, anim.cfg.leap - 0.03)
 	T.assertEqual(npc.strikes, 1)
-	T.assertNear(npc.y, 18, 0.01) -- 34 px, moins lungeStop
+	T.assertNear(npc.y, 34 - anim.cfg.lungeStop, 0.01) -- 34 px, moins lungeStop
 	T.assertNear(npc.meleeCooldown, 1.0 - anim.cfg.windup - anim.cfg.leap, 0.001)
 end)
 
@@ -147,10 +147,10 @@ T.test('bond : s\'écarter l\'esquive ; à terre ensuite, il ne frappe pas', fun
 	local o = near(npc)
 	npc:performMelee()
 	o.px = 30 -- hors du couloir figé
-	run(o, 0.75)
+	run(o, 0.75 + anim.cfg.leap - 0.18)
 	T.assertEqual(npc.strikes, 0, 'esquivé')
 	T.assertNear(npc.x, 0, 0.01) -- il n'a pas suivi le joueur
-	T.assertNear(npc.y, 18, 0.01)
+	T.assertNear(npc.y, 34 - anim.cfg.lungeStop, 0.01) -- 34 px, moins lungeStop
 	T.assertEqual(npc:performMelee(), false, 'à terre')
 	T.assertTrue(anim.locked(npc))
 	run(o, 0.5)
@@ -214,6 +214,7 @@ end)
 
 T.test('élan : grognement enregistré et arc au sol, retiré à la fin', function()
 	anim.reset({ quads = quads })
+	anim.cfg.marks = true -- arc au sol, désactivé par défaut
 	local heard, lines, object = {}, 0, nil
 	local old = { love, priorityRenderer, package.loaded['scripts/audio_director'] }
 	package.loaded['scripts/audio_director'] = { playAt = function(name) heard[#heard + 1] = name end }
@@ -241,6 +242,7 @@ T.test('élan : grognement enregistré et arc au sol, retiré à la fin', functi
 	object.draw()
 	T.assertEqual(lines, 0)
 	anim.reset()
+	anim.cfg.marks = false
 	T.assertEqual(object, nil)
 	_G.love, _G.priorityRenderer, package.loaded['scripts/audio_director'] = old[1], old[2], old[3]
 end)
@@ -360,6 +362,35 @@ T.test('annonces : cracheur, explosif et hurleur avant leur action', function()
 	entry.windup, entry.scream = nil, 0.1
 	anim.update(o, 0.05)
 	T.assertTrue(draw()[1] == 'pose_tell_3' or draw()[1] == 'pose_tell_4')
+end)
+
+T.test('lanceur : sa pose remplace l\'image du jeu, manchot tant que le bras manque', function()
+	anim.reset({ quads = quads })
+	local npc, draw, torso = zombie()
+	local entry, arm, shot = { windup = 0.6 }, nil, 'arm'
+	local module = { getState = function() return { spitters = { [npc] = entry } } end,
+		armState = function() return arm, shot end }
+	local o = owner({ actor = npc, category = 'spitter' }, { spitter = module })
+	local function shown()
+		anim.update(o, 0.05)
+		local last, calls = draw()
+		T.assertEqual(#calls, 1, 'les bras du jeu ne sont pas dessinés dessous')
+		T.assertEqual(torso.curFrame, 'jeu')
+		return last[1]
+	end
+	T.assertEqual(shown(), 'pose_fung_1')
+	entry.windup = 0.05
+	T.assertEqual(shown(), 'pose_fung_3')
+	entry.windup, arm = nil, 'gone'
+	T.assertEqual(shown(), 'pose_fung_4')
+	run(o, 0.5)
+	T.assertTrue(shown():find('pose_maim_1[0-3]'), 'marche sans bras droit')
+	entry.windup, shot = 0.6, 'bunch'
+	T.assertEqual(shown(), 'pose_fung_8')
+	entry.windup = nil
+	run(o, 0.5)
+	arm = 2
+	T.assertEqual(shown(), 'pose_fung_12')
 end)
 
 T.test('annonces : un boss qui s\'apprête à agir', function()
@@ -557,6 +588,23 @@ T.test('bond : une attaque parmi d\'autres, avec recharge, et pas toute la horde
 	b.meleeCooldown = 0
 	b:performMelee()
 	T.assertTrue(anim.stateOf(b).lunger)
+end)
+
+T.test('balle reçue debout : recul en trois images, puis la démarche', function()
+	anim.reset({ quads = quads })
+	local npc, draw = zombie()
+	local o = owner({ actor = npc, category = 'normal' })
+	anim.update(o, 0.05)
+	draw(0)
+	anim.stun(npc, 0.8, 0, 0)
+	anim.update(o, 0.05)
+	T.assertEqual(draw()[1], 'pose_hit_1')
+	run(o, 0.1)
+	T.assertEqual(draw()[1], 'pose_hit_2')
+	run(o, 0.2)
+	T.assertEqual(draw()[1], 'pose_hit_3')
+	run(o, 0.2)
+	T.assertTrue(draw()[1]:find('pose_gait'), draw()[1])
 end)
 
 T.run()

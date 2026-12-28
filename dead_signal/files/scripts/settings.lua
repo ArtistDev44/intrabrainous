@@ -17,6 +17,8 @@ settings.LIST = {
 	{ id = 'nombre', default = 'normal', values = { 'moins', 'normal', 'plus' }, when = 'next' },
 	{ id = 'vagues', default = 'normal', values = { 'facile', 'normal', 'difficile' }, when = 'spawn' },
 	{ id = 'base', default = 'normal', values = { 'faibles', 'normal', 'forts' }, when = 'now' },
+	{ id = 'traque', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
+	{ id = 'dormeurs', default = 'normal', values = { 'aucun', 'normal', 'beaucoup' }, when = 'newGame' },
 	-- Le début guidé (scripts/first_steps.lua) : « fait » dès qu'il a été proposé.
 	-- SOURDINE, chapitre par chapitre (scripts/sourdine_progress.lua). « jeu » : celle de la partie.
 	{ id = 'sourdineun', default = 'jeu', values = { 'jeu', 'facile', 'normal', 'difficile' }, when = 'scene' },
@@ -36,6 +38,7 @@ local SCALES = {
 	waveHealth = { 'vagues', { facile = 0.75, difficile = 1.3 } },
 	waveDamage = { 'vagues', { facile = 0.7, difficile = 1.3 } },
 	baseDamage = { 'base', { faibles = 0.5, forts = 1.6 } },
+	slumber = { 'dormeurs', { aucun = 0, beaucoup = 1.7 } },
 }
 
 local chosen = {} -- id -> valeur lue ou choisie

@@ -35,6 +35,7 @@ local zombie_anim = {}
 
 local horde_ai = require('scripts/horde_ai')
 local barricade = require('scripts/barricade')
+local gaits = require('scripts/zombie_gaits') -- allure et poids de chaque type
 
 zombie_anim.cfg = {
 	windup = 0.5,       -- s de bras levés avant le coup (moins si la cadence est courte)
@@ -148,7 +149,7 @@ end
 -- qui se tourne en trois temps puis revient. Ni spasme ni saut. Chaque zombie a ses durées,
 -- décalées des autres.
 function zombie_anim.idlePose(st, t)
-	local own = t + st.seed * 31
+	local own = t * (st.motion and st.motion.tempo or 1) + st.seed * 31
 	local cycle = 11 + 8 * st.seed
 	local u = own % cycle - cycle * 0.5
 	if u >= 0 and u < 2.1 then
@@ -167,6 +168,11 @@ function zombie_anim.feastPose(st, t)
 	return 'pose_feast_' .. FEAST[floor((t + st.seed * 5) * (5 + 2.5 * st.seed)) % #FEAST + 1]
 end
 
+--- Corps allongé (plongeon, à terre après lui) : dessin ET zone de tir le suivent.
+function zombie_anim.stretched(st)
+	return (st.leap or st.down or st.sprawl and st.stun) and true or false
+end
+
 --- Image du torse : élan > détente > annonce > martelage > réveil > festin > repos > démarche.
 -- nil : l'image du jeu. Devant le coup du jeu ('melee'), l'élan, la détente et le martelage.
 function zombie_anim.torsoPose(st, kind, index, count)
@@ -175,14 +181,31 @@ function zombie_anim.torsoPose(st, kind, index, count)
 		return (st.vaultFor or 0) > 0.2 and 'pose_wind_1' or 'pose_wind_3'
 	end
 	if st.vault == 'leap' then return 'pose_dive_1' end
+	-- la charge d'une prise (longue) : ramassé, les bras s'ouvrent, puis accroupi sur ses appuis
+	local q = st.show == 'charge' and st.q
+		or st.windup and (st.grab or st.dive and st.windupSpan >= zombie_anim.CHARGE) and 1 - st.windup / st.windupSpan
+	if q then return q < 0.3 and 'pose_wind_1' or q < 0.6 and 'pose_wind_4' or 'pose_dive_2' end
+	if st.show == 'flight' then return 'pose_dive_1' end
 	if st.windup then
 		if st.lunger then -- il se ramasse EN AVANT, bras devant : jamais de pas en arrière
 			return st.windup > st.windupSpan * 0.55 and 'pose_wind_1' or 'pose_wind_3'
 		end
-		return st.windup > st.windupSpan * 0.65 and 'pose_wind_1' or 'pose_wind_2'
+		-- appel, bras qui s'ouvrent, griffes levées
+		local left = st.windup / st.windupSpan
+		return left > 0.75 and 'pose_wind_1' or left > 0.5 and 'pose_wind_4' or 'pose_wind_2'
 	end
-	if st.leap or st.down then return 'pose_dive_1' end
-	if st.swipe then return 'pose_wind_3' end
+	-- repoussé par une balle : tête rejetée, bras ouverts, puis il se reprend
+	if st.hit and not st.sprawl then
+		return 'pose_hit_' .. (st.hit < 0.1 and 1 or st.hit < 0.26 and 2 or 3)
+	end
+	if zombie_anim.stretched(st) then
+		if st.down and st.down < 0.14 then return 'pose_dive_3' end -- il se relève
+		if st.leap and st.leapSpan and st.leap > st.leapSpan * 0.8 then return 'pose_dive_2' end
+		return 'pose_dive_1'
+	end
+	if st.swipe then -- la détente, puis le poids l'emporte
+		return st.swipe > zombie_anim.cfg.swipe * 0.45 and 'pose_wind_3' or 'pose_wind_5'
+	end
 	if kind == 'melee' then return st.bang and 'pose_bang_' .. st.bang or nil end
 	if st.tell then return 'pose_tell_' .. st.tell end
 	if st.bang then return 'pose_bang_' .. st.bang end
@@ -191,9 +214,34 @@ function zombie_anim.torsoPose(st, kind, index, count)
 		return zombie_anim.idlePose(st, clock)
 	end
 	if kind == 'walk' or kind == 'run' then
-		local beat = (floor((index - 1) * 4 / max(1, count)) + st.phase) % 4
-		return 'pose_gait_' .. (st.variant * 4 + beat + 1)
+		local fps = st.motion and st.motion.fps
+		local beat = fps and floor(clock * fps + st.phase * 2) % 8
+			or (floor((index - 1) * 8 / max(1, count)) + st.phase * 2) % 8
+		return 'pose_gait_' .. (st.variant * 8 + beat + 1)
 	end
+end
+
+-- Palier d'annonce (1 à 4) -> image de pose_fung : bras arraché, grappe, grappe en manchot.
+local THROW = { arm = { 1, 2, 3, 4 }, bunch = { 5, 5, 6, 7 }, stump = { 8, 8, 9, 10 } }
+
+--- Image du Lanceur (scripts/spitter.lua) à la place de celle du jeu, ou nil.
+function zombie_anim.throwPose(st, kind, index, count)
+	local shot, arm = st.tell and st.shot, st.arm
+	if st.vault or not (shot or arm) then return nil end
+	if st.windup or st.swipe or st.bang then
+		if not arm then return nil end
+		return 'pose_maim_' .. ((st.swipe or st.bang == 3) and 17 or 16)
+	end
+	if shot then
+		local row = shot == 'arm' and THROW.arm or arm and THROW.stump or THROW.bunch
+		return 'pose_fung_' .. row[st.tell]
+	end
+	if st.tell then return nil end
+	if type(arm) == 'number' then return 'pose_fung_' .. (10 + arm) end
+	if kind == 'walk' or kind == 'run' then
+		return 'pose_maim_' .. (10 + floor((index - 1) * 4 / max(1, count)) % 4)
+	end
+	return 'pose_maim_' .. (14 + floor(clock * 1.2) % 2)
 end
 
 --- Temps des animations, arrêté en pause.
@@ -216,22 +264,45 @@ end
 -- tirs reste au centre de l'acteur : pour avancer le corps, c'est l'acteur qu'on déplace.
 local function sway(st, kind, x, y, rot)
 	local cfg = zombie_anim.cfg
+	local motion = st.motion or gaits.MOTION.normal
 	local feast = st.feast
 	if feast and (kind == 'idle' or kind == 'legs') then
 		-- tourné vers le mort ; feastOf a approché l'acteur, le dessin reste sur lui
 		return x, y, kind == 'idle' and feast.rot or rot
 	end
-	if (st.windup or st.swipe or st.leap or st.down) and kind ~= 'legs' then
+	-- La charge : le corps recule de plus en plus en tremblant, tient, puis la détente.
+	local q = st.show == 'charge' and st.q
+		or st.windup and (st.grab or st.dive and st.windupSpan >= zombie_anim.CHARGE) and 1 - st.windup / st.windupSpan
+	if q and kind ~= 'legs' and st.aim then
+		q = max(0, min(1, q))
+		local reach = -(cfg.charge or 7) * sin(min(1, q / 0.75) * pi / 2)
+		local tremble = sin(clock * 43 + st.seed * 9) * (0.3 + q)
+		return x + cos(st.aim) * reach - sin(st.aim) * tremble,
+			y + sin(st.aim) * reach + cos(st.aim) * tremble, rot
+	end
+	if (st.windup or st.swipe or st.leap or st.down or st.sprawl and st.stun) and kind ~= 'legs' then
 		if st.windup then
 			x = x + sin(clock * 43 + st.seed * 9) * 0.6 -- il tremble, ramassé
+		end
+		-- coup sur place : le torse part en arrière pendant l'élan, puis se jette et revient
+		if not (st.lunger or st.leap or st.down) and st.aim then
+			local reach = 0
+			if st.windup then
+				reach = -(cfg.recoil or 0) * sin(max(0, min(1, 1 - st.windup / st.windupSpan)) * pi / 2)
+			elseif st.swipe then
+				reach = (cfg.thrust or 0) * sin(max(0, min(1, st.swipe / cfg.swipe)) * pi * 0.75)
+			end
+			x, y = x + cos(st.aim) * reach, y + sin(st.aim) * reach
 		end
 		return x, y, rot
 	end
 	if st.bang and kind ~= 'legs' then
 		local push = st.push
 		if push then -- retrait, puis élan : jamais plus près du panneau que bangGap
-			local reach = st.bang == 1 and -cfg.bangBack
-				or st.bang == 3 and min(cfg.bangLunge, max(0, push.distance - cfg.bangGap)) or 0
+			-- coup d'épaule contre une porte à briser : recul plus ample, élan plus loin
+			local reach = st.bang == 1 and -cfg.bangBack * (st.heavy and 2.5 or 1)
+				or st.bang == 3 and min(cfg.bangLunge * (st.heavy and 1.6 or 1),
+					max(0, push.distance - cfg.bangGap * (st.heavy and 0.7 or 1))) or 0
 			x, y = x + push.x * reach, y + push.y * reach
 		end
 		if st.bang == 3 then x, y = x + sin(clock * 61 + st.seed * 9), y + cos(clock * 57) end
@@ -240,16 +311,17 @@ local function sway(st, kind, x, y, rot)
 	if kind == 'idle' and not (st.tell or st.windup) then
 		-- un léger balancement, sans déplacer le corps ; par pas de 1/10 s (autant de dessins)
 		local t = floor(clock * 10) / 10
-		return x, y, rot + sin(t * 2 * pi / (4.5 + 2.5 * st.seed) + st.seed * 2 * pi) * cfg.breathSway
+		return x, y, rot + sin(t * 2 * pi / (4.5 + 2.5 * st.seed) * motion.tempo + st.seed * 2 * pi)
+			* cfg.breathSway * motion.breath
 	end
 	-- à l'arrêt, les pieds ne bougent pas
 	if kind == 'legs' and st.kind == 'idle' then return x, y, rot end
 	if kind == 'walk' or kind == 'run' or kind == 'legs' then
-		local t = clock * cfg.swayRate + st.seed * 2 * pi
+		local t = clock * cfg.swayRate * motion.rate + st.seed * 2 * pi
 		if not (st.tell or st.windup) then
-			local side = sin(t * 0.5) * cfg.lurch
+			local side = sin(t * 0.5) * cfg.lurch * motion.lurch
 			x, y = x + cos(rot) * side, y + sin(rot) * side
-			if kind ~= 'legs' then rot = rot + sin(t) * cfg.sway end
+			if kind ~= 'legs' then rot = rot + sin(t) * cfg.sway * motion.sway end
 		end
 	end
 	if kind == 'legs' then return x, y, rot end
@@ -269,7 +341,8 @@ local function wrapDraw(avatar, st)
 	avatar.advanceAnimations = function(self, x, y, rot, anims, section, reverse)
 		local anim = anims and anims[1]
 		local kind = st.live and not st.maimed and kindOf(anim)
-		if not kind or kind == 'melee' and not (st.bang or st.windup or st.swipe or st.vault) then
+		if not kind or kind == 'melee' and not (st.bang or st.windup or st.swipe or st.vault
+			or zombie_anim.stretched(st)) then
 			return original(self, x, y, rot, anims, section, reverse)
 		end
 		if kind ~= 'legs' then
@@ -277,6 +350,26 @@ local function wrapDraw(avatar, st)
 			st.rot = rot
 		end
 		x, y, rot = sway(st, kind, x, y, rot)
+		-- Le Lanceur qui arme ou à qui manque un bras : son image REMPLACE celle du jeu, dont
+		-- les deux bras dépasseraient dessous.
+		local thrown = kind ~= 'legs' and zombie_anim.throwPose(st, kind, anim.curRenderFrame or 1,
+			anim.frameAmount or 1)
+		local swap = thrown and st.sheet[thrown]
+		if swap then
+			local quad, ox, oy = anim.curFrame, anim.origOffX, anim.origOffY
+			anim.curFrame, anim.origOffX, anim.origOffY = swap.quad, swap.w / 2, swap.h / 2
+			local ok, err = pcall(original, self, x, y, rot, anims, section, reverse)
+			anim.curFrame, anim.origOffX, anim.origOffY = quad, ox, oy
+			if not ok then
+				st.live = false
+				require('scripts/log').write('[DS] animation : ' .. tostring(err))
+			end
+			return
+		end
+		-- la pose allongée a ses jambes : celles du jeu, debout, sortent du champ
+		if kind == 'legs' and zombie_anim.stretched(st) then
+			return original(self, x + 100000, y + 100000, rot, anims, section, reverse)
+		end
 		original(self, x, y, rot, anims, section, reverse)
 		local index = anim.curRenderFrame or 1
 		local name
@@ -348,7 +441,8 @@ local function aimLunge(npc, st)
 	local cfg = zombie_anim.cfg
 	local dx, dy = playerX - x, playerY - y
 	st.sx, st.sy, st.aim = x, y, math.atan2(dy, dx)
-	st.dist = max(0, min(cfg.lungeMax, math.sqrt(dx * dx + dy * dy) - cfg.lungeStop))
+	local reach = st.dive and st.dive.max or cfg.lungeMax -- le plongeon de loin va plus loin
+	st.dist = max(0, min(reach, math.sqrt(dx * dx + dy * dy) - cfg.lungeStop))
 	-- jamais à travers un mur : on raccourcit jusqu'à ce que la voie soit libre
 	for _, part in ipairs({ 1, 0.66, 0.33, 0 }) do
 		local d = st.dist * part
@@ -386,21 +480,34 @@ end
 local function land(owner, st, npc)
 	st.leap = nil
 	local cfg = zombie_anim.cfg
-	st.down, st.swipe = cfg.down, cfg.swipe
+	local dive = st.dive
+	local leapSpan = dive and dive.leap or cfg.leap
+	st.down, st.swipe = dive and dive.down or cfg.down, cfg.swipe
 	local caught = false
 	if playerX and not (owner and owner.sheltered) and clock >= quietUntil then
 		local dx, dy = playerX - st.lx, playerY - st.ly
 		local along = dx * cos(st.aim) + dy * sin(st.aim)
 		local side = math.abs(dy * cos(st.aim) - dx * sin(st.aim))
-		caught = side <= cfg.hit and along > -18 and along <= 36
+		caught = side <= cfg.hit and along > -18 and along <= math.max(36, cfg.lungeStop + 16)
 	end
 	face(npc, st.aim)
+	-- scripts/shove.lua : repoussé à l'arrivée, ou raté et à terre ; le coup ne part pas
+	if dive and dive.onLand then
+		local ok, verdict = pcall(dive.onLand, npc, caught)
+		if ok and verdict == 'stop' then
+			st.down, st.swipe, st.lunger = nil, nil, nil
+			if type(npc.meleeCooldown) == 'number' then
+				npc.meleeCooldown = max(npc.meleeCooldown, cfg.down + 0.2)
+			end
+			return
+		end
+	end
 	if caught and (type(npc.canPerformMelee) ~= 'function' or npc:canPerformMelee()) then
 		st.melee(npc)
 		hitNow(npc)
 		if type(npc.meleeCooldown) == 'number' then
 			npc.meleeCooldown = max((tonumber(npc.meleeDamageDelay) or 0) + 0.05,
-				npc.meleeCooldown - st.windupSpan - cfg.leap)
+				npc.meleeCooldown - st.windupSpan - leapSpan)
 		end
 	elseif type(npc.meleeCooldown) == 'number' then
 		npc.meleeCooldown = max(npc.meleeCooldown, cfg.down + 0.2) -- raté : il se relève
@@ -410,7 +517,8 @@ end
 --- Fin de l'élan d'un bondisseur : le plongeon part.
 local function jump(st)
 	local cfg = zombie_anim.cfg
-	st.windup, st.leap = nil, cfg.leap
+	st.windup, st.leap = nil, st.dive and st.dive.leap or cfg.leap
+	st.leapSpan = st.leap
 	st.lx, st.ly = st.sx + cos(st.aim) * st.dist, st.sy + sin(st.aim) * st.dist
 	if st.dist > 0 and not zombie_anim.clearLine(st.sx, st.sy, st.lx, st.ly) then -- porte refermée
 		st.dist, st.lx, st.ly = 0, st.sx, st.sy
@@ -427,7 +535,7 @@ local function driveLunge(owner, st, npc, dt)
 		if st.windup <= 0 then jump(st) end
 	elseif st.leap then
 		st.leap = st.leap - dt
-		local p = max(0, min(1, 1 - st.leap / cfg.leap))
+		local p = max(0, min(1, 1 - st.leap / (st.dive and st.dive.leap or cfg.leap)))
 		hold(npc, st.sx + (st.lx - st.sx) * p, st.sy + (st.ly - st.sy) * p)
 		face(npc, st.aim)
 		if st.leap <= 0 then land(owner, st, npc) end
@@ -492,10 +600,14 @@ local function wrapMelee(npc, st)
 		-- porte, tourelle (« immediate » : leurs dégâts ont leur propre minuterie), ou hors de
 		-- la boucle du mod (zombie retiré, mode arrêté) : le coup du jeu, sans retard
 		if (...) == 'immediate' or not st.active or frame - st.seen > 2 then return original(self, ...) end
-		if st.windup or st.leap or st.down or st.stun or st.vault or clock < quietUntil then return false end
+		if st.windup or st.leap or st.down or st.stun or st.vault or clock < quietUntil
+			or self.__dsDown then return false end -- à terre (scripts/downed.lua) : ni coup ni bond
 		if type(self.canPerformMelee) == 'function' and not self:canPerformMelee() then return false end
-		st.windupSpan = spanOf(self)
-		st.windup, st.swipe = st.windupSpan, nil
+		-- un seul assaillant à la fois, et personne juste après un coup reçu (scripts/pace.lua)
+		local pace, span = package.loaded['scripts/pace'], spanOf(self)
+		if pace and not pace.claim(self, span + zombie_anim.cfg.leap + zombie_anim.cfg.swipe) then return false end
+		st.windupSpan = span
+		st.windup, st.swipe, st.dive, st.grab = st.windupSpan, nil, nil, nil
 		st.lunger = mayLunge(self, st) and (st.sure or zombie_anim.random() < zombie_anim.cfg.lungeChance)
 			and aimLunge(self, st) or nil
 		if st.lunger then
@@ -504,8 +616,41 @@ local function wrapMelee(npc, st)
 		st.lunged = st.lunger -- le suivant sera un coup sur place
 		try(self, 'setUpdated', true)
 		growl(st, self)
+		-- scripts/shove.lua : un coup venu de face peut devenir un QTE
+		if zombie_anim.onAttack then
+			local ok, err = pcall(zombie_anim.onAttack, self, st)
+			if not ok then require('scripts/log').write('[DS] assaut : ' .. tostring(err)) end
+		end
 		return true
 	end
+end
+
+--- Plongeon de loin (scripts/shove.lua) : le bond, avec un élan et une portée à part.
+-- opts = { windup, leap, down, max, min, onLand(npc, atteint) }. false s'il ne peut pas.
+function zombie_anim.dive(npc, opts)
+	local st = states[npc]
+	if not st or not isLunger(npc, st) or frame - st.seen > 2 or clock < quietUntil
+		or st.windup or st.leap or st.down or st.stun or st.tell or st.bang or st.vault then
+		return false
+	end
+	st.dive, st.grab = opts, nil
+	if not aimLunge(npc, st) or st.dist < (opts.min or 0) then
+		st.dive = nil
+		return false
+	end
+	st.lunger, st.lunged, st.swipe = true, true, nil
+	st.windup, st.windupSpan = opts.windup, opts.windup
+	lastLunge, st.lungeReady = clock, clock + zombie_anim.cfg.lungeRecharge
+	try(npc, 'setUpdated', true)
+	return true
+end
+
+--- Couché sur place pendant ce temps, sans frapper (repli sans scripts/downed.lua).
+function zombie_anim.sprawl(npc, seconds, x, y)
+	local st = states[npc]
+	if not st then return end
+	st.stun, st.stunX, st.stunY, st.sprawl = seconds, x, y, true
+	try(npc, 'setUpdated', true)
 end
 
 --- État d'animation d'un zombie, créé au premier passage. nil s'il n'a pas de poses.
@@ -515,7 +660,10 @@ function zombie_anim.attach(npc, category)
 	if st then
 		if st.animVar ~= npc.animVar then -- allure changée (boss, soldat)
 			local sheet = sheetOf(npc.animVar)
-			if sheet then st.sheet, st.animVar = sheet, npc.animVar end
+			if sheet then
+				st.sheet, st.animVar = sheet, npc.animVar
+				st.motion = gaits.MOTION[gaits.nameOf(npc.animVar)]
+			end
 		end
 		return st
 	end
@@ -528,7 +676,7 @@ function zombie_anim.attach(npc, category)
 	local variant = category == 'sprinter' and 2 or seq % 3
 	st = { sheet = sheet, animVar = npc.animVar, seed = seed, variant = variant, category = category,
 		phase = floor(seed * 4), live = true, active = true, seen = frame,
-		windupSpan = zombie_anim.cfg.windup }
+		windupSpan = zombie_anim.cfg.windup, motion = gaits.MOTION[gaits.nameOf(npc.animVar)] }
 	if category ~= 'sprinter' then
 		st.drag = (variant == 0 or variant == 2 and seed < 0.5) and 'left' or 'right'
 	end
@@ -579,6 +727,8 @@ local function tellOf(owner, z, st, dt, boss)
 	if z.category == 'spitter' then
 		local e = entryOf(owner.spitter, 'spitters', npc)
 		left = e and e.windup
+		local lancer = owner.spitter
+		if lancer and lancer.armState then st.arm, st.shot = lancer:armState(npc) end
 		if left then st.spitting = left
 		elseif st.spitting then
 			if st.spitting <= dt + 0.05 then st.release = zombie_anim.cfg.release end
@@ -754,6 +904,7 @@ end
 -- ---------------------------------------------------------------------------
 
 local function drawArcs()
+	if not zombie_anim.cfg.marks then return end -- l'élan se lit sur le corps
 	local g = love.graphics
 	local width = g.getLineWidth()
 	local cfg = zombie_anim.cfg
@@ -769,11 +920,13 @@ local function drawArcs()
 					st.sx + ax * to - px, st.sy + ay * to - py, st.sx + ax * from - px, st.sy + ay * from - py }
 			end
 			local reach = st.dist + 14
-			g.setColor(255, 184, 48, 50)
+			local r, gr, b = 255, 184, 48
+			if st.dive and st.dive.max then r, gr, b = 224, 62, 40 end -- plongeon de loin : rouge
+			g.setColor(r, gr, b, 50)
 			g.polygon('fill', lane(8, reach))
-			g.setColor(255, 184, 48, 120)
+			g.setColor(r, gr, b, 120)
 			g.polygon('fill', lane(8, 8 + (reach - 8) * p))
-			g.setColor(255, 184, 48, 230)
+			g.setColor(r, gr, b, 230)
 			g.setLineWidth(2)
 			g.line(st.sx + ax * reach + px, st.sy + ay * reach + py, st.sx + ax * reach - px, st.sy + ay * reach - py)
 		elseif not st.lunger and st.windup and st.cx and st.aim and st.seen == frame then
@@ -816,7 +969,7 @@ local function updateOne(owner, z, st, dt, boss, px, py, hits, now, doors)
 	st.seen = frame
 	local id = horde_ai.stateID(npc)
 	local posed = st.tell or st.windup or st.swipe or st.bang or st.feast or st.leap or st.down
-	if try(npc, 'isDead') == true or try(npc, 'isUnconscious') == true
+	if try(npc, 'isDead') == true or try(npc, 'isUnconscious') == true or npc.__dsDown or npc.__dsNest
 		or horde_ai.isPhysicalState(id) then
 		st.live = false
 		st.windup, st.tell, st.span, st.release, st.spitting = nil, nil, nil, nil, nil, nil
@@ -832,6 +985,7 @@ local function updateOne(owner, z, st, dt, boss, px, py, hits, now, doors)
 
 	st.tell = tellOf(owner, z, st, dt, boss)
 	st.bang = bangStep(st, hits and hits[npc], now)
+	st.heavy = st.bang and hits and hits[npc] and hits[npc].heavy or nil
 	st.push = st.bang and doors and pushOf(npc, doors[npc]) or nil
 	st.feast = not (st.tell or st.bang) and feastOf(owner, z, st, dt, asleep, id, boss) or nil
 
@@ -843,6 +997,10 @@ local function updateOne(owner, z, st, dt, boss, px, py, hits, now, doors)
 		st.stun = st.stun - dt
 		hold(npc, st.stunX, st.stunY)
 		if st.stun <= 0 then st.stun = nil end
+	end
+	if st.hit then -- temps écoulé depuis le choc (images pose_hit)
+		st.hit = st.hit + dt
+		if st.hit > 0.45 or not st.stun then st.hit = nil end
 	end
 	if st.lunger then
 		driveLunge(owner, st, npc, dt)
@@ -863,12 +1021,15 @@ local function updateOne(owner, z, st, dt, boss, px, py, hits, now, doors)
 	end
 
 	-- une pose change sans que l'image du jeu avance : demander le dessin
-	local beat = st.kind == 'idle' and floor(clock * 10) or nil
-	if posed or st.tell or st.windup or st.swipe or st.bang or st.leap or st.down
-		or beat ~= st.beat then
+	-- une démarche à sa propre cadence change entre deux images de la marche du jeu
+	local fps = st.motion and st.motion.fps
+	local beat = st.kind == 'idle' and floor(clock * 10)
+		or fps and (st.kind == 'walk' or st.kind == 'run') and floor(clock * fps) or nil
+	if posed or st.tell or st.windup or st.swipe or st.bang or st.leap or st.down or st.hit
+		or st.arm ~= st.shownArm or beat ~= st.beat then
 		try(npc, 'setUpdated', true)
 	end
-	st.beat = beat
+	st.beat, st.shownArm = beat, st.arm
 end
 
 local function visit(owner, z, npc, dt, boss, px, py, hits, now, doors)
@@ -995,10 +1156,11 @@ function zombie_anim.vaultPose(npc, phase, left)
 end
 
 --- Personne ne frappe ni ne bondit pendant ce temps : les élans en cours tombent (morsure).
-function zombie_anim.quiet(seconds)
+-- keepDown : un bondisseur déjà au sol finit de se relever (scripts/pace.lua).
+function zombie_anim.quiet(seconds, keepDown, except)
 	quietUntil = max(quietUntil, clock + seconds)
 	for npc, st in pairs(states) do
-		if st.windup or st.leap or st.down then
+		if npc ~= except and (st.windup or st.leap or st.down and not keepDown) then
 			st.windup, st.leap, st.down, st.lunger = nil, nil, nil, nil
 			try(npc, 'setUpdated', true)
 		end
@@ -1008,15 +1170,29 @@ end
 --- Sonné sur place (x, y) pendant ce temps ; sans durée : ne l'est plus.
 function zombie_anim.stun(npc, seconds, x, y)
 	local st = states[npc]
-	if st then st.stun, st.stunX, st.stunY = seconds, x, y end
+	if st then
+		st.stun, st.stunX, st.stunY, st.sprawl, st.hit = seconds, x, y, nil, seconds and 0 or nil
+		st.show = nil
+	end
+end
+
+zombie_anim.CHARGE = 0.7 -- s : à partir de cet élan, la charge est jouée en entier
+
+--- Image imposée à un zombie tenu sur place (morsure, scripts/bite.lua) : 'charge' (q de 0 à 1)
+-- ou 'flight' (le bond) ; aim : sa direction, en radians.
+function zombie_anim.show(npc, what, q, aim)
+	local st = states[npc]
+	if st then st.show, st.q, st.aim, st.hit = what, q, aim, nil end
 end
 
 --- Rend ce zombie à lui-même : plus d'élan, de bond, de sonnerie ni de franchissement
 --- (garde-fou des zombies figés, scripts/stall_guard.lua).
 function zombie_anim.release(npc)
+	if package.loaded['scripts/pace'] then package.loaded['scripts/pace'].drop(npc) end
 	local st = states[npc]
 	if not st then return end
 	st.windup, st.swipe, st.leap, st.down, st.lunger, st.stun, st.vault = nil, nil, nil, nil, nil, nil, nil
+	st.sprawl, st.show = nil, nil
 	try(npc, 'setUpdated', true)
 end
 

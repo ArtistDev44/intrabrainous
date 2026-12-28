@@ -110,9 +110,9 @@ local function assertFallback(f)
 	T.assertEqual(f.actor.goonAnimations, f.animations)
 end
 
-T.test('mise en page : 318 images et poses, identique aux six fichiers .txt livrés', function()
-	T.assertEqual(#frames, 414)
-	T.assertEqual(frames.w .. 'x' .. frames.h, '510x1004')
+T.test('mise en page : 472 images et poses, identique aux six fichiers .txt livrés', function()
+	T.assertEqual(#frames, 472)
+	T.assertEqual(frames.w .. 'x' .. frames.h, '510x1273')
 	for _, category in ipairs(CATEGORIES) do
 		local file = assert(io.open('../../files/textures/zombies/ds_zombie_' .. category .. '.txt', 'r'))
 		local index = 0
@@ -123,7 +123,7 @@ T.test('mise en page : 318 images et poses, identique aux six fichiers .txt livr
 				frame.x, frame.y, frame.w, frame.h))
 		end
 		file:close()
-		T.assertEqual(index, 414)
+		T.assertEqual(index, 472)
 	end
 end)
 
@@ -135,7 +135,7 @@ T.test('dessin : déterministe, transparence 0 ou 255, six planches différentes
 	local seen = {}
 	for _, category in ipairs(CATEGORIES) do
 		local bytes = painter.paint(sources, category)
-		T.assertEqual(#bytes, 510 * 1004 * 4)
+		T.assertEqual(#bytes, 510 * 1273 * 4)
 		T.assertTrue(bytes == painter.paint(sources, category), category .. ' : deux fois la même planche')
 		T.assertFalse(seen[bytes], category)
 		seen[bytes] = true
@@ -151,7 +151,7 @@ T.test('dessin : une couleur inconnue est devinée et signalée, sans erreur', f
 		return { w = frame.w, h = frame.h, bytes = (fakePiece(frame.w, frame.h):gsub('\44\66\103', '\20\200\30')) }
 	end)
 	T.assertEqual(sources.unknown[(20 * 256 + 200) * 256 + 30] ~= nil, true)
-	T.assertEqual(#painter.paint(sources, 'tank'), 510 * 1004 * 4)
+	T.assertEqual(#painter.paint(sources, 'tank'), 510 * 1273 * 4)
 end)
 
 T.test('chaque classe : peinte en mémoire, chargée, remplie d\'un coup, puis enregistrée', function()
@@ -166,7 +166,7 @@ T.test('chaque classe : peinte en mémoire, chargée, remplie d\'un coup, puis e
 		T.assertEqual(table.concat(f.order, ' | ', first + 1, first + 5), table.concat({ 'memoire',
 			'parse ' .. variant, 'planche ' .. variant, 'remplit ' .. variant, 'variation ' .. variant }, ' | '))
 		local write = f.writes[variant]
-		T.assertEqual(write.w .. 'x' .. write.h .. ' ' .. write.at, '510x1004 1,1,0,0')
+		T.assertEqual(write.w .. 'x' .. write.h .. ' ' .. write.at, '510x1273 1,1,0,0')
 		T.assertTrue(write.bytes:find('\255', 1, true) ~= nil, 'planche peinte')
 	end
 end)

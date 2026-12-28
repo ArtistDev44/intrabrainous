@@ -481,7 +481,9 @@ local function shoot(targets)
 			state.tracers[#state.tracers + 1] = { x = x, y = y, time = steve_sniper.TRACER_TIME,
 				fx = from and from.x or x + steve_sniper.ROOF.x, fy = from and from.y or y + steve_sniper.ROOF.y }
 		end
+		npc.__dsSureKill = true -- tir mortel : pas de zombie à terre (scripts/downed.lua)
 		local ok, err = pcall(function() npc:takeDamage(steve_sniper.DAMAGE, kind, player, nil) end)
+		npc.__dsSureKill = nil
 		if not ok then fail('degats', err) end
 		if not alive(npc) then down = down + 1 end
 		if x then

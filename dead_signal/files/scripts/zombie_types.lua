@@ -58,15 +58,17 @@ zombie_types.bloodTypeID = 'ds_green_blood'
 -- variétés : trois formes de flaque et deux traînées (images ds_blood_*, tools/zombie_sprites.py)
 zombie_types.poolIDs = { 'ds_green_blood', 'ds_green_blood_b', 'ds_green_blood_c' }
 zombie_types.trailIDs = { 'ds_green_trail', 'ds_green_drag' }
+zombie_types.dripID = 'ds_green_drip' -- ce qu'un infecté sème en marchant : quelques gouttes
 
 local BLOOD_SHAPES = {
 	ds_green_blood = 'ds_blood_green_', ds_green_blood_b = 'ds_blood_b_',
 	ds_green_blood_c = 'ds_blood_c_', ds_green_trail = 'ds_blood_trail_',
-	ds_green_drag = 'ds_blood_drag_',
+	ds_green_drag = 'ds_blood_drag_', ds_green_drip = 'ds_blood_drip_',
 }
 
 --- La flaque à poser pour ce qu'on demande : une traînée reste une traînée.
 function zombie_types.poolType(requested)
+	if requested == zombie_types.dripID then return requested end
 	local list = (requested == 'ds_green_trail' or requested == 'ds_green_drag') and zombie_types.trailIDs
 		or zombie_types.poolIDs
 	return list[math.random(#list)]
@@ -421,7 +423,12 @@ function zombie_types.registerSprites()
 	end
 
 	local allOk, started, painted = true, now(), 0
-	for _, category in ipairs(SPRITE_VARIANTS) do
+	-- les allures colonisées (champignons) viennent après les planches de base
+	local fungus = (require('scripts/config').fungus or {}).zombies ~= false
+	zombie_painter.fungus = fungus
+	local names = { unpack(SPRITE_VARIANTS) }
+	for _, name in ipairs(fungus and zombie_painter.FUNGUS_SHEETS or {}) do names[#names + 1] = name end
+	for _, category in ipairs(names) do
 		if not zombie_types.spriteStatus[category] then
 			local variant = 'ds_zombie_' .. category
 			local base = assetPath('textures/zombies/' .. variant)
@@ -460,7 +467,8 @@ function zombie_types.registerSprites()
 			else
 				-- La variante rampante est optionnelle : son échec ne fait pas
 				-- échouer l'enregistrement des classes principales.
-				if category ~= 'crawler' and category ~= 'soldier' and not category:match('^boss_') then
+				if category ~= 'crawler' and category ~= 'soldier' and not category:match('^boss_')
+					and not category:match('_f%d$') then
 					allOk = false
 				end
 				dlog('ÉCHEC sprites ' .. category .. ' (repli HSV) — cause : ' .. tostring(err))
@@ -538,7 +546,7 @@ function zombie_types.registerBlood()
 	end
 	local ok = pcall(function()
 		parser:parse(assetPath('textures/effects/ds_decals'), nil, nil, 'linear', 'nearest')
-		for _, list in ipairs({ zombie_types.poolIDs, zombie_types.trailIDs }) do
+		for _, list in ipairs({ zombie_types.poolIDs, zombie_types.trailIDs, { zombie_types.dripID } }) do
 			for _, id in ipairs(list) do
 				if not (class.typesByID and class.typesByID[id]) then
 					local quads = {}
@@ -675,6 +683,21 @@ end
 -- crawlerEveryN rampe (variante 'crawler') si la sheet est enregistrée ; le
 -- choix est mémoïsé dans npc.__dsVariant pour rester stable entre les appels.
 -- Sans instance (npc nil) on retourne 'normal' sans faire avancer le compteur.
+local fungusSeq = 0
+
+--- Planche colonisée de CE zombie : une des trois allures, la même toute sa vie (et après un
+--- chargement, relue dans son animVar). Sans planche peinte : celle de la classe.
+function zombie_types.fungusLook(npc, variant)
+	local index = npc.__dsFungus or tonumber(tostring(npc.animVar):match('_f(%d)$'))
+	if not index then
+		fungusSeq = fungusSeq + 1
+		index = fungusSeq % 3 + 1
+	end
+	npc.__dsFungus = index
+	local name = variant .. '_f' .. index
+	return zombie_types.spriteStatus[name] and name or variant
+end
+
 -- Retourne le suffixe de variante ('normal'|'sprinter'|'tank'|'spitter'|'exploder'|'screamer'|'crawler').
 function zombie_types.variantFor(npc, category)
 	category = category or 'normal'
@@ -686,7 +709,7 @@ function zombie_types.variantFor(npc, category)
 		return 'normal'
 	end
 	-- animVar : un soldat relu d'une sauvegarde
-	if npc.__dsSoldier or npc.animVar == 'ds_zombie_soldier' then
+	if npc.__dsSoldier or tostring(npc.animVar):match('^ds_zombie_soldier') then
 		npc.__dsSoldier = true
 		npc.__dsVariant = zombie_types.spriteStatus.soldier and 'soldier' or 'normal'
 		return npc.__dsVariant
@@ -776,7 +799,7 @@ function zombie_types.applyVisual(npc, category)
 		local function tryVariant(v)
 			if zombie_types.spriteStatus[v] and npc.setAnimVariant then
 				local ok = pcall(function()
-					npc:setAnimVariant('ds_zombie_' .. v)
+					npc:setAnimVariant('ds_zombie_' .. zombie_types.fungusLook(npc, v))
 				end)
 				if ok then return true end
 			end
@@ -818,7 +841,9 @@ function zombie_types.verifyVisual(npc, category)
 		local variant = category == 'normal' and npc.__dsVariant or category
 		if npc.__dsBoss then variant = 'boss_' .. npc.__dsBoss end
 		if zombie_types.spriteStatus[variant] then
-			return npc.animVar == 'ds_zombie_' .. variant
+			local look = tostring(npc.animVar)
+			return look == 'ds_zombie_' .. variant
+				or look:match('^ds_zombie_' .. variant .. '_f%d$') ~= nil
 		end
 		-- repli teinte si la variante n'a pas pu être appliquée
 	end

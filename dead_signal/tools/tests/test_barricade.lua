@@ -753,6 +753,18 @@ T.test('zombie calme : au repos il ne frappe pas, en route vers quelque chose il
 	end
 end)
 
+T.test('traque : une porte verrouillée reste fermée à l\'infecté qui n\'a rien vu', function()
+	for _, stayOut in ipairs({ true, false }) do
+		newEnv()
+		local door = newDoor({ locked = true })
+		local z = withState(newZombie(door), 'goon_alert')
+		z.stalk = {}
+		run(20, { z }, { stayOut = stayOut })
+		T.assertEqual(z.actor.hits, 0)
+		T.assertTrue(door.locked)
+	end
+end)
+
 T.test('sans chemin à travers un verrou : le chasseur va à la porte et la frappe', function()
 	newEnv()
 	local door = newDoor({ locked = true }) -- panneau vertical en x = 100
@@ -783,7 +795,10 @@ T.test('sans chemin : ni porte ouverte, ni porte hors du passage, ni zombie calm
 		return z.doorGoal
 	end
 	T.assertEqual(goal({}), nil, 'non verrouillée')
-	T.assertEqual(goal({ locked = true, opened = true }), nil, 'ouverte')
+	-- un battant ouvert rangé le long du passage ne gêne pas ; en travers, il y va
+	T.assertEqual(goal({ locked = true, opened = true,
+		body = { getAngle = function() return 0 end } , y = 40 }), nil, 'ouverte, hors du passage')
+	T.assertTrue(goal({ opened = true }) ~= nil, 'ouverte en travers')
 	T.assertEqual(goal({ locked = true }, true), nil, 'calme')
 	T.assertEqual(goal({ locked = true }, nil, -250), nil, 'joueur du même côté')
 	T.assertEqual(goal({ locked = true, x = 900 }), nil, 'trop loin')

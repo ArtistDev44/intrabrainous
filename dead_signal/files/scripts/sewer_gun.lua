@@ -61,22 +61,16 @@ end
 -- Balles : traversent et repoussent
 -- ---------------------------------------------------------------------------
 
-local function isBoss(npc)
+local function entryOf(npc)
 	for _, z in ipairs(state.owner and state.owner.zombies or {}) do
-		if z.actor == npc then return z.boss and true or false end
+		if z.actor == npc then return z end
 	end
-	return false
 end
 
---- Fait reculer un infecté dans l'axe de la balle, jamais dans un mur.
+--- Recul d'un infecté dans l'axe de la balle (scripts/recoil.lua : court, progressif, sans
+-- cumul à la cadence de cette arme, jamais dans un mur).
 function gun.push(npc, ux, uy)
-	if isBoss(npc) then return end
-	pcall(function()
-		local body = npc.body
-		local x, y = body:getPosition()
-		local nx, ny = x + ux * gun.PUSH, y + uy * gun.PUSH
-		if require('scripts/global_mode').isWalkable(nx, ny) then body:setPosition(nx, ny) end
-	end)
+	require('scripts/recoil').push(npc, ux, uy, gun.PUSH, entryOf(npc))
 end
 
 local function bulletClass()

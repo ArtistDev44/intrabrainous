@@ -85,6 +85,25 @@ function infection_hud.drawVeil(ctx, view, cache, now, reduced)
 	return true
 end
 
+--- Mode Zombie, sans jauge : un liseré maladif qui bat, d'autant plus fort et vite que
+-- la contamination monte.
+function infection_hud.sickness(level, now, reduced)
+	level = math.max(0, math.min(1, level or 0))
+	if level <= 0 then return 0 end
+	local beat = reduced and 1 or 0.6 + 0.4 * math.abs(math.sin(now * (1.2 + 3 * level)))
+	return (0.08 + 0.32 * level) * beat
+end
+
+function infection_hud.drawSickness(ctx, view, cache, now, reduced)
+	local strength = infection_hud.sickness(view.level, now, reduced)
+	if strength <= 0 then return false end
+	local g = ctx.graphics
+	cache.sick = cache.sick or g.newMesh(infection_hud.frameVertices(0.22), 'strip', 'static')
+	g.setColor(132, 150, 38, 255 * strength * ctx.alpha)
+	g.draw(cache.sick, ctx.w / 2, ctx.h / 2, 0, ctx.w / 2, ctx.h / 2)
+	return true
+end
+
 --- Cadre de blessure : opaque sur le bord, nul à `border` demi-écrans du bord.
 function infection_hud.frameVertices(border)
 	local inner = 1 - border

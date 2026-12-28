@@ -1,0 +1,646 @@
+-- DEAD SIGNAL — résistance et zombies à terre (mode zombie).
+--
+-- RÈGLE (réglages : config.downed)
+--   - un marcheur ou un sprinteur ne meurt pas d'une balle : la première coupe son attaque
+--     et le fait reculer, la seconde l'effondre, VIVANT ;
+--   - à terre, encore des dégâts l'achèvent ; sinon après 5 à 8 s il se relève ;
+--   - une explosion, le feu, la lame (katana, coup dans le dos) tuent comme avant ;
+--   - les faux morts (scripts/fake_dead.lua) sont à terre sans limite et se relèvent quand
+--     le joueur approche, tire près d'eux ou les touche.
+--
+-- IL RESTE UN ENNEMI VIVANT pour le jeu et pour le mod : ni assommé ni compté mort. La
+-- mort, quand elle vient, est la seule : score, butin, vague et objectifs une seule fois.
+-- Le temps de goon.update seulement, `unconscious` est posé : le jeu prend alors sa branche
+-- courte, sans IA, sans marche et sans coup.
+--
+-- LE DESSIN : playerAvatar:advanceAnimations est enveloppée ; le torse devient une image
+-- couchée du zombie (pose_dive, ou celle de son amputation), les jambes du jeu sont mises
+-- hors champ. Il respire et tressaille : ce n'est pas un cadavre.
+--
+-- TOUT LE CORPS SE TOUCHE : scripts/crawl_hitbox.lua lit npc.__dsDown.
+--
+-- Rien n'est sauvegardé : un zombie à terre est, dans une sauvegarde, un zombie debout.
+local downed = {}
+
+local config = require('scripts/config')
+local log = require('scripts/log')
+local zombie_anim = require('scripts/zombie_anim')
+local pixel_ring = require('scripts/pixel_ring')
+local zombie_types = require('scripts/zombie_types')
+
+local floor, max, min, sin, pi = math.floor, math.max, math.min, math.sin, math.pi
+
+-- Jamais à terre par drop : ils ont leur propre façon de finir.
+local NEVER = { exploder = true, screamer = true, spitter = true }
+local FAR = 100000 -- px : les jambes du jeu sont dessinées hors champ
+
+local down = setmetatable({}, { __mode = 'k' })    -- [npc] = st, à terre ou mort à terre
+local hits = setmetatable({}, { __mode = 'k' })    -- [npc] = balles reçues debout
+local shaken = setmetatable({}, { __mode = 'k' })  -- [npc] = vrai : recul à appliquer
+local drawn = setmetatable({}, { __mode = 'k' })   -- [npc] = { wrapper, own } : une fois par zombie
+local owner, clock = nil, 0
+downed.random = math.random
+
+local function cfg() return config.downed end
+local function dlog(msg) log.write('[DS] à terre : ' .. tostring(msg)) end
+
+local function try(object, method, ...)
+	if not object or type(object[method]) ~= 'function' then return nil end
+	local ok, a, b = pcall(object[method], object, ...)
+	if not ok then return nil end
+	return a, b
+end
+
+local function isGone(npc)
+	return npc.dead == true or npc.IN_DEATH_QUEUE == true or npc._isValid == false
+end
+
+local function entryOf(npc)
+	if not owner then return nil end
+	if owner.findZombieEntry then return owner:findZombieEntry(npc) end
+	for _, z in ipairs(owner.zombies or {}) do
+		if z.actor == npc then return z end
+	end
+end
+
+--- Effondré et vivant ?
+function downed.isDown(npc)
+	return npc ~= nil and npc.__dsDown ~= nil and not isGone(npc)
+end
+
+--- Faux mort qui n'a pas encore bougé ?
+function downed.isFeigning(npc)
+	local st = downed.isDown(npc) and npc.__dsDown
+	return st and st.feign and not st.rising or false
+end
+
+-- ---------------------------------------------------------------------------
+-- Dessin
+-- ---------------------------------------------------------------------------
+
+-- Les deux chutes de mort du jeu qui finissent le corps étendu, sans la tête détruite.
+local FALLS = { { group = 'death_1', frames = 15 }, { group = 'death_3', frames = 8 } }
+downed.FALL = 0.55 -- s : la chute
+--- s : fin de chacun des quatre temps du sursaut d'un zombie achevé à terre (pose_jolt).
+downed.JOLT = { 0.07, 0.2, 0.29, 0.4 }
+
+local function joltStep(seconds)
+	for step, limit in ipairs(downed.JOLT) do
+		if seconds < limit then return step end
+	end
+end
+
+--- Image de ce zombie à terre. Il tombe comme à sa mort, mais vivant il se débat : c'est ce
+-- qui dit qu'il faut l'achever. Il se relève par la même chute, à l'envers.
+-- Achevé (balle, lame, carreau, coup, pied), il a un sursaut puis reste sur la dernière image
+-- de la chute, qui est le cadavre.
+-- @param st { rising, fall, pace, kind, blow, jolt } ; t secondes
+function downed.poseName(npc, dead, st, t)
+	local state = npc.__dsMaim
+	local breath = floor((t or 0) * 1.2) % 2
+	if state == 'head' then return 'pose_maim_28' end
+	if state == 'crawl' then return dead and 'pose_crawl_9' or 'pose_crawl_' .. (5 + breath) end
+	if state == 'armL' then return 'pose_maim_9' end
+	if state == 'armR' then return 'pose_maim_18' end
+	if state == 'arms' then return 'pose_maim_27' end
+	local fall = FALLS[st.kind or 1]
+	local function falling(part)
+		return fall.group .. '_' .. max(1, min(fall.frames, floor(part * fall.frames) + 1))
+	end
+	if dead then
+		local step = st.blow and st.jolt ~= false and joltStep(st.jolt or 0)
+		if step then return 'pose_jolt_' .. ((st.kind or 1) * 4 - 4 + step) end
+		return fall.group .. '_' .. fall.frames
+	end
+	if st.rising then return falling(st.rising / max(0.01, cfg().getUp)) end
+	if (st.fall or downed.FALL) < downed.FALL then return falling(st.fall / downed.FALL) end
+	return 'pose_down_' .. ((st.kind or 1) * 6 - 5 + floor((t or 0) * (st.pace or 5)) % 6)
+end
+
+local function isLegs(anim)
+	local images = anim and anim.images
+	return images ~= nil and tostring(images.baseSpriteName):find('legs', 1, true) ~= nil
+end
+
+--- Une seule enveloppe par zombie, inactive tant qu'il est debout. Jamais deux fois : maim.lua
+-- se remet au-dessus de toute enveloppe posée après la sienne, la chaîne grandirait sans fin.
+-- Dessous la sienne, c'est tout de même la nôtre qui a le dernier mot sur l'image.
+local function wrapDraw(npc)
+	local avatar = npc.avatar
+	if drawn[npc] or type(avatar) ~= 'table' or type(avatar.advanceAnimations) ~= 'function' then return end
+	local original = avatar.advanceAnimations
+	local entry = { own = rawget(avatar, 'advanceAnimations') }
+	entry.wrapper = function(self, x, y, rot, anims, section, reverse)
+		local st = down[npc]
+		local anim = anims and anims[1]
+		if not st or npc.carried or not anim then
+			return original(self, x, y, rot, anims, section, reverse)
+		end
+		local dead = isGone(npc)
+		local name = downed.poseName(npc, dead, st, clock + st.seed)
+		local quad = zombie_anim.quadOf(npc.animVar or '', name)
+		if not (quad and quad.quad) then return original(self, x, y, rot, anims, section, reverse) end
+		-- les jambes debout : la pose couchée a les siennes
+		if isLegs(anim) then return original(self, x + FAR, y + FAR, rot, anims, section, reverse) end
+		local frame, ox, oy = anim.curFrame, anim.origOffX, anim.origOffY
+		anim.curFrame, anim.origOffX, anim.origOffY = quad.quad, (tonumber(quad.w) or 48) / 2,
+			(tonumber(quad.h) or 48) / 2
+		local ok, err = pcall(original, self, x, y, rot,
+			{ anim }, section, reverse)
+		anim.curFrame, anim.origOffX, anim.origOffY = frame, ox, oy
+		if not ok then dlog('dessin : ' .. tostring(err)) end
+	end
+	drawn[npc] = entry
+	avatar.advanceAnimations = entry.wrapper
+end
+
+local function scale(npc, stretch)
+	local avatar = npc.avatar
+	if type(avatar) ~= 'table' or type(avatar.setRenderScale) ~= 'function' then return end
+	local mirrored = (tonumber(avatar.rScaleX) or 1) < 0 and -1 or 1
+	pcall(avatar.setRenderScale, avatar, mirrored * stretch, 2 - stretch)
+end
+
+-- ---------------------------------------------------------------------------
+-- Coups
+-- ---------------------------------------------------------------------------
+
+--- 'bullet', 'melee', 'bolt' (arbalète), 'blade', 'blast', 'fire' ou nil.
+function downed.kindOf(damageType, attacker, inflictor)
+	local types = actor and actor.DAMAGE_TYPE or {}
+	if damageType == nil then return nil end
+	if damageType == types.EXPLOSION then return 'blast' end
+	if damageType == types.FIRE then return 'fire' end
+	if damageType == types.LETHAL then return 'blade' end
+	if damageType == types.MELEE then return 'melee' end
+	if damageType ~= types.BULLET then return nil end
+	local weapon = try(attacker, 'getWeapon')
+	local id = weapon and weapon.id
+	-- le katana frappe en BULLET, sans projectile (scripts/maim.lua)
+	if config.maim and id == config.maim.bladeID and inflictor == nil then return 'blade' end
+	if id == 'ds_crossbow' or type(inflictor) == 'table' and inflictor.id == 'ds_crossbow' then
+		return 'bolt'
+	end
+	return 'bullet'
+end
+
+--- Ce zombie encaisse-t-il les balles avant de tomber ?
+local function resists(npc)
+	local c = cfg()
+	if not (c and c.enabled and owner) or npc.__dsBoss then return false end
+	if npc.__dsMaim == 'crawl' or npc.__dsMaim == 'head' then return false end
+	local z = entryOf(npc)
+	if not z or z.boss or z.selfDestruct or not c.categories[z.category] then return false end
+	-- sans image couchée (planche non peinte), il meurt comme avant
+	return zombie_anim.quadOf(npc.animVar or '', 'pose_dive_1') ~= nil
+end
+
+--- Le dernier coup : la vie est mise à 1 pour que n'importe quels dégâts tuent.
+local function finish(npc, take, amount, damageType, attacker, inflictor, ...)
+	npc.health = 1
+	return take(npc, max(tonumber(amount) or 0, 100), damageType, attacker, inflictor, ...)
+end
+
+local function hitDown(npc, st, take, amount, damageType, attacker, inflictor, ...)
+	local kind = downed.kindOf(damageType, attacker, inflictor)
+	if not kind then return take(npc, amount, damageType, attacker, inflictor, ...) end
+	local sure = kind == 'blast' or kind == 'fire' or kind == 'blade' or npc.__dsSureKill
+	-- s'il en meurt : le sursaut. Explosion et feu gardent leur mort ; à demi relevé, aucun.
+	st.blow = kind ~= 'blast' and kind ~= 'fire' and not st.rising and kind or nil
+	-- les autres plombs de la décharge qui vient de le coucher
+	if not sure and clock < st.grace then return end
+	if not sure and st.feign then
+		-- un faux mort touché se trahit ; il faut un autre coup pour l'achever
+		st.hits = st.hits + (kind == 'bolt' and 2 or 1)
+		if st.hits < cfg().feignHits then
+			downed.wake(npc)
+			st.grace = clock + cfg().grace
+			return
+		end
+	elseif not sure then
+		st.hits = st.hits + 1
+		if st.hits < cfg().finishHits then
+			st.grace = clock + cfg().grace
+			return
+		end
+	end
+	return finish(npc, take, amount, damageType, attacker, inflictor, ...)
+end
+
+local function hitStanding(npc, take, amount, damageType, attacker, inflictor, ...)
+	local kind = downed.kindOf(damageType, attacker, inflictor)
+	-- Les tourelles et le tir de Steve gardent leurs dégâts : leur équilibrage en dépend.
+	if (kind ~= 'bullet' and kind ~= 'melee' and kind ~= 'bolt') or (tonumber(amount) or 0) <= 0
+		or npc.__dsTurretShot or npc.__dsSureKill or not resists(npc) then
+		return take(npc, amount, damageType, attacker, inflictor, ...)
+	end
+	-- Le jeu calcule lui-même les dégâts : une réserve l'empêche de tuer ou d'assommer.
+	local before, reserve = tonumber(npc.health) or 1, 1000000
+	npc.health = before + reserve
+	local ok, a, b = pcall(take, npc, amount, damageType, attacker, inflictor, ...)
+	local dealt = before + reserve - (tonumber(npc.health) or before + reserve)
+	npc.health = max(1, before - max(0, dealt))
+	if not ok then error(a, 0) end
+	if dealt <= 0 then return a, b end
+	local full = tonumber(npc.maxHealth) or tonumber(try(npc, 'getMaxHealth')) or 70
+	local heavy = kind == 'bolt' or dealt >= full * cfg().heavy
+	local count = (hits[npc] or 0) + (heavy and cfg().hits or 1)
+	hits[npc] = count
+	if count >= cfg().hits then
+		downed.drop(npc)
+	else
+		shaken[npc] = true -- appliqué à l'image suivante : pas de setPos pendant la physique
+	end
+	return a, b
+end
+
+-- ---------------------------------------------------------------------------
+-- Accrochage au zombie (une fois ; sans effet tant qu'il est debout)
+-- ---------------------------------------------------------------------------
+
+local function isGunfire(soundType)
+	local gunfire = noise and noise.GUNFIRE_NOISES
+	if type(gunfire) == 'table' then return gunfire[soundType] == true end
+	return soundType == 2
+end
+
+local function install(npc)
+	if rawget(npc, '__dsDownHooked') then return end
+	npc.__dsDownHooked = true
+	local take = npc.takeDamage
+	if type(take) == 'function' then
+		npc.takeDamage = function(self, amount, damageType, attacker, inflictor, ...)
+			if not owner or isGone(self) or self.unconscious == true then
+				return take(self, amount, damageType, attacker, inflictor, ...)
+			end
+			local st = down[self]
+			if st then return hitDown(self, st, take, amount, damageType, attacker, inflictor, ...) end
+			return hitStanding(self, take, amount, damageType, attacker, inflictor, ...)
+		end
+	end
+	local update = npc.update
+	if type(update) == 'function' then
+		npc.update = function(self, ...)
+			if not down[self] or isGone(self) or self.unconscious == true then return update(self, ...) end
+			local was = self.unconscious
+			self.unconscious = true
+			local ok, err = pcall(update, self, ...)
+			if self.unconscious == true then self.unconscious = was end
+			if not ok then error(err, 0) end
+		end
+	end
+	-- Ni trébuchement ni assommement sur un corps à terre : un coup qui l'assommerait l'achève.
+	for _, name in ipairs({ 'goToTripped', 'queueTripAttempt' }) do
+		local original = npc[name]
+		if type(original) == 'function' then
+			npc[name] = function(self, ...)
+				if down[self] then return false end
+				return original(self, ...)
+			end
+		end
+	end
+	local knock = npc.knockUnconscious
+	if type(knock) == 'function' then
+		npc.knockUnconscious = function(self, attacker, inflictor, ...)
+			if down[self] and not isGone(self) then return self:die(attacker, inflictor, true) end
+			return knock(self, attacker, inflictor, ...)
+		end
+	end
+	local hear = npc.onHearSound
+	if type(hear) == 'function' then
+		npc.onHearSound = function(self, x, y, radius, soundType, ...)
+			local st = down[self]
+			if not st or isGone(self) then return hear(self, x, y, radius, soundType, ...) end
+			if st.feign and type(x) == 'number' and isGunfire(soundType) then
+				local nx, ny = try(self, 'getCenter')
+				if nx and (nx - x) ^ 2 + (ny - y) ^ 2 <= cfg().noiseRange ^ 2 then downed.wake(self) end
+			end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------
+-- Tomber, se relever
+-- ---------------------------------------------------------------------------
+
+--- Le zombie s'effondre, vulnérable. @param seconds s avant de se relever (nil : 5 à 8)
+-- @param feign vrai : faux mort, sans limite de temps
+-- @return true s'il est à terre
+function downed.drop(npc, seconds, feign)
+	local c = cfg()
+	if not (c and c.enabled) or type(npc) ~= 'table' or isGone(npc) or npc.unconscious == true
+		or npc.__dsBoss or npc.__dsMaim == 'head' then return false end
+	if down[npc] then return true end
+	local z = entryOf(npc)
+	if z and (z.boss or NEVER[z.category]) then return false end
+	if not zombie_anim.quadOf(npc.animVar or '', 'pose_dive_1') then return false end
+	local vaulted, vault = pcall(require, 'scripts/window_vault')
+	if vaulted and vault.release then pcall(vault.release, npc) end -- jamais couché dans le cadre
+	local seed = downed.random()
+	local pushed
+	if not feign and owner and owner.getPlayerPos then
+		-- il ne tombe pas sur le joueur (scripts/pace.lua garde les autres à distance)
+		local px, py = owner:getPlayerPos()
+		local x, y = try(npc, 'getCenter')
+		local gap = config.pace and config.pace.gap or 0
+		if px and x then
+			local d = math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
+			if d > 1 and d < gap then pushed = { px + (x - px) / d * gap, py + (y - py) / d * gap } end
+		end
+	end
+	local st = { hits = 0, seed = seed * 10, feign = feign or nil, grace = clock + c.grace,
+		angle = tonumber(npc.viewAngle),
+		left = feign and math.huge or seconds or c.delayMin + (c.delayMax - c.delayMin) * downed.random(),
+		kind = seed < 0.5 and 1 or 2, fall = feign and downed.FALL or 0 }
+	local anim = zombie_anim.stateOf(npc)
+	-- déjà allongé par un plongeon : il ne se redresse pas pour retomber
+	if anim and zombie_anim.stretched(anim) then st.fall = downed.FALL * 0.6 end
+	if not feign then st.total = st.left end
+	install(npc)
+	down[npc], npc.__dsDown = st, st
+	if pushed then downed.push(npc, pushed[1], pushed[2]) end
+	hits[npc], shaken[npc] = nil, nil
+	zombie_anim.release(npc) -- ni élan, ni bond, ni sonnerie
+	npc.meleeQueue = false
+	try(npc, 'cancelMeleeAttack')
+	wrapDraw(npc)
+	try(npc, 'setUpdated', true)
+	-- à l'image suivante : la chute peut venir d'un impact, pendant le calcul physique
+	st.splash = not feign or nil
+	return true
+end
+
+--- Jeté en arrière pendant sa chute : le corps glisse jusqu'à (tx, ty), sans traverser un mur.
+function downed.push(npc, tx, ty)
+	local st = down[npc]
+	local x, y = try(npc, 'getCenter')
+	if not (st and x and zombie_anim.clearLine(x, y, tx, ty)) then return false end
+	st.x, st.y = x, y
+	st.slide = { t = 0, x = x, y = y, tx = tx, ty = ty }
+	return true
+end
+
+--- Quelques éclaboussures sous ce zombie, de son sang (controller:createZombieBlood).
+function downed.splash(npc, count)
+	for _ = 1, count or 0 do
+		try(npc, 'createBlood', zombie_types.bloodTypeID,
+			(downed.random() - 0.5) * 14, (downed.random() - 0.5) * 14)
+	end
+end
+
+--- Le zombie à terre commence à se relever (faux mort dérangé, ou temps écoulé).
+function downed.wake(npc)
+	local st = downed.isDown(npc) and down[npc]
+	if not st or st.rising then return false end
+	st.rising, st.left = cfg().getUp, 0
+	local ok, audio = pcall(require, 'scripts/audio_director')
+	if ok and audio.playAt then pcall(audio.playAt, cfg().wakeSound, npc) end
+	return true
+end
+
+local function stand(npc, st)
+	down[npc], npc.__dsDown = nil, nil
+	scale(npc, 1)
+	local full = tonumber(npc.maxHealth) or tonumber(try(npc, 'getMaxHealth')) or 70
+	if not st.feign then
+		npc.health = max(tonumber(npc.health) or 1, floor(full * cfg().riseHealth + 0.5))
+	end
+	try(npc, 'setTargetViewAngleOverride', nil)
+	try(npc, 'setUpdated', true)
+	local z = entryOf(npc)
+	if not z then return end
+	z.health, z.feign = npc.health, nil
+	if owner.wakeZombie then pcall(owner.wakeZombie, owner, z, nil, 'releve') end
+	if owner.reassertDirectChase then pcall(owner.reassertDirectChase, owner, z, nil, nil, true) end
+end
+
+--- Rend le zombie au jeu sans le relever (scripts/rising.lua le couche à sa façon).
+function downed.release(npc)
+	if not down[npc] then return end
+	down[npc], npc.__dsDown = nil, nil
+	scale(npc, 1)
+	try(npc, 'setTargetViewAngleOverride', nil)
+end
+
+--- Recul de la première balle : l'attaque tombe et il est sonné un pas plus loin.
+local function stagger(npc)
+	local x, y = try(npc, 'getCenter')
+	if not x then return end
+	zombie_anim.release(npc)
+	npc.meleeQueue = false
+	try(npc, 'cancelMeleeAttack')
+	local tx, ty = x, y
+	local px, py
+	if owner.getPlayerPos then px, py = owner:getPlayerPos() end
+	if px then
+		local d = math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
+		if d > 1 then
+			local reach = cfg().knockback * require('scripts/recoil').weightOf(entryOf(npc))
+			local nx, ny = x + (x - px) / d * reach, y + (y - py) / d * reach
+			-- jamais dans un mur : un corps de marge au-delà
+			if zombie_anim.clearLine(x, y, nx + (x - px) / d * 10, ny + (y - py) / d * 10) then
+				tx, ty = nx, ny
+			end
+		end
+	end
+	-- il y glisse (scripts/pace.lua) au lieu d'y apparaître
+	local pace = require('scripts/pace')
+	if not pace.slide(npc, tx, ty, cfg().stagger - (config.pace and config.pace.slide or 0)) then
+		zombie_anim.stun(npc, cfg().stagger, tx, ty)
+	end
+end
+
+--- Ni égorgement ni prise dans le dos : ces gestes montrent un zombie debout.
+local function guardState(npc)
+	local state = try(npc, 'getState')
+	if type(state) ~= 'table' or rawget(state, '__dsDownBack') then return end
+	state.__dsDownBack = true
+	local original = state.canReceiveBackAttack
+	state.canReceiveBackAttack = function(self, ...)
+		if down[npc] then return false end
+		return original and original(self, ...)
+	end
+end
+
+--- Le joueur est-il assez près, et à découvert, pour tirer un faux mort de là ?
+local function disturbed(npc, st, x, y)
+	if not owner.getPlayerPos or owner.sheltered then return false end
+	local px, py = owner:getPlayerPos()
+	if not px then return false end
+	st.wakeAt = st.wakeAt or cfg().wakeMin + (cfg().wakeMax - cfg().wakeMin) * downed.random()
+	return (x - px) ^ 2 + (y - py) ^ 2 <= st.wakeAt ^ 2 and zombie_anim.clearLine(x, y, px, py)
+end
+
+--- Une image d'un zombie à terre. @return false s'il n'est plus à suivre
+local function advance(npc, st, dt)
+	if isGone(npc) then -- mort : le sursaut, puis le corps reste couché, inerte (wrapDraw)
+		if st.blow and st.jolt ~= false and npc._isValid ~= false then
+			local before = joltStep(st.jolt or 0)
+			st.jolt = (st.jolt or 0) + dt
+			local step = joltStep(st.jolt)
+			if not step then st.jolt = false end
+			scale(npc, 1)
+			-- un mort n'est plus redessiné par le jeu à coup sûr : on le fait à chaque temps
+			try(npc, 'setUpdated', true)
+			if step ~= before or not st.shown then st.shown = true try(npc, 'draw') end
+			if step then return true end
+		end
+		if not st.stilled then
+			st.stilled = true
+			scale(npc, 1)
+			try(npc, 'setUpdated', true)
+		end
+		return false
+	end
+	if npc.unconscious == true then -- assommé par le jeu malgré tout : il est à lui
+		down[npc], npc.__dsDown = nil, nil
+		scale(npc, 1)
+		return false
+	end
+	guardState(npc)
+	if st.splash then
+		st.splash = nil
+		downed.splash(npc, cfg().fallSplats)
+	end
+	local x, y = try(npc, 'getCenter')
+	if x then
+		if st.slide then
+			local slide = st.slide
+			slide.t = slide.t + dt
+			local p = min(1, slide.t / (config.pace and config.pace.slide or 0.2))
+			local eased = 1 - (1 - p) * (1 - p)
+			st.x, st.y = slide.x + (slide.tx - slide.x) * eased, slide.y + (slide.ty - slide.y) * eased
+			if p >= 1 then st.slide = nil end
+		end
+		st.x, st.y = st.x or x, st.y or y
+		try(npc, 'setPos', st.x, st.y)
+		try(npc, 'setVelocity', 0, 0)
+	end
+	if st.angle then
+		try(npc, 'setTargetViewAngleOverride', st.angle)
+		try(npc, 'forceViewAngle')
+	end
+	if st.rising then
+		st.rising = st.rising - dt
+		scale(npc, 1)
+		if st.rising <= 0 then stand(npc, st) return false end
+	else
+		st.left = st.left - dt
+		local c = cfg()
+		local soon = st.left <= c.warning
+		-- la chute d'abord ; puis seule la tête remue (images pose_down), plus vite quand il va se
+		-- relever ; le faux mort, lentement. Le corps, lui, ne bouge pas d'un pixel : ni
+		-- respiration (échelle) ni tremblement (rotation).
+		st.fall = min(downed.FALL, (st.fall or downed.FALL) + dt)
+		st.pace = soon and 11 or (st.feign and 2.5 or 6)
+		scale(npc, 1)
+		if soon and not st.groaned then
+			st.groaned = true
+			local ok, audio = pcall(require, 'scripts/audio_director')
+			if ok and audio.playAt then pcall(audio.playAt, c.wakeSound, npc, 0.6) end
+		end
+		if st.left <= 0 or st.feign and x and disturbed(npc, st, x, y) then downed.wake(npc) end
+	end
+	try(npc, 'setUpdated', true)
+	return true
+end
+
+--- Le cadran au sol de chaque zombie à terre : le temps qu'il reste pour l'achever. Il
+-- s'efface d'abord, puis vire au rouge et clignote quand il va se relever. Les faux morts
+-- n'en ont pas : ils doivent passer pour des cadavres.
+function downed.drawTimers(g)
+	local c = cfg()
+	if not c or c.timerRing == false then return end
+	for npc, st in pairs(down) do
+		if not st.feign and not st.stilled and not isGone(npc) and st.total then
+			local x, y = try(npc, 'getCenter')
+			if x then
+				local left = st.rising and 0 or max(0, st.left / st.total)
+				local soon = st.rising or st.left <= c.warning
+				g.setColor(6, 8, 6, 150)
+				pixel_ring.draw(g, x, y, 15, 1, 2, nil, 0.8)
+				if soon then
+					g.setColor(226, 54, 40, floor(clock * 8) % 2 == 0 and 255 or 120)
+					pixel_ring.draw(g, x, y, 15, st.rising and 1 or left, 2, nil, 0.8)
+				else
+					g.setColor(214, 208, 180, 170)
+					pixel_ring.draw(g, x, y, 15, left, 2, nil, 0.8)
+				end
+			end
+		end
+	end
+	g.setColor(255, 255, 255, 255)
+end
+
+local timers = nil
+
+local function attachTimers()
+	if not (priorityRenderer and priorityRenderer.add) then return end
+	if not timers then
+		timers = { draw = function()
+			local ok, err = pcall(downed.drawTimers, love.graphics)
+			if not ok then dlog(err) end
+		end }
+	end
+	local base = game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 1000000
+	pcall(priorityRenderer.add, priorityRenderer, timers, base - 0.46) -- sans effet s'il y est
+end
+
+--- Une image de jeu. @param who le contrôleur ; dt = 0 (pause) ne change rien.
+function downed.update(who, dt)
+	owner = who
+	if not (cfg() and cfg().enabled) or not dt or dt <= 0 then return end
+	clock = clock + dt
+	for _, z in ipairs(who.zombies or {}) do
+		if z.actor then install(z.actor) end
+	end
+	for npc in pairs(shaken) do
+		shaken[npc] = nil
+		if not isGone(npc) and not down[npc] then
+			local ok, err = pcall(stagger, npc)
+			if not ok then dlog(err) end
+		end
+	end
+	local list = {}
+	for npc, st in pairs(down) do
+		if not st.stilled then list[#list + 1] = npc end
+	end
+	if #list > 0 then attachTimers() end
+	for _, npc in ipairs(list) do
+		local st = down[npc]
+		local ok, err = pcall(advance, npc, st, dt)
+		if not ok then
+			dlog(err)
+			down[npc], npc.__dsDown = nil, nil
+		end
+	end
+end
+
+--- Fin de partie : personne ne reste couché, les enveloppes laissent tout passer.
+function downed.reset()
+	if timers and priorityRenderer and priorityRenderer.remove then
+		pcall(priorityRenderer.remove, priorityRenderer, timers)
+	end
+	timers = nil
+	for npc in pairs(down) do
+		npc.__dsDown = nil
+		scale(npc, 1)
+	end
+	-- Recouverte par une autre (maim.lua), elle reste dessous et laisse tout passer.
+	for npc, entry in pairs(drawn) do
+		local avatar = npc.avatar
+		if type(avatar) == 'table' and rawget(avatar, 'advanceAnimations') == entry.wrapper then
+			rawset(avatar, 'advanceAnimations', entry.own)
+			drawn[npc] = nil
+		end
+	end
+	down = setmetatable({}, { __mode = 'k' })
+	hits = setmetatable({}, { __mode = 'k' })
+	shaken = setmetatable({}, { __mode = 'k' })
+	owner, clock = nil, 0
+end
+
+--- Essais.
+function downed.stateOf(npc) return down[npc] end
+
+return downed

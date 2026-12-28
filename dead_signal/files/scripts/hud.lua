@@ -43,6 +43,19 @@ local function fmt(str, ...)
 	return str
 end
 
+--- Le contrôleur dit quand le mode Zombie tourne et quand le joueur est mort.
+function hud.setProbes(zombie, dead)
+	hud_overlay.zombieProbe, hud_overlay.deadProbe = zombie, dead
+end
+
+function hud.isZombie()
+	return hud_overlay.isZombie ~= nil and hud_overlay.isZombie()
+end
+
+function hud.clearMessages()
+	hud_overlay.get():clear()
+end
+
 --- Message bref a l'ecran (début de vague, alerte, ramassage...).
 -- Signature REELLE observee (keychain.lua proto child8 line 267 + game.lua
 -- proto child191 line 928 + hud_pickup_controller.lua proto child4 line 76 +
@@ -70,8 +83,14 @@ function hud.message(text, duration, soundName, options)
 	duration = duration or 3
 	local mode = (config.hud and config.hud.messageMode) or 'notifier'
 	if mode == 'overlay' then
-		if hud_overlay.get():message(text, duration, options) then return true end
+		local overlay = hud_overlay.get()
+		if overlay:message(text, duration, options) then return true end
 		mode = 'notifier'
+		-- Mode Zombie : jamais d'encart à icône. La couche est posée au besoin.
+		if hud.isZombie() then
+			if overlay:apply() and overlay:message(text, duration, options) then return true end
+			mode = 'log'
+		end
 	end
 	if mode == 'log' then
 		dlog('message : ' .. tostring(text))
@@ -122,7 +141,7 @@ function hud.waveMessage(wave)
 end
 
 local KILL_NAMES = { { 'normal', 'Normaux' }, { 'sprinter', 'Sprinters' }, { 'tank', 'Tanks' },
-	{ 'spitter', 'Cracheurs' }, { 'exploder', 'Explosifs' }, { 'screamer', 'Hurleurs' } }
+	{ 'spitter', 'Lanceurs' }, { 'exploder', 'Explosifs' }, { 'screamer', 'Hurleurs' } }
 
 --- Le total, puis dessous les seuls types tués : « Normaux 11, Sprinters 3 ».
 -- Six nombres nus, sans légende, ne disaient rien.
@@ -345,6 +364,8 @@ end
 
 --- Alerte « munitions basses » au-dessus du panneau d'arme vanilla.
 function hud.ammoAlert(duration)
+	local zombie = config.hud and config.hud.zombie or {}
+	if hud.isZombie() and not zombie.gauges then return true end -- aucun HUD de munitions
 	if hud_overlay.get():ammoAlert(duration) then return true end
 	return hud.message(tr('ds_hud_low_ammo', 'Munitions basses'), duration)
 end

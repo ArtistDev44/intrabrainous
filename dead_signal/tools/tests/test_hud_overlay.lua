@@ -71,6 +71,7 @@ local function harness(options)
 		end },
 		translate = function(key, default) return FR[key] or default end,
 		print = function(msg) env.logs[#env.logs + 1] = msg end,
+		zombie = options.zombie,
 	})
 	if options.icons then overlay:setModDirectory('S:/x/mods/dead_signal/files/') end
 	overlay:configure(options.overlay)
@@ -371,6 +372,34 @@ T.test('rechargement pendant layerRenderer:draw : aucune couche nil', function()
 	env.layers:draw()
 	T.assertFalse(env.overlay:isApplied())
 	T.assertEqual(#env.layers.layers, 2)
+end)
+
+T.test('mode Zombie : ni compteurs ni alerte munitions, les messages en bas ; rien à la mort', function()
+	local env = harness({ zombie = true })
+	T.assertTrue(env.overlay:apply())
+	env.overlay:message('Mask cracked — The air is getting in', 3)
+	env.overlay:ammoAlert(3)
+	env.run(0.5, { kind = 'global', alive = 108, tanks = 8, combat = true })
+	local title = env.shown('MASK CRACKED')
+	T.assertTrue(title ~= nil and title.y > 1080 * 0.75, 'en bas')
+	T.assertEqual(env.shown('108'), nil)
+	T.assertEqual(env.shown('8 TANKS'), nil)
+	T.assertEqual(env.shown('MUNITIONS BASSES'), nil)
+	env.overlay:clear()
+	env.run(0.1, { kind = 'global', alive = 108, combat = true })
+	T.assertEqual(env.shown('MASK CRACKED'), nil)
+	hud_overlay.deadProbe = function() return true end
+	env.overlay:message('Mask about to fail', 3)
+	hud_overlay.deadProbe = nil
+	env.run(0.3, { kind = 'global', alive = 1, combat = true })
+	T.assertEqual(env.shown('MASK ABOUT TO FAIL'), nil)
+end)
+
+T.test('mode Zombie : la contamination est un liseré, plus fort quand elle monte', function()
+	local infection_hud = require('scripts/infection_hud')
+	T.assertEqual(infection_hud.sickness(0, 1), 0)
+	T.assertTrue(infection_hud.sickness(0.9, 1, true) > infection_hud.sickness(0.2, 1, true))
+	T.assertTrue(infection_hud.sickness(1, 1, true) <= 0.45)
 end)
 
 T.run()

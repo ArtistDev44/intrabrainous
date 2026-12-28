@@ -132,6 +132,36 @@ T.test('death_effects.explode : dégâts fixés cible par cible, puis réglages 
 	T.assertEqual(blast.minDamage, 8)
 end)
 
+T.test('death_effects.explode : fongique, ni feu ni fumée ni marque ; le bruit reste', function()
+	local api, blast = makeApi()
+	local noised, played = 0, 0
+	local before = sound
+	sound = { playWorld = function() played = played + 1 end }
+	local real = sound
+	blast.scorchMarks = { 'decal_scorch_1' }
+	blast.createExplosionEffect = function() error('effet de feu') end
+	blast.playExplosionSounds = function(self)
+		noised = noised + 1
+		sound:playWorld(self.blastSound)
+	end
+	blast._explode = function(self)
+		self:createExplosionEffect(1, 2)
+		self:playExplosionSounds(1, 2)
+	end
+	local settings = cfg()
+	settings.fungal = true
+	T.assertTrue(death_effects.explode({ x = 1, y = 2 }, settings, api))
+	T.assertEqual(noised, 1, 'le bruit entendu par les zombies reste')
+	T.assertEqual(played, 0, 'frag_explode est muet')
+	T.assertTrue(sound == real, 'le son du jeu est rendu')
+	T.assertEqual(blast.scorchMarks, false)
+	local burst = require('scripts/spore_burst')
+	T.assertEqual(#burst.getState().sites, 1)
+	burst.reset()
+	T.assertEqual(#burst.getState().sites, 0)
+	sound = before
+end)
+
 T.test('death_effects.explode : une erreur moteur est contenue', function()
 	local api = {
 		objects = { create = function() error('mock failure') end },

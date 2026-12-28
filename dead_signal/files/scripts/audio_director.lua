@@ -372,10 +372,16 @@ function audio_director.registerAll()
 		{ 'ds_external_retch_spitter', S .. 'zombies/ds_external_retch_spitter.ogg', 0.85, 'growl', 'spitter', PV_SPITTER },
 		{ 'ds_external_death_spitter', S .. 'zombies/ds_external_death_sprinter.ogg', 0.85, 'cue', 'spitter', { 0.68, 0.8 } },
 		{ 'ds_death_spitter',   S .. 'zombies/ds_death_sprinter.ogg', 0.8, 'cue', 'spitter', { 0.68, 0.8 } },
-		{ 'ds_spit_launch',     S .. 'zombies/ds_attack_sprinter.ogg', 0.9, 'cue', 'spitter', { 0.6, 0.7 } },
-		{ 'ds_spit_splash',     S .. 'zombies/ds_impact_normal.ogg', 0.7, 'cue', 'spitter', { 1.2, 1.4 } },
-		-- explosif : voix brûlée qui halète, mèche, éclatement. L'explosion elle-même
-		-- est celle du jeu (frag_explode, jouée par death_effects.explode).
+		-- lancers du Lanceur (tools/generate_spitter_audio.py) : arrachement, vol, impacts, tapis
+		{ 'ds_fung_rip',        S .. 'zombies/ds_fung_rip.ogg', 0.75, 'cue', 'spitter', { 0.94, 1.06 } },
+		{ 'ds_fung_pluck',      S .. 'zombies/ds_fung_pluck.ogg', 0.7, 'cue', 'spitter', { 0.94, 1.06 } },
+		{ 'ds_fung_whoosh',     S .. 'zombies/ds_fung_whoosh.ogg', 0.65, 'cue', 'spitter', { 0.92, 1.08 } },
+		{ 'ds_fung_thud',       S .. 'zombies/ds_fung_thud.ogg', 0.7, 'cue', 'spitter', { 0.92, 1.08 } },
+		{ 'ds_fung_burst',      S .. 'zombies/ds_fung_burst.ogg', 0.7, 'cue', 'spitter', { 0.94, 1.06 } },
+		{ 'ds_fung_sizzle',     S .. 'zombies/ds_fung_sizzle.ogg', 0.4, 'cue', 'spitter', { 0.95, 1.05 } },
+		{ 'ds_fung_grow',       S .. 'zombies/ds_fung_grow.ogg', 0.35, 'cue', 'spitter', { 0.95, 1.05 } },
+		-- explosif : voix qui halète, sac qui grince, éclatement et souffle de spores
+		-- (tools/generate_exploder_audio.py). Le frag_explode du jeu est muet pour lui.
 		{ 'ds_external_wheeze_exploder', S .. 'zombies/ds_external_wheeze_exploder.ogg', 0.85, 'growl', 'exploder', PV_EXPLODER },
 		{ 'ds_external_pant_exploder', S .. 'zombies/ds_external_pant_exploder.ogg', 0.85, 'growl', 'exploder', PV_EXPLODER },
 		{ 'ds_external_rasp_exploder', S .. 'zombies/ds_external_rasp_exploder.ogg', 0.85, 'growl', 'exploder', PV_EXPLODER },
@@ -446,6 +452,8 @@ function audio_director.registerAll()
 	end
 	-- ambiances de SOURDINE (scripts/sourdine_ambiance.lua)
 	require('scripts/sourdine_ambiance').registerSounds(registerSound, sfxDef, loopDef)
+	-- respiration et verre du masque à gaz (scripts/gasmask_audio.lua)
+	require('scripts/gasmask_audio').registerSounds(registerSound, sfxDef)
 	-- boucles d'ambiance
 	registerSound('ds_wind_loop', loopDef('ds_wind_loop',
 		S .. 'ambience/ds_wind_loop.ogg', 0.35,

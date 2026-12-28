@@ -932,7 +932,7 @@ T.test('updateZombieEffects : grognement et trace de sang sont réellement décl
 	local ok, err = pcall(function()
 		controller:updateZombieEffects(1.1)
 		T.assertEqual(#bloodCalls, 1)
-		T.assertTrue(isPool(bloodCalls[1].bloodType), 'une des flaques vertes : ' .. tostring(bloodCalls[1].bloodType))
+		T.assertEqual(bloodCalls[1].bloodType, zombie_types.dripID, 'en marchant : des gouttes, pas une flaque')
 		T.assertEqual(#controller.bloodSplats, 1)
 		T.assertTrue(#sounds >= 1)
 		T.assertEqual(sounds[1].name, 'ds_external_moan_normal')

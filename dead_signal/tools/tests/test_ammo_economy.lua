@@ -205,7 +205,7 @@ T.test('epuisement total puis ravitaillement : pas de blocage absolus', function
 	end
 	T.assertEqual(e:totalActive(), 0)
 	T.assertEqual(e:fire(), 'empty')
-	-- ravitaillement intermission : cfg.intermissionPistolDrop cartouches (24)
+	-- ravitaillement intermission : cfg.intermissionPistolDrop cartouches (36)
 	e:pickup(cfg.pistolAmmoID, cfg.intermissionPistolDrop)
 	T.assertEqual(e:getReserve(cfg.pistolAmmoID), cfg.intermissionPistolDrop)
 	e:reload()
@@ -285,11 +285,11 @@ T.test('calibration reelle : capacites chambre comprise et reserves maximales', 
 	T.assertEqual(cfg.shotgunReserveCap, 25)
 	-- arbitrage parent accompagnant le x3 de vagues
 	T.assertEqual(cfg.shotgunUnlockWave, 2, 'fusil a pompe des la vague 2')
-	T.assertEqual(cfg.intermissionPistolDrop, 24)
-	T.assertEqual(cfg.intermissionShotgunDrop, 6)
+	T.assertEqual(cfg.intermissionPistolDrop, 36)
+	T.assertEqual(cfg.intermissionShotgunDrop, 8)
 	T.assertEqual(cfg.maxDropsOnGround, 24)
-	T.assertEqual(config.zombies.normal.dropChance, 0.30)
-	T.assertEqual(config.zombies.sprinter.dropChance, 0.20)
+	T.assertEqual(config.zombies.normal.dropChance, 0.45)
+	T.assertEqual(config.zombies.sprinter.dropChance, 0.30)
 	T.assertEqual(config.zombies.tank.dropChance, 1.0)
 end)
 

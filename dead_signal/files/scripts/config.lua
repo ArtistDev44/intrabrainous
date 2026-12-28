@@ -121,7 +121,7 @@ config.zombies = {
 		attackIntervalOther = 1.0,
 		meleeRange = 33,         -- portee de base acteur (actor.lua)
 		staggerMult = 1.00,
-		dropChance = 0.30,      -- horde x3 : plus de drops pour tenir les munitions
+		dropChance = 0.45,      -- deux balles et un coup au sol par marcheur : plus de drops
 		dropMin = 4,
 		dropMax = 6,
 		score = 100,
@@ -139,7 +139,7 @@ config.zombies = {
 		attackIntervalOther = 0.65,
 		meleeRange = 33,
 		staggerMult = 1.20,
-		dropChance = 0.20,      -- horde x3 (quantites inchangees dans un premier temps)
+		dropChance = 0.30,      -- idem : trois balles par sprinter
 		dropMin = 3,
 		dropMax = 5,
 		score = 150,
@@ -226,7 +226,7 @@ function config.zombieCombatValue(zcfg, key, vanilla)
 	return zcfg[key]
 end
 
--- --- Crachat du cracheur (scripts/spitter.lua) ------------------------------
+-- --- Lancers du « cracheur » : bras arraché ou polypores (scripts/spitter.lua) ---
 config.spitter = {
 	minRange = 60,          -- px : plus près, il griffe
 	maxRange = 320,         -- px : portée de déclenchement, avec vue dégagée
@@ -238,9 +238,12 @@ config.spitter = {
 	minGap = 0.25,          -- s entre deux tirs, tous zombies confondus
 	speed = 260,            -- px/s : esquivable
 	maxFlight = 420,        -- px parcourus avant de retomber
-	hitRadius = 16,         -- px
+	hitRadius = 16,         -- px : impact, et tapis fongique de la grappe
 	maxProjectiles = 12,
-	damagePercent = 0.17,   -- part de la santé max du joueur par crachat
+	damagePercent = 0.17,   -- part de la santé max du joueur par lancer (une fois au plus)
+	carpetTime = 2.5,       -- s de tapis toxique laissé par une grappe manquée ; 0 : aucun
+	stumpTime = 3.2,        -- s manchot après avoir jeté son bras
+	regrowTime = 1.8,       -- s pour que les champignons le refassent
 }
 
 -- --- Hurleur : préparation et cri (scripts/screamer.lua) --------------------
@@ -258,7 +261,8 @@ config.screamer = {
 	minGap = 4,             -- s entre deux préparations, tous hurleurs confondus
 	noiseRange = 700,       -- px : LE CRI PORTE jusque-là (comme horde.hearZone)...
 	wallTravel = 0.6,       -- ...et à cette part de la distance derrière des murs
-	standoff = 170,         -- px : il voit le joueur, il n'approche pas davantage
+	standoff = 220,         -- px : il voit le joueur, il n'approche pas davantage
+	retreat = 180,          -- px : en deçà il ne reste pas planté, il s'éloigne
 }
 
 -- --- Explosif : mèche et explosion (scripts/exploder.lua) --------------------
@@ -474,8 +478,8 @@ config.ammo = {
 	shotgunChamberAmount = 1,  -- total charge : 5 + 1 = 6 cartouches
 	shotgunReserveCap = 25,    -- maxAmmo reel du Remington 870
 	shotgunStartReserve = 6,
-	intermissionPistolDrop = 24,   -- ravitaillement par intermission (horde x3)
-	intermissionShotgunDrop = 6,
+	intermissionPistolDrop = 36,   -- ravitaillement par intermission (horde x3)
+	intermissionShotgunDrop = 8,
 	dropLifetime = 45,             -- disparition des drops au sol
 	dropBlinkTime = 5,             -- clignotement avant disparition
 	maxDropsOnGround = 24,         -- plafond de drops logiques au sol (horde x3)
@@ -697,8 +701,8 @@ config.talk = {
 
 -- --- Effets de sang et limites de nettoyage ---------------------------------
 config.fx = {
-	maxBloodSplats = 64,          -- plafond strict des splats créés par le mod
-	bloodInterval = 1.1,          -- une trace seulement si le zombie a bougé
+	maxBloodSplats = 36,          -- plafond strict des splats créés par le mod
+	bloodInterval = 2.4,          -- une goutte seulement si le zombie a bougé
 	bloodMoveThreshold = 4,       -- px entre deux traces
 	bloodOffset = 3,              -- décalage maximal de la trace (px)
 	explosions = {
@@ -845,6 +849,75 @@ end
 --   createHUDEventNotifier(top, bottom, quad, son)) | 'popup' (modal) | 'log'.
 -- notifierQuad : quad d'icone enregistre du jeu (bs_ui.txt). Un quad invalide
 --   fait planter la boucle de dessin de facon asynchrone.
+-- --- La façon de chasser de chaque espèce (scripts/species.lua), mode zombie --------
+-- step / burst : multiplicateurs du pas ; near / far : px du joueur ; durées en s ;
+-- turn : degrés de contournement. Ni dégâts ni vies ici.
+config.species = {
+	enabled = true,
+	sourdine = false,        -- SOURDINE garde ses propres poursuites
+	contact = 90,            -- px : au contact, plus de ruse
+	hitRush = 3,             -- s : touché, il fonce
+	sightEvery = 0.3,
+	normal = { step = 0.85, turn = 55, flankFrom = 220, follow = 220 },
+	soldier = { step = 0.9, advance = 2.4, listen = 1.0, near = 180, sweep = 60, doorRange = 160,
+		searches = 2, searchRadius = 130 },
+	sprinter = { lurk = 1.3, charge = 1.2, burst = 1.3, turn = 60, near = 150, far = 520 },
+	tank = { step = 0.9, stubborn = 3, searches = 3 },
+	spitter = { keepMin = 170, keepMax = 320, back = 130, turn = 25, shift = 2.5 },
+	screamer = { flee = 180, back = 150, step = 1.2 },
+	exploder = { step = 0.6, burst = 1.15, dash = 240, group = 220 },
+	crawler = { near = 110, far = 420, wait = 5, pounce = 1.2, creep = 2.5, burst = 2.2 },
+}
+
+-- --- La traque (scripts/hunt.lua) -----------------------------------------------
+-- Des infectés de la carte viennent vers le joueur sans l'avoir vu. Couper partout :
+-- enabled = false. Par mission : missions[identifiant] = true ou false (prime sur les
+-- trois valeurs générales). Le joueur a aussi son option au menu.
+config.hunt = {
+	enabled = true,
+	campaign = true,         -- missions de campagne non listées (iv1_*, iv2_*)
+	antidote = true,         -- ANTIDOTE
+	sourdine = false,        -- SOURDINE : infiltration, personne ne vient
+	missions = {
+		iv2_map0 = true, iv2_map3 = true, iv2_map6 = true, iv2_map7 = true,
+		iv2_map8_1 = true, iv2_map8_2 = true, iv2_map8_side_1 = true,
+		iv2_map9_intro = false, iv2_map9 = true, iv2_map9_side_1 = true, iv2_map9_side_2 = true,
+		iv2_map10 = true, iv2_map10_side_1 = true, iv2_map11 = true, iv2_map11_side = true,
+		iv2_map12 = true, iv2_map12_side = true, iv2_map13 = true, iv2_map13_side = true,
+		iv2_map14 = true, iv2_map15 = true, iv2_map16 = true, iv2_map16_side = true,
+		iv2_map17 = true, iv2_map17_side = true,
+		iv2_map18_1 = true, iv2_map18_2 = true, iv2_map18_3 = true, iv2_map18_4 = true,
+		iv2_prologue_1 = true, iv2_prologue_2 = true, iv2_prologue_3 = true,
+		iv2_prologue_3_2 = true, iv2_prologue_3_3 = true, iv2_prologue_4 = true,
+		iv2_merc_intro = false, iv2_merc_map1 = true, iv2_merc_map2 = true, iv2_merc_outro = false,
+	},
+	grace = 45,              -- s : début de mission, personne ne bouge
+	afterScene = 10,         -- s après une cinématique
+	range = 1000,            -- px : seuls les proches partent
+	leave = 1.4,             -- au-delà de range * leave, ils renoncent
+	maxActive = 5,           -- en route ou en chasse, au plus
+	groupMin = 2, groupMax = 3,
+	groupRadius = 280,       -- px : un groupe part du même coin
+	groupPause = 18,         -- s entre deux départs
+	interval = 0.5,
+	refresh = 6,             -- s : la position devinée est revue
+	fuzz = 160,              -- px : imprécision
+	giveUp = 12,             -- s sans avancer : il renonce...
+	cooldown = 40,           -- ...et ne repart pas avant (aussi après une chasse)
+	-- L'approche de chaque espèce. step : pas ; go / halt : marche puis arrêt ;
+	-- standoff : il s'arrête à cette distance ; stubborn : ne renonce jamais.
+	species = {
+		normal = {},
+		soldier = { go = 3, halt = 1.4, sweep = 1.0, fuzz = 90 },
+		sprinter = { go = 1.0, halt = 2.6, haltFirst = true, step = 2 },
+		tank = { stubborn = true, fuzz = 40 },
+		spitter = { standoff = 300 },
+		exploder = { step = 0.75, fuzz = 60 },
+		screamer = { standoff = 380 },
+		crawler = { go = 2.5, halt = 3, standoff = 160 },
+	},
+}
+
 config.hud = {
 	-- 'overlay' : HUD contextuel du mod (scripts/hud_overlay.lua). Le notifier
 	-- vanilla reste le repli automatique si la couche n'est pas affichable.
@@ -854,6 +927,13 @@ config.hud = {
 		alwaysVisible = false,  -- true : vague/ennemis affichés en permanence
 		reducedMotion = false,  -- true : apparition immédiate, aucun fondu
 		largeText = false,      -- true : textes agrandis
+	},
+	-- Mode Zombie : ni compteurs ni jauges, les messages en bas et discrets.
+	zombie = {
+		counters = false,  -- true : infectés, tanks, compteur des égouts
+		gauges = false,    -- true : contamination, batterie des lunettes, alerte munitions
+		messageY = 0.90,   -- hauteur des messages (part de l'écran)
+		hiddenTips = { 'firemodes', 'nvgs' }, -- aides du jeu retirées (tip_controller)
 	},
 	-- Les lignes de debug vont au journal ; true les affiche aussi à l'écran.
 	debugOnScreen = false,
@@ -872,6 +952,38 @@ config.hud = {
 -- Avec le mutator Zombie seulement.
 config.ambientOverlay = {
 	enabled = true,
+	alphaMax = 0.22,   -- nappe la plus dense (0..0.8) : au-delà, les infectés s'y noient
+	alphaFloor = 0.02, -- voile entre les nappes
+}
+
+-- --- Lumières d'ambiance par zone (scripts/zone_mood.lua) -------------------
+-- Mode zombie seulement. Froide dehors, rouge là où les infectés s'entassent et autour d'un
+-- boss, faisceaux à spores. Ne fait qu'éclaircir. Couleurs sur 255 : plus haut = plus fort.
+config.zoneMood = {
+	enabled = true,
+	strength = 1,            -- dosage des trois à la fois (0 à 2)
+	cold = { enabled = true, color = { 7, 17, 32 } },
+	red = {
+		enabled = false,       -- la grande lueur rouge ne se comprenait pas
+		color = { 84, 10, 6 },
+		radius = 180,          -- px de la lueur (boss : un quart de plus)
+		cluster = 4,           -- infectés proches à partir desquels l'endroit rougit
+		within = 130,          -- px : « proches »
+		max = 3,               -- lueurs d'attroupement à la fois
+		linger = 8,            -- s gardée après leur départ ou leur mort
+		fade = 2.5,            -- s pour s'allumer et s'éteindre
+	},
+	beams = {
+		enabled = false,       -- les bandes en travers de l'écran non plus
+		color = { 180, 208, 240 },
+		alpha = 0.2,           -- opacité au cœur (0 à 1)
+		cell = 250,            -- px : au plus un faisceau par carré de cette taille
+		outdoor = 0.42,        -- part des carrés éclairés, dehors
+		indoor = 0.12,         -- et dedans (puits de lumière, plus étroits)
+		angle = 0.55,          -- radians : inclinaison
+		spores = 24,           -- par faisceau
+		sporeAlpha = 1,
+	},
 }
 
 -- --- Noir complet hors du champ de vision (scripts/darkness.lua) ------------
@@ -1090,6 +1202,17 @@ config.escape = {
 -- liseré rouge sur les bords (scripts/hurt_view.lua) ; false = effet du jeu.
 config.hurtView = { replaceGameEffect = true }
 
+-- Marqueur de l'ennemi visé en mode Zombie (scripts/target_marker.lua). Les trois propositions
+-- sont dessinées dans diagnostics/viseur/.
+config.targetMarker = {
+	enabled = false,     -- false : l'affichage d'origine du jeu (contour), sans marqueur
+	style = 'cercle',    -- 'cercle' (anneau rouge en arcs), 'coins' (coins blancs, croix rouge) ou 'chevrons'
+	halfSize = 16,       -- demi-côté autour d'un zombie normal, px du monde (un tank : plus grand)
+	thickness = 1.5,     -- épaisseur des traits, px du monde
+	shadow = true,       -- ombre sous les traits, pour les sols clairs
+	hideOutline = true,  -- retire le contour orangé du jeu sur le zombie visé
+}
+
 -- ---------------------------------------------------------------------------
 -- Dégâts des zombies au joueur, dans toutes les difficultés : coups, crachats, explosions,
 -- morsures et boss. Les valeurs des sections sont celles d'avant ce facteur.
@@ -1137,6 +1260,120 @@ config.rising = {
 	mapBodiesMin = 3,
 	mapBodiesMax = 4,
 	mapRange = 56,           -- px du corps
+}
+
+-- ---------------------------------------------------------------------------
+-- Résistance et zombies à terre (scripts/downed.lua). Mode zombie.
+-- ---------------------------------------------------------------------------
+-- Champignons des infectés (scripts/fungus_kit.lua pour les formes et les couleurs).
+config.fungus = {
+	zombies = true, -- corps colonisés : trois allures par classe, une par individu
+	decor = true,   -- colonies au pied et sur la tranche des murs (scripts/fungus.lua)
+	density = 1.0,  -- 0 : presque rien ; 0.5 : discret ; 2 : envahi
+	colonies = true, -- grandes colonies sur les pans de mur et les angles (scripts/fungus_walls.lua)
+	bodies = true,  -- morts pris dans la colonie, accrochés au mur (décor seul)
+	bodyDensity = 1.0, -- leur nombre : 0.5 moitié moins serrés, 2 deux fois plus
+	maxColonies = 1400, maxNooks = 350, maxBodies = 200, -- au plus, par carte
+	max = 12000,    -- petites pousses au plus par couche (sol, murs)
+}
+
+-- Nids fongiques à spores (scripts/fungal_nests.lua). Mode zombie ; enabled = false les retire.
+config.nests = {
+	enabled = true,
+	max = 5,                 -- par carte, au plus
+	cellsPer = 1400,         -- un nid pour ce nombre de tuiles accessibles
+	radius = 48,             -- px : portée des spores
+	hp = 6,                  -- une balle 1, un carreau 2 ; feu et explosion aussi
+	meleeDamage = 2,         -- par coup au corps à corps
+	fireDamage = 4,          -- par seconde dans les flammes
+	foulPerSecond = 0.035,   -- part du filtre encrassée par seconde dans le nuage (~29 s à vide)
+	healthPerSecond = 0.01,  -- sans masque qui protège : part de santé par seconde (ne tue pas)
+	message = true,          -- une phrase en bas, une seule fois par carte
+}
+
+config.downed = {
+	enabled = true,
+	-- Ceux qui encaissent : la première balle coupe l'attaque, la suivante les effondre.
+	-- Tank, spéciaux, boss et rampants meurent comme avant.
+	categories = { normal = true, sprinter = true },
+	hits = 2,                -- balles (ou coups) pour l'effondrer
+	heavy = 2,               -- une balle d'au moins ce multiple de sa santé max l'effondre seule
+	stagger = 0.45,          -- s sonné par la première balle
+	knockback = 8,           -- px de recul (x staggerMult : le poids)
+	grace = 0.15,            -- s : les plombs de la même décharge ne l'achèvent pas
+	finishHits = 1,          -- coups à terre pour l'achever (explosion, feu et lame : un seul)
+	timerRing = false,       -- cadran au sol : le temps qu'il reste pour l'achever
+	delayMin = 5,            -- s au sol avant de se relever
+	delayMax = 8,
+	warning = 1.5,           -- s de tremblements et de râle avant de se relever
+	getUp = 0.7,             -- s pour se remettre debout (encore achevable)
+	riseHealth = 0.5,        -- part de la santé maximale au réveil
+	wakeSound = 'ds_external_rattle_normal',
+	-- Faux morts (scripts/fake_dead.lua) :
+	wakeMin = 70,            -- px du joueur : il se relève entre ces deux distances
+	wakeMax = 120,
+	noiseRange = 260,        -- px : un tir plus proche le réveille
+	feignHits = 2,           -- la première balle le réveille, la seconde l'achève
+	fallSplats = 2,          -- éclaboussures quand il s'effondre
+	-- Écraser un zombie à terre (scripts/stomp.lua), sans munition.
+	-- Touche : le coup au corps à corps (C d'origine) ; manette : X.
+	stomp = {
+		enabled = true,
+		prompt = false,      -- invite à l'écran : non, le corps qui se débat suffit
+		range = 32,          -- px du joueur : à portée de la touche
+		cooldown = 0.7,      -- s entre deux coups
+		rises = false,       -- vrai : « Morts qui se relèvent » peut aussi relever un zombie écrasé
+		splats = 2,          -- éclaboussures à l'impact
+		sound = 'ds_impact_normal', volume = 0.6,
+		shake = 3, shakeTime = 0.12,          -- px, s : petite secousse
+		promptX = -34, promptY = -40,         -- invite au-dessus du zombie, unités de l'interface
+	},
+}
+
+config.slumber = { -- infectés endormis dans le décor, pris dans le mycélium (scripts/slumber.lua)
+	enabled = true,
+	total = 6,          -- par carte, au réglage « normal »
+	spacing = 320,      -- px entre deux dormeurs
+	spawnMin = 420,     -- px : il apparaît au moins à cette distance, hors de vue
+	delay = 2,          -- s après le début
+	every = 0.2,        -- s entre deux passes de recherche et d'apparition
+	scanPerFrame = 12,  -- places examinées par passe
+	reach = 48,         -- px : mur cherché autour d'une case
+	wall = 16,          -- px du centre du corps au mur
+	passage = 88,       -- px libres depuis le mur : on passe devant
+	doorGap = 56,       -- px gardés autour d'une porte
+	nestGap = 120,      -- px gardés autour d'un amas fongique
+	seatOffset = 6,     -- px devant le centre du siège
+	seatExit = 26,      -- px : là où il se met debout
+	adopt = 24,         -- px : partie rechargée, le même dormeur
+	contact = 34,       -- px : on le heurte
+	run = 110,          -- px/s : au-delà, le pas s'entend
+	runRange = 150,     -- px
+	runRate = 0.9,      -- agitation par seconde de course à portée
+	shotRange = 420,    -- px : un tir le réveille (silencieux : son propre rayon)
+	lampRange = 190,    -- px : lampe torche braquée
+	lampCone = 24,      -- degrés de part et d'autre du regard
+	lampRate = 0.8,
+	calm = 0.35,        -- agitation perdue par seconde de calme
+	alert = 0.45,       -- il grogne : avertissement
+	stir = 0.8,         -- s de frémissements avant de se lever
+	between = 1.5,      -- s entre deux réveils
+	grace = 1.2,        -- s debout avant de pouvoir frapper
+	breath = 3.2,       -- s par respiration
+	swell = 0.035,      -- ampleur de la respiration
+	twitchEvery = 6.5,  -- s entre deux tressaillements
+	sound = 'ds_external_rattle_normal',
+}
+
+-- ---------------------------------------------------------------------------
+-- Faux morts posés au sol à l'exécution (scripts/fake_dead.lua). Mode zombie.
+-- ---------------------------------------------------------------------------
+config.fakeDead = {
+	enabled = true,
+	count = 3,               -- couchés en même temps, hors de vue et à plus de horde.sleeperMinDistance
+	total = 10,              -- par partie
+	delay = 3,               -- s après le début
+	every = 25,              -- s avant d'en reposer un
 }
 
 -- ---------------------------------------------------------------------------
@@ -1229,6 +1466,27 @@ config.lunge = {
 	lungeAtOnce = 2,      -- bonds en même temps, toute la horde
 	lungeGap = 1.2,       -- s entre deux bonds de la horde
 	lungeRetry = 1.5,     -- s avant un nouveau tirage de loin, après un refus
+	lungeStop = 30,       -- px : le bond s'arrête devant le joueur, les corps ne se recouvrent pas
+	leap = 0.32,          -- s : la traversée du bond, assez lente pour être vue (sinon il « se téléporte »)
+	-- L'attaque se lit sur le corps, sans rien de dessiné au sol.
+	swipe = 0.24,         -- s : la détente puis le retour
+	charge = 7,           -- px : recul du corps pendant la charge d\'une prise
+	recoil = 4,           -- px : recul du torse pendant l'élan
+	thrust = 6,           -- px : avancée à la détente
+	marks = false,        -- vrai : arc et couloir au sol, comme avant
+}
+
+-- La cadence du combat (scripts/pace.lua). Mode zombie.
+config.pace = {
+	enabled = true,
+	hitRest = 4,          -- s sans aucune attaque après un coup reçu
+	minHit = 5,           -- PV perdus d'un coup pour compter comme un coup reçu
+	breath = 1.5,         -- s de répit après un assaillant repoussé
+	turnGap = 0.5,        -- s entre la fin d'une attaque et celle d'un autre zombie
+	specialGap = 7,       -- s entre deux attaques spéciales (morsure, repousser, plongeon)
+	gap = 22,             -- px de centre à centre gardés entre un zombie debout et le joueur
+	gapStep = 4,          -- px : recul maximal par image
+	slide = 0.2,          -- s : la glissade d'un zombie jeté en arrière
 }
 
 -- Porte fermée sur le chemin, ou vitre nettement plus courte : ils plongent par la fenêtre
@@ -1258,16 +1516,104 @@ config.window = {
 	cooldown = 5,           -- s après un franchissement
 }
 
+-- L'air toxique et le masque à gaz, en mode zombie (scripts/gasmask.lua, gasmask_view.lua).
+-- L'« intégrité » du masque va de 1 (neuf) à 0 (détruit). Parts de santé : sur la santé maximale.
+config.gasmask = {
+	enabled = true,
+	start = true,            -- on commence avec un masque
+	grace = 20,              -- s sans masque (ou masque détruit) avant d'étouffer
+	chokeShare = 0.08,       -- part de santé perdue par seconde ensuite (environ 12 s)
+	wearPerDamage = 0.8,     -- un coup qui ôte 25 % de santé ôte 0,2 d'intégrité
+	minHit = 0.025,          -- perte de santé plus petite : ce n'est pas un coup (infection)
+	hallucinateBelow = 0.75, -- silhouettes et voix, de plus en plus souvent
+	trembleBelow = 0.5,      -- la vue et la visée tremblent
+	drainBelow = 0.3,        -- la santé baisse…
+	drainMin = 0.001,        -- … de cette part par seconde au seuil…
+	drainMax = 0.008,        -- … à celle-ci quand le masque va céder
+	hallucinations = true,
+	visionEvery = 16, visionEveryMin = 3, -- s entre deux hallucinations, au seuil et sans masque
+	tremble = true,          -- jamais avec « mouvements réduits »
+	trembleForce = 3.5,      -- px
+	-- Courir (sprint) avec un masque fêlé consume la réserve d'air.
+	airRun = 0.12,           -- part perdue par seconde, × le dégât du masque (à 50 % : 17 s de course)
+	airRecover = 0.06,       -- part regagnée par seconde sans courir
+	airDrain = 0.02,         -- part de santé perdue par seconde à bout d'air
+	crack = {                -- opacité des fêlures (elles suivent l'usure du masque)
+		peak = 1,            -- à l'impact…
+		rest = 0.8,          -- … puis au repos
+		fade = 2.5,          -- s pour passer de l'une à l'autre
+	},
+	lift = 0.16,             -- noir relevé sous le masque, pour voir les infectés (0 : aucun)
+	blood = {                -- sang sur le verre quand un ennemi meurt à portée
+		enabled = true,
+		range = 280,         -- px du joueur : plus il est près, plus il y en a
+		hold = 4, fade = 9,  -- s : net, puis s'efface
+	},
+	aberration = 0.012,      -- décalage rouge/bleu maximal sur les bords ; 0 = aucun
+	glass = 1,           -- déformation de l'image par les fissures, comme un miroir brisé (0 : aucune)
+	visorOpacity = 1,        -- bords et coins sombres
+	grade = 0.18,            -- air vicié : couleurs éteintes et froides (0 : aucune)
+	blur = 1,                -- flou des bords et des coins du verre (0 : aucun)
+	hideHud = true,          -- tout le HUD du bas : santé, armure, lumière, bruit, armes, munitions
+	pickupRadius = 22,       -- px : on ramasse en passant dessus…
+	swapBelow = 0.75,        -- … si le masque porté est plus abîmé que ça
+	max = 40,                -- masques posés au départ, au plus
+	spacing = 650,           -- px entre deux masques près du matériel et des morts
+	gap = 1000,              -- px : les vides sont comblés à cette maille
+	startGap = 180,          -- px : aucun aux pieds du joueur
+	anchorRadius = 80,       -- px : « à côté » du matériel ou d'un corps
+	safety = {               -- un masque reste toujours à portée
+		below = 0.5,         -- intégrité sous laquelle on vérifie (et une flèche le montre)
+		radius = 900,        -- px : zone où il doit y en avoir un
+		minDist = 150, maxDist = 500, -- px : où poser le masque de secours
+		every = 30,          -- s entre deux secours tant qu'on porte encore un masque
+	},
+	-- Le filtre du masque : il s'encrasse, on le change avec l'invite d'interaction du jeu.
+	-- Saturé, la réserve d'air ne se refait plus et fond ; à bout d'air, la santé baisse.
+	filter = {
+		enabled = true,
+		life = 360,          -- s au calme avec un masque intact
+		runFactor = 2,       -- usure en courant : × ça
+		crackFactor = 1.6,   -- usure avec un masque près de céder : × ça (entre les deux, au prorata)
+		low = 0.25,          -- sous cette part : voile sur le verre, souffle court, message
+		choke = 45,          -- s pour vider l'air une fois saturé (deux fois moins en courant)
+		drain = 0.012,       -- part de santé perdue par seconde à bout d'air (environ 80 s)
+		swapBelow = 0.8,     -- on peut le changer sous cette part
+		pickupRadius = 36,   -- px : portée de l'invite
+		max = 60,            -- filtres posés au départ, au plus
+		spacing = 500,       -- px entre deux filtres près du matériel et des morts
+		gap = 800,           -- px : les vides sont comblés à cette maille
+		startGap = 240,      -- px : aucun aux pieds du joueur
+		maskGap = 48,        -- px : pas sur un masque
+		safety = {           -- un filtre reste toujours à portée
+			below = 0.4,     -- part sous laquelle on vérifie (et une flèche le montre)
+			radius = 900, minDist = 120, maxDist = 450, every = 30,
+		},
+	},
+}
+
+-- Le son du masque (scripts/gasmask_audio.lua). Le réglage « effets » du jeu s'applique en plus.
+config.gasmaskAudio = {
+	enabled = true,
+	breath = 1,               -- volume de la respiration : 0 = muette
+	glass = 1,                -- volume du verre
+	periodCalm = 4.4, periodWorst = 1.5,     -- s par inspiration + expiration
+	volumeCalm = 0.16, volumeWorst = 0.75,   -- discrète au départ
+	shortFrom = 0.3, wheezeFrom = 0.62,      -- effort (0 à 1) : souffle court, puis sifflant
+	windUp = 4, windDown = 8,                -- s de sprint pour s'essouffler, puis pour récupérer
+}
+
 -- La morsure dans le dos (scripts/bite.lua). Distances en px, durées en s.
 config.bite = {
 	enabled = true,
 	minDist = 28, maxDist = 90, -- zombie derrière le joueur…
 	behind = 100,            -- … à plus de ces degrés du regard…
 	dwell = 0.4,             -- … depuis tout ce temps
-	warn = 0.35, leap = 0.15, -- annonce, puis le saut ; s'éloigner de cancelMove l'annule
-	cancelMove = 30,
+	warn = 0.95, leap = 0.25, -- la charge (invite déjà là), puis la détente
+	late = 0.25,             -- s après le contact où l'appui le jette encore
+	cancelMove = 60,         -- s'éloigner d'autant pendant la charge l'annule
 	duration = 1.6,          -- pour appuyer presses fois sur le coup au corps à corps
-	presses = 3,
+	presses = 1,             -- un seul appui, comme pour repousser
 	ticks = { 0.4, 0.8, 1.2 }, tick = 8, fail = 6, -- dégâts : 30 sur 105 au pire
 	floor = 5,               -- la morsure ne descend jamais sous ces points de vie
 	hardMax = 2.5,           -- au-delà, la prise lâche quoi qu'il arrive
@@ -1281,6 +1627,34 @@ config.bite = {
 	arc = 26,                -- px : arc du temps autour du joueur
 	promptX = -34, promptY = 34, -- invite sous le joueur, unités de l'interface
 	debugKey = 'insert',     -- mode Debug : poser un zombie dans le dos et le faire mordre
+}
+
+-- Repousser un assaut venu de face, et les plongeons de loin (scripts/shove.lua).
+-- Touche : le coup au corps à corps (C d'origine) ; manette : X. Distances en px, durées en s.
+config.shove = {
+	enabled = true,
+	cone = 60,               -- de face : à moins de ces degrés du regard
+	chance = 0.35,           -- part des coups sur place, de face, qui ouvrent un QTE
+	reach = 60,              -- px : pas de QTE pour un coup armé de plus loin
+	time = 1.35,             -- s pour appuyer (la charge du zombie dure autant)
+	recharge = 8,            -- s sans nouveau QTE après un QTE
+	push = 40,               -- px : repoussé à cette distance du joueur
+	fallback = 6,            -- s au sol si scripts/downed.lua est absent
+	circle = 34, ring = 22,  -- px : cercle rouge et anneau du temps autour du joueur
+	promptX = -34, promptY = -46, -- invite au-dessus du joueur, unités de l'interface
+	dive = {
+		share = 0.35,        -- part des marcheurs et sprinteurs qui savent plonger
+		from = 70, range = 130, -- plonge de cette distance à celle-là
+		windup = 1.05,       -- s : la charge (cri, visée figée), invite affichée
+		leap = 0.3,          -- s : la détente
+		down = 0.6,          -- s au sol après avoir touché
+		missDown = 1.6,      -- s à terre et vulnérable après un plongeon raté
+		chance = 0.5,        -- à chaque examen d'un plongeur à portée
+		tick = 0.8,          -- s entre deux examens
+		gap = 9,             -- s entre deux plongeons de la horde
+		recharge = 16,       -- s avant que le même replonge
+		grace = 12,          -- pas de plongeon au début d'une mission
+	},
 }
 
 return config

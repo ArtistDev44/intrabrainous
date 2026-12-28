@@ -7,6 +7,29 @@
 -- neutralisés sur l'instance ; les dégâts/rayon viennent de config.fx.
 local death_effects = {}
 local log = require('scripts/log')
+local spore_burst = require('scripts/spore_burst')
+
+--- Zombie : la grenade du jeu ne sert plus qu'aux dégâts et au bruit. Retirés, sur cette
+-- instance : createExplosionEffect (grenade_explosion, explosion_smoke, éclair orange, trois
+-- ondes de choc), la marque de brûlure (scorchMarks) et le son frag_explode. Restent :
+-- dégâts, lampes et vitres brisées, noise.emit (blastNoise), secousse (scripts/feedback.lua).
+local function makeFungal(blast)
+	blast.createExplosionEffect = function() end
+	blast.scorchMarks = false
+	local sounds = blast.playExplosionSounds
+	if not sounds then return end
+	blast.playExplosionSounds = function(self, ...)
+		-- playExplosionSounds (grenade_base) émet le bruit puis joue le son : seul le son
+		-- est rendu muet, le temps de cet appel.
+		local real = sound
+		if real then
+			sound = setmetatable({ playWorld = function() end }, { __index = real })
+		end
+		local ok, err = pcall(sounds, self, ...)
+		sound = real
+		if not ok then error(err, 0) end
+	end
+end
 
 function death_effects.new(cfg, rng)
 	return {
@@ -79,6 +102,8 @@ end
 -- cfg.damageFor(cible, distance), facultatif, fixe les dégâts d'une cible : un
 -- nombre, false pour l'épargner, nil pour garder le calcul du jeu.
 -- cfg.onVictim(cible), facultatif, est appelé après chaque cible touchée.
+-- cfg.fungal, facultatif : éclosion de spores (scripts/spore_burst.lua) à la place du feu.
+-- Sans lui (tonneaux des égouts), l'explosion reste celle du jeu.
 -- PREUVE : game.dealExplosionDamage appelle inflictor:onBlast(cible, distance)
 -- (game src 2395) ; frag_grenade:calculateDamage (src 34) vaut min(damage,
 -- max(minDamage, ...)), donc damage quand les deux champs sont égaux.
@@ -152,6 +177,8 @@ function death_effects.explode(entry, cfg, api)
 			end
 		end
 
+		if cfg.fungal then makeFungal(blast) end
+
 		blast:_explode()
 		if gameAPI.addDynamicObject then
 			gameAPI.addDynamicObject(blast)
@@ -161,6 +188,7 @@ function death_effects.explode(entry, cfg, api)
 		if log and log.write then log.write('[DS] explosion échouée : ' .. tostring(err)) end
 		return false
 	end
+	if cfg.fungal then spore_burst.spawn(entry.x, entry.y) end
 	return true
 end
 

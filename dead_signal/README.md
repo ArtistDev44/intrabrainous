@@ -191,7 +191,7 @@ Les six mutators sont indépendants et se combinent librement, sauf Escape et Wa
 | Waves | Des vagues infinies de zombies, par petits groupes. Une vague spéciale sur cinq, un bonus au choix après chacune |
 | Night vision | Noir complet hors de votre champ de vision, et lunettes de vision nocturne à batterie |
 | Escape (Fuite) | Une ou deux étapes, puis une sortie à atteindre avant l'arrivée d'une horde sans fin. Active aussi Zombie et remplace Waves |
-| Infection | Les griffures et l'acide vous infectent. Active aussi Zombie |
+| Infection | Les griffures et les projectiles fongiques vous infectent. Active aussi Zombie |
 | Rising Dead (Morts qui se relèvent) | Un zombie tué sur quatre environ se relève, une seule fois. Active aussi Zombie |
 
 Avec **Zombie**, le joueur, les civils, les alliés et les radios parlent des zombies au lieu
@@ -234,15 +234,55 @@ continue. Réglages : `config.escape`, étapes dans `config.escape.steps` (`max 
 Sur les cartes du mod, **Infection** et **Morts qui se relèvent** sont cochés d'avance, comme
 sur tout niveau choisi quand le mode zombie du menu est allumé. Ils se décochent.
 
-Les zombies font **deux fois plus mal** dans toutes les difficultés : coups, crachats,
+Les zombies font **deux fois plus mal** dans toutes les difficultés : coups, projectiles,
 explosions, morsures et boss (`config.zombieDamageFactor`).
+
+### Repousser et plongeons
+
+Certains coups de marcheurs et de sprinteurs venus **de face** s'annoncent par un cercle rouge
+autour de vous et l'invite **[C] REPOUSSER** (votre touche du coup au corps
+à corps ; X à la manette). À temps, l'ennemi est repoussé et tombe, vulnérable ; sinon le coup
+part. Certains se jettent aussi **de loin** : cri, corps qui recule puis s'élance. Écartez-vous,
+ou repoussez-les s'ils viennent de face. Raté ou repoussé, le plongeur reste à terre
+un instant. Les attaques spéciales ne s'enchaînent pas : un seul assaillant à la fois, et un
+répit après chaque coup reçu (`config.pace`). Réglages : `config.shove` (`scripts/shove.lua`).
+
+### L'air toxique et le masque
+
+En mode zombie, l'air est toxique. **Plus aucun HUD** (santé, lumière, bruit, armes, munitions,
+compteurs, jauges, encarts et aides). Deux choses se lisent à l'écran : **le sang rouge des bords est
+votre vie** (il grandit et avance vers le centre, puis gagne le bas) ; **le verre du masque est votre
+air**. Il se fêle aux coups, les fêlures s'aggravent, il s'ouvre à partir de la moitié et reste troué
+quand il manque. La respiration devient de plus en plus difficile. Un masque de rechange rend un verre
+neuf.
+
+Le **filtre** s'use (environ 6 minutes au calme, deux fois plus vite en courant) : buée et souffle
+court préviennent, puis vous suffoquez. Des filtres de rechange attendent près du matériel et des
+morts ; on les change avec la touche d'interaction (`config.gasmask.filter`).
+
+**Courir** avec un masque fêlé consume l'air, d'autant plus vite qu'il est abîmé ; marcher ou
+s'arrêter le refait ; à bout d'air, la santé baisse. **Un ennemi abattu près de vous** éclabousse
+le verre de leur sang vert, en petites éclaboussures qui coulent puis s'effacent en quelques secondes ; un masque neuf est propre.
+
+| Masque | Effet, en plus des précédents |
+|---|---|
+| Étanche (au-dessus de 75 %) | Aucun : un peu de buée |
+| Fêlé | Silhouettes et voix qui n'existent pas, couleurs qui se dédoublent sur les bords |
+| Fissuré (sous 50 %) | La vue et la visée tremblent ; une flèche montre le masque le plus proche |
+| Prêt à céder (sous 30 %) | La santé baisse, de plus en plus vite, jusqu'à la mort |
+| Détruit ou absent | 20 s pour en trouver un, puis vous étouffez (environ 12 s) |
+
+Des masques de rechange sont posés près du matériel et des morts : passez dessus. Un masque
+encore en bon état reste au sol. S'il n'y en a plus à portée quand vous en avez besoin, un
+autre apparaît ; entre deux vagues, ceux que vous avez pris reviennent. Soigner vos blessures ne
+répare pas le masque. Réglages : `config.gasmask` (`scripts/gasmask.lua`).
 
 ### Le mutator Infection
 
 On n'est pas infecté à la première griffure. Chaque coup contamine (griffure 9 points, tank
-16, crachat 5, un seul coup compté toutes les 2,5 s) et l'infection se déclare à 100 : environ
-12 griffures. Après 20 s sans coup, la contamination retombe de 4 points par minute. Une jauge
-la montre en bas à gauche.
+16, projectile 5, un seul coup compté toutes les 2,5 s) et l'infection se déclare à 100 : environ
+12 griffures. Après 20 s sans coup, la contamination retombe de 4 points par minute. En mode
+zombie, un liseré qui bat au bord de l'écran remplace la jauge.
 
 **Une fois infecté, il n'y a plus de retour en arrière** : ni bandage, ni trousse, ni antidote.
 Bandages et trousses soignent toujours les blessures. L'infection monte seule de 1,5 % par
@@ -283,6 +323,41 @@ sa santé, et vous prend en chasse.
 Un corps au sol dans une sauvegarde redevient, sans le mod, un ennemi assommé ordinaire.
 Réglages : `config.rising`.
 
+### Zombies à terre et faux morts
+
+Un marcheur ou un sprinteur ne meurt pas d'une balle. La première coupe son attaque et le fait
+reculer ; la seconde l'effondre, **vivant**. Au sol, seule sa tête remue : un coup de plus
+l'achève, sinon il se relève après 5 à 8 secondes, avec la moitié de sa santé. Il se touche sur
+tout le corps, sans viser. Tant qu'il n'est pas achevé, il compte comme vivant (score, munitions
+et vague à sa mort seulement).
+
+- Une explosion, le feu et la lame (katana, coup dans le dos) tuent comme avant. Un carreau
+  d'arbalète ou une très grosse balle l'effondre d'un coup.
+- Tank, lanceur, explosif, hurleur, boss et rampants meurent comme avant ; tourelles et tir de
+  Steve gardent leurs dégâts.
+- À terre, le corps reste immobile et **seule la tête remue**, de plus en plus vite avant qu'il se
+  relève. Rien ne s'affiche à l'écran.
+- **Achever au pied** : tout près, la touche du corps à corps (C d'origine ; manette : X) l'écrase
+  sans munition. Il ne se relève plus.
+- **Faux morts** : quelques infectés couchés sont posés loin de vous, hors de vue. Ils se relèvent
+  quand vous approchez, tirez près d'eux ou les touchez ; une seconde balle les achève. Ils ne
+  retiennent jamais une fin de vague.
+
+Réglages : `config.downed` et `config.fakeDead`. Pas encore essayé en jeu.
+
+### La colonisation fongique
+
+Les infectés portent des champignons (trois allures, stables par individu), qui gagnent aussi les
+murs, les angles et les flaques de sang (`config.fungus`). Chaque type se reconnaît à sa posture, sa
+démarche et son geste d'attaque.
+
+- **Endormis dans le décor** : assis, adossés ou recroquevillés, ils respirent. Le contact, la
+  course, un tir ou la lampe les réveillent (`config.slumber`, et dans les options).
+- **Nids à spores** : au plus 5 par carte, contre un mur, entourés d'un nuage pâle. Dedans, le filtre
+  s'use vite : sortez-en ou détruisez le nid. Six balles, le
+  feu ou une explosion les détruisent (`config.nests`).
+- **Lumières** : froide dehors (`config.zoneMood` ; lueur rouge et faisceaux, coupés par défaut).
+
 ### Toutes les maps
 
 Les mutators agissent sur **toutes les maps**, campagne comprise. Pour rejouer
@@ -298,7 +373,7 @@ normalement, décochez-les puis rechargez le niveau.
 | Classique | Silhouette moyenne | ×1,00 | ×1,00 | 13,6 % | 1,0 s | 30 %, 4–6 | 100 |
 | Sprinter | Mince, très pâle | ×0,55 | ×1,33 | 8,5 % | 0,65 s | 20 %, 3–5 | 150 |
 | Tank | Grand (×1,35), sombre, plaques d'os | ×4,50 | ×0,45 | 42,5 % | 1,8 s | 100 %, 8–10 | 400 |
-| Cracheur | Gorge et dos gonflés, presque blancs | ×0,85 | ×0,90 | 10,2 % | 1,2 s | 35 %, 4–6 | 200 |
+| Lanceur | Grappes de champignons sur le dos | ×0,85 | ×0,90 | 10,2 % | 1,2 s | 35 %, 4–6 | 200 |
 | Explosif | Calciné, bras en croix, un cœur orange dans le dos | ×0,70 | ×1,15 | 8,5 % | 1,2 s | 50 %, 4–6 | 250 |
 | Hurleur | Visage blanc, bouche noire, bras pâles rejetés en arrière | ×0,50 | ×1,05 | aucun | — | 50 %, 4–6 | 250 |
 
@@ -307,17 +382,18 @@ le bonus des vagues (voir « Difficulté et réglages »).
 
 - **Classique** : dès la vague 1.
 - **Sprinter** : dès la vague 1 (au moins 2 par vague).
-- **Cracheur** : dès la vague 1 (12 % de la vague, 5 au plus). Il s'arrête, se gonfle
-  0,6 s, puis crache un projectile d'acide qui retire 17 % de santé. Le projectile
-  vole en ligne droite : on l'esquive en bougeant ou derrière un mur.
+- **Lanceur** : dès la vague 1 (12 % de la vague, 5 au plus). Il alterne son bras arraché
+  (repoussé par les champignons) et une grappe de polypores, qui éclate en spores et laisse 2,5 s un
+  tapis toxique. Un coup retire 17 % de santé, une seule fois par lancer.
 - **Tank** : dès la vague 4, deux au plus par vague. Une fois sur trois, il explose en mourant.
 
 - **Explosif** : dès la vague 2 (de 1 à 3 par vague), et parmi les ennemis du niveau.
-  - À 70 px de vous, il s'arrête, siffle et gonfle : il explose 1,6 s après. Un cercle au
+  - À 70 px de vous, il s'arrête, grince et gonfle : il explose 1,6 s après. Un cercle au
     sol montre la zone dangereuse (130 px).
   - Abattu, il explose aussitôt : tirez de loin. Assommé par un projectile, il explose au sol après 1,6 s.
   - Mêlée, katana, égorgement, étranglement ou tranquillisant le désamorcent, même mèche allumée ;
     une balle ou une explosion le font toujours sauter.
+  - Il éclate en spores et en champignons, sans flamme (le nuage n'a pas d'effet de jeu).
   - L'explosion retire jusqu'à 76,5 % de votre santé (80 % au plus, difficulté comprise) et blesse ou tue les zombies voisins.
     Les murs protègent. S'il explose de lui-même, il ne laisse ni score ni munitions.
 - **Hurleur** : dès la vague 3, deux au plus à la fois, et rarement parmi les ennemis du
@@ -357,7 +433,9 @@ Les zombies endormis ne bloquent pas la fin d'une vague : ils restent sur place.
 ### Portes et barricades
 
 Avec Zombie, une porte fermée retient les zombies en chasse : ils la frappent avec les bras
-jusqu'à ce qu'elle cède, tournés vers elle. Ils n'ouvrent jamais une porte. Devant une porte fermée, la touche **Interagir** du jeu y cloue une
+jusqu'à ce qu'elle cède, tournés vers elle. Ils n'ouvrent jamais une porte ; un battant qui les bloque est brisé et
+traversé. En mission, les portes verrouillées, à clé, à carte, coulissantes, de garage ou
+indestructibles ne cèdent pas. Devant une porte fermée, la touche **Interagir** du jeu y cloue une
 planche, trois par porte. Vous récupérez les planches si vous rouvrez la porte vous-même.
 
 | Assaillants | Porte seule | Avec 3 planches |
@@ -483,7 +561,8 @@ Réglages : `config.specialWaves` et `config.bonus`.
 
 Le HUD du mod n'apparaît que lorsqu'il sert : vague, zombies restants, endormis et
 tanks en haut à gauche pendant le combat, messages courts au centre, alerte de
-munitions basses près de l'arme. Santé, arme et munitions restent celles du jeu.
+munitions basses près de l'arme. **En mode zombie, tout ceci est masqué**, comme le HUD du jeu
+(`config.hud.zombie`) ; le reste de cette section vaut hors mode zombie.
 S'y ajoutent la jauge des lunettes (Night vision), celle de l'infection (Infection), et le
 compte à rebours avec la distance de l'étape ou de la sortie (Escape) ; la flèche du jeu
 devient verte. L'écran de mort donne les vagues, le score, le temps, les éliminations par
@@ -509,7 +588,7 @@ la solidité des zombies et le butin :
 | Retro | ×1,00 | ×1,00 | ×1,0 |
 
 Ce sont les multiplicateurs du mod. Le jeu ajoute les siens : en True les coups sont 1,5 fois
-plus forts, en Retro 0,75 fois, et les crachats comme les explosions suivent. Une difficulté
+plus forts, en Retro 0,75 fois, et les projectiles comme les explosions suivent. Une difficulté
 personnalisée compte comme Normal, et ses curseurs « Dégâts reçus », « Portée de vue des
 ennemis » et de bruit s'appliquent aussi aux zombies du mod.
 
@@ -517,11 +596,15 @@ Les zombies sont sans armes : les modificateurs et options qui donnent ou change
 les radios et les rondes des ennemis ne les concernent pas. « Ennemis toujours en alerte » leur
 retire tout délai de réaction, sans les faire quitter leur poste.
 
+En campagne et sur ANTIDOTE, les infectés proches vous **traquent** : ils viennent au pas, puis courent
+dès qu'ils vous voient (option « Infectés en traque » ; `config.hunt`). Chaque espèce chasse à sa
+manière (`config.species`).
+
 Tous les réglages sont dans **`files/scripts/config.lua`** ; la table ci-dessus est
 `config.difficulty`.
 
 Réglages courants : `config.waves` (nombre, rythme, tiers), `config.zombies` (classes),
-`config.spitter` (crachat), `config.exploder` (explosion), `config.screamer` (cri), `config.battery` (lunettes),
+`config.spitter` (lanceur), `config.exploder` (explosion), `config.screamer` (cri), `config.battery` (lunettes),
 `config.escape` (Fuite), `config.infection`, `config.rising`, `config.barricade` (portes), `config.specialWaves`,
 `config.bonus`, `config.audio` (voix), `config.horde.surround` (encerclement), `config.darkness`
 (largeur et portée du cône). Relancez le jeu après une modification.
@@ -660,7 +743,7 @@ files/
     horde_ai.lua            réveil, course, encerclement, ralentissement
     zombie_ai.lua           détection des zombies bloqués
     zombie_types.lua        les six classes et leur apparence (zombie_painter.lua la peint)
-    spitter.lua             crachat d'acide
+    spitter.lua             lanceur (bras, grappes)
     exploder.lua            mèche et explosion des explosifs
     screamer.lua            préparation et cri des hurleurs
     escape.lua, escape_hud.lua  mode Fuite et son affichage
@@ -721,7 +804,7 @@ lui-même à d'autres touches : évitez L (écrit une sauvegarde) et F8 (fige le
 | 1 | normal | ruée | infection 25 % | munitions pleines |
 | 2 | coureur | brouillard | infection 50 % | santé pleine |
 | 3 | tank | silencieuse | infection 75 % | invulnérable (à cocher) |
-| 4 | cracheur | parasites | infection 100 % | tuer tous les zombies |
+| 4 | lanceur | parasites | infection 100 % | tuer tous les zombies |
 | 5 | explosif | tanks | batterie 20 % | un mort se relève |
 | 6 | hurleur | fenêtre de bonus | batterie 0 % | |
 | 7 | groupe de 10 | ravitaillement | étape de Fuite | |

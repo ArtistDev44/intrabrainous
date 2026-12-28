@@ -1,6 +1,8 @@
 -- Les balles de la mitrailleuse des égouts (scripts/sewer_gun.lua) : traversent et repoussent.
 package.path = package.path .. ';../../files/?.lua;./?.lua'
 local T = require('test_harness')
+local recoil = require('scripts/recoil')
+require('scripts/zombie_anim').clearLine = function(...) return require('scripts/global_mode').isWalkable(...) end
 _G.print = function() end
 local wall = false
 package.loaded['scripts/global_mode'] = { isWalkable = function() return not wall end }
@@ -41,7 +43,9 @@ T.test('un infecté n\'est touché qu\'une fois et recule ; la balle continue', 
 	b:_onHitBullet(npc, {})
 	b:_onHitBullet(npc, {})
 	T.assertEqual(npc.hits, 1)
-	T.assertEqual(npc.x, 100 + gun.PUSH)
+	T.assertEqual(npc.x, 100) -- progressif : rien avant l'image suivante
+	for _ = 1, 20 do recoil.update(0.02) end
+	T.assertNear(npc.x, 100 + gun.PUSH, 0.01)
 	T.assertEqual(calls.inactive, 0)
 	for _ = 2, gun.PIERCE do b:_onHitBullet(infected(), {}) end
 	T.assertEqual(calls.inactive, 1)
@@ -53,10 +57,12 @@ T.test('pas de recul à travers un mur ni pour un boss ; le décor suit le jeu',
 	local npc = infected()
 	wall = true
 	b:_onHitBullet(npc, {})
+	for _ = 1, 20 do recoil.update(0.02) end
 	wall = false
 	T.assertEqual(npc.x, 100)
 	gun.state.owner = { zombies = { { actor = npc, boss = true } } }
 	gun.push(npc, 1, 0)
+	for _ = 1, 20 do recoil.update(0.02) end
 	T.assertEqual(npc.x, 100)
 	b:_onHitBullet({}, {})
 	T.assertEqual(calls.wall, 1)

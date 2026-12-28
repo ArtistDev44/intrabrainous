@@ -12,7 +12,7 @@
 --   sprinter : maigre, pâle partout, haillons troués, longs bras fins ;
 --   tank     : massif, très sombre, bras épais, plaques d'os claires ;
 --   spitter  : gorge et poches dorsales gonflées très claires, bras ballants ;
---   exploder : corps rond et calciné, bras en croix, un seul gros cœur incandescent ;
+--   exploder : corps rond et brun, bras en croix, un seul gros sac de spores pâle ;
 --   screamer : étroit et rouge sombre, visage blanc percé d'une bouche noire, longs bras
 --              blancs rejetés en arrière.
 -- tools/zombie_sprites.py fait tourner ce même fichier hors du jeu (atelier.py) pour les
@@ -23,6 +23,7 @@ local painter = {}
 
 local data = require('scripts/zombie_painter_data')
 local pixels = require('scripts/pixels')
+local fungusKit = require('scripts/fungus_kit')
 
 local floor, ceil, sqrt, abs = math.floor, math.ceil, math.sqrt, math.abs
 local max, min, huge = math.max, math.min, math.huge
@@ -44,9 +45,21 @@ painter.BASES = { boss_boucher = 'tank', boss_couveuse = 'spitter', boss_sonneur
 -- Boss qui gardent les détails de leur classe de base sous leurs attributs.
 local BASE_FEATURES = { boss_couveuse = true, boss_sonneur = true }
 
+-- Corps colonisés par des champignons : trois allures par classe. La première est la planche
+-- de la classe ; les deux autres ont leur planche « _f2 » et « _f3 » (les boss n'en ont pas).
+-- painter.fungus = false (config.fungus.zombies) : aucune pousse.
+painter.FUNGUS = { '_f2', '_f3' }
+painter.fungus = true
+painter.FUNGUS_SHEETS = {}
+for _, suffix in ipairs(painter.FUNGUS) do
+	for _, name in ipairs(painter.VARIANTS) do
+		painter.FUNGUS_SHEETS[#painter.FUNGUS_SHEETS + 1] = name .. suffix
+	end
+end
+
 -- Matière d'un pixel ; 0 = vide.
 local SKIN, JACKET, SHIRT, PANTS, BOOTS, DARK, BLOOD, WHITE = 1, 2, 3, 4, 5, 6, 7, 8
-local SAC, BONE, EMBER, MAW, RAG = 9, 10, 11, 12, 13
+local SAC, BONE, EMBER, MAW, RAG, FUNGUS = 9, 10, 11, 12, 13, 14
 local MATTER = { skin = SKIN, jacket = JACKET, shirt = SHIRT, pants = PANTS, boots = BOOTS,
 	dark = DARK, blood = BLOOD, white = WHITE }
 
@@ -55,22 +68,22 @@ local function unpackColor(c) return floor(c / 65536), floor(c / 256) % 256, c %
 
 -- Couleurs posées par les classes.
 painter.COLORS = {
-	BONE_BRIGHT = { 236, 230, 206 }, -- plaque d'os : le point clair du tank
-	BONE_SHADE = { 138, 130, 106 },  -- base de la plaque (volume)
-	ACID_CORE = { 246, 255, 196 },   -- cœur de poche acide, presque blanc
+	BONE_BRIGHT = { 190, 180, 144 }, -- plaque d'os : le point clair du tank
+	BONE_SHADE = { 122, 112, 88 },   -- base de la plaque (volume)
+	ACID_CORE = { 204, 224, 124 },   -- cœur de poche acide, presque blanc
 	ACID = { 168, 202, 88 },         -- membrane gonflée
 	ACID_RIM = { 58, 74, 28 },       -- pli sombre autour de la poche
 	RAG_SHADE = { 112, 108, 92 },    -- ombre des haillons du sprinter
-	EMBER_CORE = { 255, 238, 178 },  -- cœur incandescent, presque blanc
-	EMBER = { 255, 132, 32 },        -- braise
-	EMBER_RIM = { 112, 30, 10 },     -- croûte rougie autour du cœur
-	CRACK = { 236, 96, 22 },         -- fissures de la peau
-	CRATER = { 22, 12, 9 },          -- cœur vidé d'un explosif mort
-	MAW = { 246, 234, 238 },         -- visage exsangue du hurleur
-	MAW_SHADE = { 128, 84, 98 },     -- sa bordure
+	EMBER_CORE = { 238, 224, 180 },  -- sac de spores de l'explosif, presque blanc
+	EMBER = { 204, 152, 84 },        -- sa membrane ocre
+	EMBER_RIM = { 98, 52, 32 },      -- pli rouille autour du sac
+	CRACK = { 186, 126, 66 },        -- filaments sous la peau
+	CRATER = { 30, 48, 20 },         -- sac crevé d'un explosif mort, plein de sang vert
+	MAW = { 188, 164, 160 },         -- visage exsangue du hurleur
+	MAW_SHADE = { 112, 72, 80 },     -- sa bordure
 	MAW_HOLE = { 14, 3, 6 },         -- bouche grande ouverte et orbites
-	PALE_ARM = { 196, 206, 184 },    -- ses bras rejetés en arrière
-	RIB = { 222, 216, 190 },         -- côtes à nu du zombie classique
+	PALE_ARM = { 140, 150, 120 },    -- ses bras rejetés en arrière
+	RIB = { 166, 150, 116 },         -- côtes à nu du zombie classique
 	FLESH = { 70, 34, 30 },          -- chair ouverte entre les côtes
 	GORE = { 168, 38, 34 },          -- morceau arraché à un cadavre (chair humaine)
 	ICHOR = { 78, 146, 32 },         -- sang de zombie, vert
@@ -78,7 +91,7 @@ painter.COLORS = {
 	ICHOR_LIGHT = { 140, 208, 62 },  -- et son reflet mouillé
 	MEAT = { 128, 92, 66 },          -- chair d'un zombie à nu
 	MEAT_DARK = { 76, 54, 44 },
-	BONE_LIT = { 232, 224, 196 },    -- os qui dépasse d'un moignon
+	BONE_LIT = { 188, 174, 138 },    -- os qui dépasse d'un moignon
 	BONE_SHADE = { 166, 154, 128 },
 	NERVE = { 184, 176, 108 },       -- viscères
 	HAIR = { 70, 64, 52 },
@@ -106,23 +119,26 @@ local SHAPES = {
 	tank = { trunkU = 1.42, trunkV = 1.22, armU = 9.0, handU = 8.4, armW = 4, fist = 2.6, fatten = true,
 		-- plaques d'os d'une épaule : écart à la tête, recul, rayon
 		plates = { { 5.0, 0.4, 1.0 }, { 8.2, 0.4, 1.5 }, { 11.4, 1.4, 1.0 } },
-		platesLying = { { 3.4, 1.8, 1.0 }, { 6.4, 2.2, 1.4 } },
+		platesLying = { { 3.8, 1.6, 1.0 }, { 6.6, 2.0, 1.5 }, { 8.4, 3.8, 1.0 } },
+		-- couché : mêmes épaules, même dos brun et même tête que debout (painter.bulk).
+		-- Élargissement de la tête, du buste et des jambes du corps du jeu, dans l'image.
+		bulk = { 1.2, 1.5, 1.3 }, mantle = true,
 		spine = { 3.6, 5.6 }, spineLying = { 5.0, 7.5, 10.0 }, spineShort = { 5.0, 10.0 } },
-	spitter = { trunkU = 0.74, trunkV = 1.0, hangU = 7.2,
+	spitter = { trunkU = 0.74, trunkV = 1.0, hangU = 7.2, bulk = { 1.0, 1.18, 1.05 },
 		-- poches u, v, demi-largeur, demi-profondeur ; v < 0 = devant. La gorge et la bosse
 		-- vont jusqu'à leur 5e nombre si l'image a la place : elles pompent avec la course.
 		sacs = { { -0.3, 5.7, 1.8, 1.8, 8.0 }, { -4.2, 3.3, 2.6, 2.6 }, { 3.6, 4.1, 2.0, 2.0 },
 			{ 5.4, 0.2, 1.1, 1.1 }, { 0.0, -3.7, 4.0, 2.3, -5.4 } },
 		sacsLying = { { -2.6, 4.0, 2.5, 2.5 }, { 2.6, 6.4, 2.0, 2.0 }, { -0.8, 10.0, 3.2, 2.8 },
 			{ 0.0, 0.2, 2.6, 1.6 } } },
-	exploder = { trunkU = 1.12, trunkV = 1.40, armU = 6.0, handU = 11.2, armW = 2,
+	exploder = { trunkU = 1.12, trunkV = 1.40, armU = 6.0, handU = 11.2, armW = 2, bulk = { 1.1, 1.35, 1.2 },
 		core = { 0.0, 3.4, 3.4 }, coreLying = { 0.0, 6.0, 3.5 }, -- u, v, rayon : dans le dos
 		-- fissures u0, v0, u1, v1, du cœur vers les bords
 		cracks = { { -3.2, 1.8, -6.6, -0.6 }, { 3.2, 1.8, 6.6, -0.6 },
 			{ -3.2, 5.2, -5.6, 7.0 }, { 3.2, 5.2, 5.6, 7.0 } },
 		cracksLying = { { -3.0, 4.0, -5.4, 1.4 }, { 3.0, 4.0, 5.4, 1.4 },
 			{ -1.6, 9.4, -3.2, 13.0 }, { 1.6, 9.4, 3.2, 13.0 } } },
-	screamer = { trunkU = 0.72, trunkV = 0.90, armU = 5.0, handU = 10.0, handV = 6.0,
+	screamer = { trunkU = 0.80, trunkV = 0.95, armU = 5.0, handU = 9.0, handV = 6.0,
 		-- visage, tête renversée : v du centre, demi-largeur, demi-profondeur
 		face = { -0.2, 3.9, 4.5 }, faceLying = { -4.0, 3.7, 4.4 },
 		faceHeadless = { 3.8, 3.3, 3.8 } }, -- death_2 : tête détruite
@@ -212,6 +228,8 @@ function painter.frames()
 				x, y, rowHeight = PAD, y + rowHeight + PAD, 0
 			end
 			local base = group == 'pose_drag' and byName['legs_walk_' .. (2 * ((index - 1) % 7) + 1)]
+				or group == 'pose_down' and byName[index <= 6 and 'death_1_15' or 'death_3_8']
+				or group == 'pose_jolt' and byName[index <= 4 and 'death_1_15' or 'death_3_8']
 				or byName.unarmed_idle_1
 			list[#list + 1] = { name = group .. '_' .. index, group = group, index = index,
 				source = list[base].source, base = base, pose = true, x = x, y = y, w = fw, h = fh }
@@ -295,12 +313,15 @@ local kits = {}
 local function kitOf(category)
 	local kit = kits[category]
 	if kit then return kit end
-	local cfg = data.RECOLOR[category]
+	local name, fungus = category:match('^(.-)_f(%d)$')
+	name = name or category
+	local cfg = data.RECOLOR[name]
 	if not cfg then error('classe de zombie inconnue : ' .. tostring(category), 0) end
 	local targets = {}
 	for name, matter in pairs(MATTER) do targets[matter] = cfg[name] end
-	local base = painter.BASES[category]
-	kit = { category = category, base = base, shape = SHAPES[base or category], blood = cfg.blood,
+	local base = painter.BASES[name]
+	if not base then fungus = tonumber(fungus) or 1 end
+	kit = { fungus = fungus, category = name, base = base, shape = SHAPES[base or name], blood = cfg.blood,
 		widen = cfg.widen, socket = pack(cfg.socket), memo = {} }
 	function kit.recolor(color, matter)
 		local key = color * 16 + matter
@@ -316,6 +337,13 @@ local function kitOf(category)
 	kit.skin = kit.recolor(ARM_SKIN, SKIN)
 	kit.skinDark = kit.recolor(ARM_SKIN_DARK, SKIN)
 	kit.outline = kit.recolor(ARM_OUTLINE, DARK)
+	kit.cloth = kit.recolor(pack({ 97, 44, 68 }), JACKET)
+	kit.sleeve = kit.recolor(pack({ 155, 71, 79 }), JACKET)
+	kit.trousers = kit.recolor(pack({ 44, 66, 103 }), PANTS)
+	if name == 'normal' or name == 'soldier' then -- ses cheveux restent visibles sous les pousses
+		kit.hair = { [kit.recolor(pack(data.HEAD_INK.H), SHIRT)] = true,
+			[kit.recolor(pack(data.HEAD_INK.L), SHIRT)] = true }
+	end
 	kits[category] = kit
 	return kit
 end
@@ -370,6 +398,8 @@ local NOTHING = {}                      -- rien à protéger
 -- Repère du corps : tête (ou cou s'il est allongé) et axe unitaire des épaules (UX, UY).
 -- u va le long des épaules, v de l'avant vers l'arrière (ou du cou vers le bassin).
 local HX, HY, UX, UY = 0, 0, 1, 0
+-- Pour les champignons : un corps a été repéré sur cette image ; tête déplacée par une pose.
+local bodySeen, crownX, crownY = false, nil, nil
 
 local function resize(width, height)
 	w, h = width, height
@@ -462,6 +492,7 @@ local function setBody(frame)
 	if b then
 		local length = distance(b[3] - b[1], b[4] - b[2])
 		HX, HY, UX, UY = b[1], b[2], (b[4] - b[2]) / length, -(b[3] - b[1]) / length
+		bodySeen = true
 		return true
 	end
 	-- la tête vue de dessus : la plus grande zone de couleur « chemise »
@@ -474,6 +505,7 @@ local function setBody(frame)
 		sumX, sumY = sumX + p % W - 1, sumY + floor(p / W) - 1
 	end
 	HX, HY, UX, UY = sumX / count, sumY / count, 1, 0
+	bodySeen = true
 	-- une jambe visible fausserait l'axe
 	if not frame.upright or frame.group == 'legs_finish_off' then return true end
 	-- axe principal du tronc ; sommes entières, donc exactes
@@ -656,16 +688,16 @@ local function armsForward(frame, kit, left, right, top, bottom, middle, sleeve)
 		local handX = side < 0 and floor(middle) - 2 or ceil(middle) + 3
 		handX = max(1, min(handX, w - 2))
 		clear(mask)
-		limb(mask, x - 1, y - 1, handX - 1, handY - 1, 2)
+		limb(mask, x, y, handX, handY, 3)
 		limb(mask, handX, handY, handX, handY, 3) -- poing
 		for i = 1, N do if face[i] then mask[i] = false end end
 		outlineAround(mask, kit.outline, face)
 		put(mask, kit.skin, SKIN, NOTHING)
-		if sleeve then -- manche jusqu'au poignet : seule la main reste nue
+		do -- manche jusqu'à l'avant-bras : la main seule reste nue
 			clear(mask)
-			limb(mask, x - 1, y - 1, (x + 2 * handX) / 3 - 1, (y + 2 * handY) / 3 - 1, 2)
+			limb(mask, x, y, (x + handX) / 2, (y + handY) / 2, 3)
 			for i = 1, N do if face[i] then mask[i] = false end end
-			put(mask, sleeve, JACKET, NOTHING)
+			put(mask, sleeve or kit.sleeve, JACKET, NOTHING)
 		end
 	end
 end
@@ -865,7 +897,7 @@ local function shapeArms(frame, kit)
 			-- rejetés en arrière, doigts écartés : le corps se tend, bouche ouverte
 			local x0, y0 = at(side * shape.armU, 0.6)
 			local x1, y1 = at(side * shape.handU, shape.handV + 0.8 * sway)
-			limb(mask, x0, y0, x1, y1, 1)
+			limb(mask, x0, y0, x1, y1, 2)
 			local tipX, tipY = at(side * shape.handU, shape.handV + 0.8 * sway + 1.6)
 			limb(mask, x1, y1, tipX, tipY, 1)
 			tipX, tipY = at(side * (shape.handU + 1.6), shape.handV + 0.8 * sway)
@@ -885,8 +917,8 @@ local function shapeArms(frame, kit)
 			local x0, y0 = at(side * shape.armU, 1.5)
 			local x1, y1 = HX + side * shape.handU, handY + 1
 			local elbowX, elbowY = HX + side * shape.elbowU, (y0 + y1) / 2
-			limb(mask, x0, y0, elbowX, elbowY, 1)
-			limb(mask, elbowX, elbowY, x1, y1, 1)
+			limb(mask, x0, y0, elbowX, elbowY, 2)
+			limb(mask, elbowX, elbowY, x1, y1, 2)
 			local fistX, fistY = round(x1), round(y1)
 			for dx = -1, 1, 2 do
 				if fistX + dx >= 0 and fistX + dx < w and fistY >= 1 and fistY <= h then
@@ -966,9 +998,19 @@ local function drawFeatures(frame, kit)
 		local core = lying and shape.coreLying or shape.core
 		local r = core[3]
 		local x, y = on(core[1], core[2])
-		if frame.dead then -- il a sauté : un trou noir bordé de braises, plus rien ne brille
+		if frame.dead then -- il a éclaté : le sac ouvert, ses lèvres, des chapeaux autour
 			disc(nil, C.CRACK, EMBER, guard, x, y, r + 1, r + 1, 1, 0)
 			disc(nil, C.CRATER, EMBER, guard, x, y, r + 0.2, r + 0.2, 1, 0)
+			for _, lip in ipairs({ { -1.0, -0.7 }, { 1.0, -0.4 }, { -0.5, 1.0 }, { 0.8, 0.9 } }) do
+				disc(nil, C.EMBER_CORE, EMBER, guard, x + lip[1] * r, y + lip[2] * r, 0.8, 0.8, 1, 0)
+			end
+			for _, cap in ipairs({ { 'mid', -1.3, 0.2 }, { 'bud', 1.3, 0.5 }, { 'bud', 0.2, -1.4 } }) do
+				fungusKit.stamp(cap[1], round(x + cap[2] * r), round(y + cap[3] * r), function(px, py, key)
+					if px >= 0 and px < w and py >= 0 and py < h and not guard[py * W + px + O] then
+						rgb[py * W + px + O], cls[py * W + px + O] = pack(fungusKit.color(key, 1)), FUNGUS
+					end
+				end)
+			end
 		else
 			disc(nil, C.EMBER_RIM, EMBER, guard, x, y, r + 1, r + 1, 1, 0)
 			disc(nil, C.EMBER, EMBER, guard, x, y, r, r, 1, 0)
@@ -1021,6 +1063,7 @@ local function drawShaped(frame, kit)
 	end
 	if not hasBody or frame.lying then
 		-- jambes seules, corps allongé : on amincit ou on épaissit l'existant
+		if shape.bulk and hasBody and frame.lying then painter.bulk(frame, kit) end
 		if shape.peel then
 			for i = 1, N do mask[i] = cls[i] ~= 0 and cls[i] ~= BLOOD and cls[i] ~= WHITE scratch[i] = mask[i] end
 			peel(mask)
@@ -1571,17 +1614,183 @@ local function paste(list, dx, dy, keep)
 	end
 end
 
+local function shade(color, factor)
+	local r, g, b = unpackColor(color)
+	return pack({ min(255, floor(r * factor)), min(255, floor(g * factor)), min(255, floor(b * factor)) })
+end
+
+--- Carrure d'un corps couché : l'image du jeu est celle d'un homme ordinaire, le géant y
+--- perdait la sienne. On l'élargit de part et d'autre de la ligne cou-bassin, sans toucher à
+--- sa longueur (hitboxes inchangées) ni sortir de l'image ; puis, pour le tank, on repeint le
+--- dos et les épaules qu'on voit de lui debout.
+function painter.bulk(frame, kit)
+	local shape = kit.shape
+	local ks = shape.bulk
+	local b = frame.body
+	local length = distance(b[3] - b[1], b[4] - b[2])
+	local function band(v) return v < -1.5 and 1 or v < length * 0.75 and 2 or 3 end
+	local far = { { 0, 0, 0 }, { 0, 0, 0 } } -- demi-largeur de chaque côté, par tranche
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			local c = cls[y * W + x + O]
+			if c ~= 0 and c ~= BLOOD then
+				local dx, dy = x - HX, y - HY
+				local u, v = dx * UX + dy * UY, -dx * UY + dy * UX
+				local side, n = far[u > 0 and 1 or 2], band(v)
+				side[n] = max(side[n], abs(u))
+			end
+		end
+	end
+	local space = { room(UX, UY), room(-UX, -UY) }
+	local factor = { {}, {} }
+	for side = 1, 2 do
+		for n = 1, 3 do
+			factor[side][n] = max(1, min(ks[n], space[side] / max(1, far[side][n])))
+		end
+	end
+	for i = 1, N do warped[i], warpedCls[i] = 0, 0 end
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			local dx, dy = x - HX, y - HY
+			local u, v = dx * UX + dy * UY, -dx * UY + dy * UX
+			u = u / factor[u > 0 and 1 or 2][band(v)]
+			local fx, fy = round(HX + u * UX - v * UY), round(HY + u * UY + v * UX)
+			if fx >= 0 and fx < w and fy >= 0 and fy < h then
+				local from, i = fy * W + fx + O, y * W + x + O
+				warped[i], warpedCls[i] = rgb[from], cls[from]
+			end
+		end
+	end
+	rgb, warped, cls, warpedCls = warped, rgb, warpedCls, cls
+	if not shape.mantle then return end
+	-- la carrure de debout (20 px), arrondie : jamais coupée droit par le bord de l'image
+	local wide = min(9.5, min(space[1], space[2]) + 0.6)
+	local function mass(v, a, bb, color, matter)
+		local x, y = at(0, v)
+		disc(nil, color, matter, face, x, y, a, bb, UX, UY)
+	end
+	clear(face)
+	mass(2.8, wide, 5.6, kit.outline, DARK)
+	mass(2.8, wide - 1, 4.6, shade(kit.cloth, 0.85), JACKET)
+	mass(2.4, wide - 2.5, 3.4, kit.cloth, JACKET)
+	mass(3.8, 4.0, 2.0, shade(kit.cloth, 1.2), JACKET)
+end
+
 --- Épaules, repos des mains et allure des bras de chaque classe.
 local LIMBS = {
-	normal = { shoulder = 5.5, rest = { 3.0, -9.0 }, width = 2, fist = 1.3 },
-	sprinter = { shoulder = 5.0, rest = { 4.5, -10.0 }, width = 1, fist = 0.8, fingers = true },
-	tank = { shoulder = 9.0, rest = { 8.6, -9.0 }, width = 4, fist = 2.7 },
-	spitter = { shoulder = 7.0, rest = { 8.0, 3.5 }, width = 2, fist = 1.3 },
-	exploder = { shoulder = 6.5, rest = { 11.5, -0.5 }, width = 2, fist = 1.4 },
-	screamer = { shoulder = 5.0, rest = { 10.0, 6.0 }, width = 1, fist = 0.8, fingers = true },
+	normal = { shoulder = 5.5, rest = { 3.5, -8.0 }, width = 3, fist = 1.5, back = { 8.0, 6.0 } },
+	sprinter = { shoulder = 5.0, rest = { 4.5, -9.0 }, width = 2, fist = 1.2, fingers = true, back = { 6.0, 5.5 } },
+	tank = { shoulder = 9.0, rest = { 8.6, -8.0 }, width = 5, fist = 2.7, back = { 11.0, 7.5 } },
+	spitter = { shoulder = 7.0, rest = { 8.0, 3.5 }, width = 3, fist = 1.5, back = { 8.0, 6.5 } },
+	exploder = { shoulder = 6.5, rest = { 10.5, -0.5 }, width = 3, fist = 1.6, back = { 9.0, 7.5 } },
+	screamer = { shoulder = 5.0, rest = { 9.0, 5.0 }, width = 2, fist = 1.2, fingers = true, back = { 6.5, 6.0 } },
 }
 
---- Bras de l'épaule à la main (u, v), dans le style de la classe.
+-- Pousses : { sur la tête ?, u, v, rayon } dans le repère du corps (épaules à u = ±5,5).
+local GROWTHS = {
+	-- coiffé : un grand chapeau sur l'épaule gauche
+	{ { -5.4, 1.6, 'big' }, { 2.6, 5.2, 'mid' }, { -3.2, 4.6, 'mid' }, { 5.6, 1.4, 'bud' } },
+	-- en console : de grands plateaux dans le dos
+	{ { 2.8, 4.4, 'big' }, { -3.0, 5.6, 'big' }, { 5.6, 1.0, 'mid' }, { -5.8, 1.2, 'bud' } },
+	-- bourgeonnant : des grappes de petits chapeaux sur les flancs
+	{ { 5.4, 0.8, 'mid' }, { 6.0, 4.0, 'mid' }, { 2.4, 4.4, 'bud' }, { -5.6, 1.0, 'mid' },
+		{ -4.4, 4.4, 'bud' }, { 0.2, 6.0, 'bud' } },
+}
+-- Le crâne rongé : côté entamé, profondeur de la morsure, pousse logée dans le manque.
+local GNAWS = { { -1, 3.0, 1 }, { 1, 2.6, 1 }, { -1, 3.5, 2 } } -- côté, morsure, boutons
+-- Ce qui dit la classe n'est jamais recouvert.
+local KEEP = { [BONE] = true, [SAC] = true, [EMBER] = true, [MAW] = true, [WHITE] = true,
+	[BOOTS] = true }
+
+-- Sur les classes sombres, la même matière à l'ombre : la carrure reste ce qu'on lit.
+local DIM = { tank = 0.55, exploder = 0.6, screamer = 0.36, normal = 0.84, soldier = 0.84 }
+
+--- Fait pousser les champignons sur l'image en cours. Sur les images du jeu, seulement sur
+--- des pixels pleins (silhouette inchangée) ; sur les poses, un pixel peut dépasser.
+local function colonize(frame, kit)
+	local list = painter.fungus and kit.fungus and GROWTHS[kit.fungus]
+	if not (list and bodySeen) then return end
+	local style = LIMBS[kit.base or kit.category] or LIMBS.normal
+	local dim = DIM[kit.category] or 1
+	local function tone(key)
+		local c = fungusKit.color(key, kit.fungus)
+		return pack({ round(c[1] * dim), round(c[2] * dim), round(c[3] * dim) })
+	end
+	local wide = style.shoulder / 5.5
+	local lying = not frame.pose and frame.lying
+	local deep = lying and 1.7 * (frame.stretch or 1) or 1
+	local headX, headY = crownX, crownY
+	if not headX then
+		if lying then headX, headY = at(0, -4.0) else headX, headY = HX, HY end
+	end
+	local function cell(x, y)
+		if x < 0 or y < 0 or x >= w or y >= h then return nil end
+		local i = y * W + x + O
+		if KEEP[cls[i]] or cls[i] == 0 and not frame.pose
+			or kit.hair and cls[i] ~= 0 and kit.hair[rgb[i]] then return nil end
+		return i
+	end
+	for _, growth in ipairs(list) do
+		local x, y = at(growth[1] * wide, growth[2] * deep)
+		if x then
+			local cx, cy = round(x), round(y)
+			if cx >= 0 and cy >= 0 and cx < w and cy < h and cls[cy * W + cx + O] ~= 0 then
+				-- filaments : le mycélium court sur la chair autour du pied
+				local reach = floor(#fungusKit.SHAPES[growth[3]] / 2) + 1
+				for _, o in ipairs({ { -reach, 1 }, { 1, -reach }, { reach, reach - 1 } }) do
+					local i = cell(cx + o[1], cy + o[2])
+					if i and cls[i] ~= 0 and cls[i] ~= FUNGUS then rgb[i] = tone('thread') end
+				end
+				fungusKit.stamp(growth[3], cx, cy, function(px, py, key)
+					local i = cell(px, py)
+					if not i then return end
+					if key == 'shadow' then -- seulement sur le corps
+						if cls[i] ~= 0 and cls[i] ~= FUNGUS then rgb[i] = tone(key) end
+					else
+						rgb[i], cls[i] = tone(key), FUNGUS
+					end
+				end)
+			end
+		end
+	end
+	-- tête détruite (death_2, sans tête, morceaux) : rien à ronger
+	if frame.group == 'death_2' or frame.group == 'pose_maim' and frame.index == 28 then return end
+	local gnaw = GNAWS[kit.fungus]
+	local side, bite = gnaw[1], gnaw[2]
+	if kit.category == 'screamer' then bite = bite * 0.6 end -- son visage reste lisible
+	if kit.hair then bite = bite * 0.9 end -- le classique garde assez de cheveux
+	local bx, by = headX + side * 3.0 * UX + 1.0 * UY, headY + side * 3.0 * UY - 1.0 * UX
+	-- la morsure entame aussi les cheveux, et le bord du visage blanc du hurleur
+	for y = floor(by - bite), ceil(by + bite) do
+		for x = floor(bx - bite), ceil(bx + bite) do
+			local i = x >= 0 and y >= 0 and x < w and y < h and y * W + x + O
+			local hole = (x - bx) * (x - bx) + (y - by) * (y - by)
+			local skull = (x - headX) * (x - headX) + (y - headY) * (y - headY)
+			if i and cls[i] ~= 0 and cls[i] ~= BOOTS and hole <= bite * bite
+				and skull <= 26 then
+				if hole > (bite - 1.1) * (bite - 1.1) and skull < 10 then
+					rgb[i], cls[i] = shade(C.BONE_LIT, dim), BONE -- le bord de l'os rongé
+				else -- au fond le noir, autour la chair mise à nu
+					rgb[i], cls[i] = hole < (bite - 1.6) * (bite - 1.6) and C.MAW_HOLE or C.FLESH, FUNGUS
+				end
+			end
+		end
+	end
+	-- des boutons poussés dans le manque, au bord extérieur : le trou reste visible autour
+	for n = 1, gnaw[3] do
+		local out, along = 1.0 - (n - 1) * 1.5, (n - 1) * 2.6
+		local cx, cy = round(bx + side * out * UX - along * UY), round(by + side * out * UY + along * UX)
+		for k, o in ipairs({ { 0, 0 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 } }) do
+			local x, y = cx + o[1], cy + o[2]
+			local i = x >= 0 and y >= 0 and x < w and y < h and y * W + x + O
+			if i and cls[i] ~= 0 and cls[i] ~= MAW then
+				rgb[i], cls[i] = tone(k == 1 and 'pale' or k < 4 and 'rim' or 'cap'), FUNGUS
+			end
+		end
+	end
+end
+
+--- Bras de l'épaule à la main (u, v) : manche pleine jusqu'au coude, avant-bras et main nus.
 local function poseArm(kit, side, u, v, bend)
 	local category = kit.base or kit.category
 	local style = LIMBS[category] or LIMBS.normal
@@ -1591,10 +1800,11 @@ local function poseArm(kit, side, u, v, bend)
 	local color = category == 'screamer' and C.PALE_ARM
 		or (category == 'normal' or category == 'sprinter' or category == 'soldier') and kit.skin
 		or kit.skinDark
+	local sleeve = category == 'soldier' and CAMO.green[1] or kit.sleeve
 	clear(mask)
 	local elbowX, elbowY = (x0 + x1) / 2 + side * (bend or 1.8), (y0 + y1) / 2
 	limb(mask, x0, y0, elbowX, elbowY, style.width)
-	limb(mask, elbowX, elbowY, x1, y1, style.width)
+	limb(mask, elbowX, elbowY, x1, y1, max(2, style.width - 1))
 	if style.fingers then
 		for _, finger in ipairs({ { -1.6, -1.2 }, { 0, -1.8 }, { 1.6, -1.2 } }) do
 			limb(mask, x1, y1, x1 + finger[1], y1 + (v > 1 and -finger[2] or finger[2]), 1)
@@ -1604,14 +1814,58 @@ local function poseArm(kit, side, u, v, bend)
 	for i = 1, N do if guard[i] then mask[i] = false end end
 	outlineAround(mask, kit.outline, guard)
 	put(mask, color, SKIN, guard)
+	clear(mask)
+	limb(mask, x0, y0, elbowX, elbowY, style.width)
 	if category == 'soldier' then -- manche jusqu'au poignet
-		clear(mask)
-		limb(mask, x0, y0, elbowX, elbowY, 2)
 		limb(mask, elbowX, elbowY, (elbowX + 2 * x1) / 3, (elbowY + 2 * y1) / 3, 2)
-		put(mask, CAMO.green[1], JACKET, guard)
-	else
-		disc(nil, kit.skin, SKIN, guard, x1, y1, style.fist * 0.7, style.fist * 0.7, 1, 0)
 	end
+	for i = 1, N do if guard[i] then mask[i] = false end end
+	put(mask, sleeve, JACKET, guard)
+	disc(nil, color, SKIN, guard, x1, y1, style.fist * 0.8, style.fist * 0.8, 1, 0)
+end
+
+--- Dos voûté, reins et hanches : le buste du jeu ne fait que douze pixels de profondeur, il
+--- se lisait comme une tête entre deux traits. Peint DERRIÈRE tout ce qui est déjà là.
+local function hunch(kit, swell)
+	local category = kit.base or kit.category
+	local rx, ry = unpack((LIMBS[category] or LIMBS.normal).back)
+	swell = swell or 0 -- inspiration d'un dormeur
+	rx, ry = rx + swell, ry + swell
+	local soldier = kit.category == 'soldier'
+	local cloth = soldier and CAMO.green[1] or kit.cloth
+	local pants = soldier and CAMO.green[2] or kit.trousers
+	-- Les traits noirs de l'intérieur du buste du jeu, hors de la tête, sont recouverts : ils
+	-- creusaient un trou entre la tête et le dos. Tout le reste de ce qui est peint est gardé.
+	local shoulder = (LIMBS[category] or LIMBS.normal).shoulder + swell
+	local function empty() for i = 1, N do guard[i] = cls[i] ~= 0 end end
+	local function hollow()
+		for i = 1, N do
+			local x, y = (i - 1) % W - 1, floor((i - 1) / W) - 1
+			guard[i] = false
+			if cls[i] ~= 0 then
+				local r, g, b = unpackColor(rgb[i])
+				guard[i] = max(r, g, b) > 52 or (x - HX) * (x - HX) + (y - HY) * (y - HY) <= 14
+			end
+		end
+	end
+	local function mass(u, v, a, b, color, matter)
+		local x, y = at(u, v)
+		disc(nil, color, matter, guard, x, y, a, b, UX, UY)
+	end
+	empty()
+	-- un seul contour autour des reins et du dos réunis, puis les aplats
+	local back, hips = ry * 0.5 + 0.5, ry + 1.5
+	mass(0, hips, rx * 0.62 + 1, 4.0, kit.outline, DARK)
+	mass(0, back, rx + 1, ry * 0.8 + 1, kit.outline, DARK)
+	mass(0, -0.5, shoulder + 2.5, 5.5, kit.outline, DARK)
+	hollow()
+	mass(0, hips, rx * 0.62, 3.0, pants, PANTS)
+	mass(0, back, rx, ry * 0.8, cloth, JACKET)
+	mass(0, -0.5, shoulder + 1.5, 4.5, shade(cloth, 0.85), JACKET) -- les épaules
+	mass(0, -0.8, shoulder - 0.5, 3.2, cloth, JACKET)
+	mass(-1.0, back - 0.7, rx * 0.6, ry * 0.45, shade(cloth, 1.2), JACKET)
+	mass(rx * 0.35, back + 1.0, 2.0, 1.5, C.FLESH, BLOOD) -- vêtement crevé sur la chair
+	mass(rx * 0.35 - 0.5, back + 0.7, 0.9, 0.7, kit.skin, SKIN)
 end
 
 --- Découpe la tête et la repose décalée de (du, dv) ; `guard` la protège ensuite des bras.
@@ -1646,10 +1900,11 @@ local function moveHead(kit, du, dv)
 	outlineAround(mask, kit.outline, NOTHING)
 	paste(head, dx, dy)
 	for i = 1, N do guard[i] = mask[i] end
-	return HX + dx, HY + dy
+	crownX, crownY = HX + dx, HY + dy
+	return crownX, crownY
 end
 
---- Braise de l'explosif, de rayon r.
+--- Sac de spores de l'explosif, de rayon r.
 local function ember(r)
 	local x, y = at(0, 4.0)
 	disc(nil, C.EMBER_RIM, EMBER, guard, x, y, r + 1, r + 1, 1, 0)
@@ -1663,17 +1918,30 @@ local function poseOf(frame, kit)
 	local style = LIMBS[category] or LIMBS.normal
 	local s, ru, rv = style.shoulder, style.rest[1], style.rest[2]
 	local group, i = frame.group, frame.index
+	-- chaque type a son allure (scripts/zombie_gaits.lua) ; le classique, celle d'ici
+	local own = require('scripts/zombie_gaits').pose(kit.category, group, i, s)
+	if own then return own end
 	if group == 'pose_gait' then
-		local variant, beat = floor((i - 1) / 4), (i - 1) % 4
-		local swing = SWAY[beat]
-		local hang, reach = { s + 2.0, 6.5 + swing }, { ru, rv - swing }
+		local variant, beat = floor((i - 1) / 8), (i - 1) % 8
+		local swing = ({ 0, 0.7, 1, 0.7, 0, -0.7, -1, -0.7 })[beat + 1]
+		local step = abs(swing)
+		local hang = { s + 2.0, -3.0 + 2.0 * swing }
+		local reach = { ru, rv - 1.5 * swing }
 		if variant == 0 then
-			return { left = hang, right = reach, du = -2.8, dv = -0.5 + 0.5 * swing, body = { -abs(swing), 0 } }
+			return { left = hang, right = reach, du = -2.2 + 0.6 * swing, dv = -0.5 - step, body = { -floor(step + 0.4), 0 } }
 		elseif variant == 1 then
-			return { left = reach, right = hang, du = 2.8, dv = -0.5 - 0.5 * swing, body = { abs(swing), 0 } }
+			return { left = reach, right = hang, du = 2.2 + 0.6 * swing, dv = -0.5 - step, body = { floor(step + 0.4), 0 } }
 		end
-		return { left = { s + 2.5, 1.0 + 2 * swing }, right = { s + 2.5, 1.0 - 2 * swing },
-			du = 2.0 * swing, dv = -2.0 + abs(swing), body = { 0, 0 } }
+		return { left = { s + 2.0, -5.0 + 3.0 * swing }, right = { s + 2.0, -5.0 - 3.0 * swing },
+			du = 2.0 * swing, dv = -2.0 + step, body = { floor(swing + 0.5), 0 } }
+	elseif group == 'pose_hit' then
+		-- la balle le redresse : tête rejetée, bras ouverts, puis il revient
+		if i == 1 then
+			return { left = { s + 3.0, 0.0 }, right = { s + 4.0, -2.0 }, du = -1.5, dv = 3.0, body = { 0, 2 } }
+		elseif i == 2 then
+			return { left = { s + 5.5, 5.0 }, right = { s + 4.5, 2.0 }, du = 2.0, dv = 4.0, body = { 0, 3 } }
+		end
+		return { left = { s + 3.0, -2.0 }, right = { s + 2.0, -5.0 }, du = 1.0, dv = 1.0, body = { 0, 1 } }
 	elseif group == 'pose_wake' then
 		if i == 1 then
 			return { left = { s + 7.0, -3.0 }, right = { s + 7.0, -3.0 }, du = 0, dv = 2.5, body = { 0, 1 } }
@@ -1682,16 +1950,20 @@ local function poseOf(frame, kit)
 		return { left = { s + 3.0, 0.0 }, right = { s + 3.0, 0.0 }, du = 3.2 * turn, dv = -1.0, body = { 0, 0 } }
 	elseif group == 'pose_wind' then
 		-- bras en croix, pinces ouvertes, puis les deux griffes devant : le corps ne recule pas
-		if i == 1 then
-			return { left = { s + 10.0, 2.0 }, right = { s + 10.0, 2.0 }, du = 0, dv = -1.0, body = { 0, 0 } }
+		if i == 1 then -- il prend son élan : coudes en arrière
+			return { left = { s + 4.0, 3.0 }, right = { s + 4.0, 3.0 }, du = 0, dv = 1.0, body = { 0, 1 } }
+		elseif i == 4 then -- les bras s'ouvrent
+			return { left = { s + 7.0, -3.0 }, right = { s + 7.0, -3.0 }, du = 0, dv = 0, body = { 0, 0 } }
 		elseif i == 2 then
-			return { left = { s + 9.0, -9.0 }, right = { s + 9.0, -9.0 }, du = 0, dv = -1.5, body = { 0, -1 } }
+			return { left = { s + 5.5, -9.0 }, right = { s + 5.5, -9.0 }, du = 0, dv = -1.5, body = { 0, -1 } }
+		elseif i == 5 then -- emporté par son coup, bras croisés bas
+			return { left = { 0.5, -9.0 }, right = { 1.5, -7.0 }, du = 1.5, dv = -3.0, body = { 0, -1 } }
 		end
 		return { left = { 3.0, -14.0 }, right = { 3.0, -14.0 }, du = 0, dv = -3.5, body = { 0, -2 } }
 	end
 	if group == 'pose_idle' then
 		-- un bras pend plus bas que l'autre ; d'une image à la suivante, rien ne saute
-		local left, right = { s + 2.0, 3.0 }, { s + 2.0, 2.0 }
+		local left, right = { s + 1.5, -3.0 }, { s + 1.0, -5.0 }
 		if i <= 2 then
 			return { left = left, right = right, du = 0, dv = i == 1 and 0 or -1.0, body = { 0, 0 } }
 		end
@@ -1887,10 +2159,6 @@ local TRAIL_ART = {
 	"............g...........",
 }
 
-local function shade(color, factor)
-	local r, g, b = unpackColor(color)
-	return pack({ min(255, floor(r * factor)), min(255, floor(g * factor)), min(255, floor(b * factor)) })
-end
 
 local function inks(kit)
 	local cloth = clothColor(kit, { 97, 44, 68 }, JACKET)
@@ -1945,11 +2213,25 @@ local function puddle(cx, cy, rx, ry)
 	end
 end
 
+--- Un chapeau de la famille fongique posé sur l'image en cours, au pixel.
+function painter.cap(kit, shape, x, y)
+	fungusKit.stamp(shape, round(x), round(y), function(px, py, key)
+		if px < 0 or py < 0 or px >= w or py >= h then return end
+		if key == 'shadow' and cls[py * W + px + O] == 0 then return end
+		dot(px, py, pack(fungusKit.color(key, kit.fungus or 1)), FUNGUS)
+	end)
+end
+
 --- Épaule arrachée : manche déchirée, chair et os.
 local function shoulderStump(kit, side)
 	local style = LIMBS[kit.base or kit.category] or LIMBS.normal
 	local x, y = at(side * (style.shoulder + 0.5), 1.2)
 	stamp(kit, SHOULDER_ART, x + side * 1.5, y + 0.5, side < 0)
+	if kit.category == 'spitter' then -- le Lanceur : le moignon est envahi de champignons
+		painter.cap(kit, 'mid', x + side * 1.5, y)
+		painter.cap(kit, 'bud', x + side * 3.5, y + 2.5)
+		painter.cap(kit, 'bud', x + side * 3.0, y - 2.5)
+	end
 end
 
 local function stroke(x0, y0, x1, y1, width, color, matter, outline)
@@ -2065,6 +2347,7 @@ local function composeMaim(frame, kit, sources, frames)
 	for i = 1, N do guard[i] = guard[i] or cls[i] == BONE end
 	if pose.left then poseArm(kit, -1, pose.left[1], pose.left[2]) else shoulderStump(kit, -1) end
 	if pose.right then poseArm(kit, 1, pose.right[1], pose.right[2]) else shoulderStump(kit, 1) end
+	if not pose.prone then hunch(kit) end
 	if headX and not pose.left and not pose.right and not pose.prone then
 		disc(nil, C.GORE, BLOOD, NOTHING, headX, headY - 3.0, 1.2, 0.9, 1, 0) -- il ne lui reste que les dents
 	end
@@ -2077,6 +2360,97 @@ local function composePiece(frame, kit)
 	if frame.group == 'pose_stump' then return stamp(kit, TRAIL_ART, frame.w / 2, frame.h / 2) end
 	local art = ({ ARM_ART, LEG_ART, HEAD_ART })[frame.index]
 	stamp(kit, art, frame.w / 2, frame.h / 2)
+	if kit.category == 'spitter' and frame.index == 1 then
+		painter.cap(kit, 'mid', frame.w / 2 - 7, frame.h / 2 + 1)
+		painter.cap(kit, 'bud', frame.w / 2 - 2, frame.h / 2 - 1)
+	end
+end
+
+--- Les lancers du Lanceur (scripts/zombie_anim.lua). 1 la main gauche saisit le bras droit,
+--- 2 il l'arrache, 3 il le brandit en arrière, 4 le lâcher ; 5 les mains dans le dos, 6 la
+--- grappe de polypores au-dessus de la tête, 7 le lâcher ; 8 à 10 les mêmes, manchot ;
+--- 11 à 13 les champignons refont le bras.
+function painter.composeFung(frame, kit, body, hx, hy, ux, uy, base)
+	local style = LIMBS[kit.base or kit.category] or LIMBS.normal
+	local s, i = style.shoulder, frame.index
+	local hang, reach = { s + 1.5, -3.0 }, { s + 1.0, -5.0 }
+	local p = ({
+		{ left = { -s + 0.5, -2.0 }, right = { s + 3.0, -1.0 }, du = 1.5, dv = 0 },
+		{ left = { -s + 1.0, -5.0 }, du = 2.0, dv = 1.0, push = 1 },
+		{ left = { s + 4.0, 7.0 }, du = 0.5, dv = 0.5, push = 2 },
+		{ left = { 1.0, -14.0 }, du = -1.0, dv = -3.5, push = -2 },
+		{ left = { 3.0, 8.0 }, right = { 3.0, 8.0 }, du = 0, dv = -1.5 },
+		{ left = { 4.5, -5.0 }, right = { 4.5, -5.0 }, du = 0, dv = 2.5, push = 2 },
+		{ left = { 3.0, -14.0 }, right = { 3.0, -14.0 }, du = 0, dv = -3.5, push = -2 },
+		{ left = { 3.0, 8.0 }, du = -1.0, dv = -1.5 },
+		{ left = { 1.0, -5.0 }, du = -1.0, dv = 2.5, push = 2 },
+		{ left = { 1.0, -14.0 }, du = -1.0, dv = -3.5, push = -2 },
+		{ left = hang, du = 0, dv = 0 }, { left = hang, du = 0, dv = -0.5 },
+		{ left = hang, du = 0, dv = -1.0 },
+	})[i]
+	resize(frame.w, frame.h)
+	for k = 1, N do rgb[k], cls[k], guard[k] = 0, 0, false end
+	local ox, oy = floor((frame.w - base.w) / 2), floor((frame.h - base.h) / 2) + (p.push or 0)
+	paste(body, ox, oy)
+	HX, HY, UX, UY = hx + ox, hy + oy, ux, uy
+	moveHead(kit, p.du, p.dv)
+	for k = 1, N do guard[k] = guard[k] or cls[k] == BONE end
+	if p.right then poseArm(kit, 1, p.right[1], p.right[2]) else shoulderStump(kit, 1) end
+	poseArm(kit, -1, p.left[1], p.left[2])
+	hunch(kit)
+	for k = 1, N do guard[k] = false end
+	if i == 1 then -- les doigts de la main gauche plantés dans l'épaule droite
+		for k = -1, 1 do
+			for n = 0, 3 do
+				local x, y = at(s - 3.5 + n, -0.5 + 1.8 * k)
+				dot(floor(x), floor(y), n == 3 and kit.outline or shade(kit.skin, 1.25), SKIN)
+			end
+		end
+		for k = 0, 2 do
+			local x, y = at(s + 1.0 + k, 3.0 + k)
+			dot(floor(x), floor(y), C.ICHOR_LIGHT, BLOOD)
+		end
+	elseif i == 2 then -- le bras vient, les filaments tiennent encore
+		local x, y = at(s + 5.5, -5.0)
+		stamp(kit, ARM_ART, x, y, false)
+		painter.cap(kit, 'mid', x - 7, y + 1)
+		for k = 0, 3 do
+			local tx, ty = at(s + 0.5 + k, 0.5 - 1.4 * k)
+			dot(floor(tx), floor(ty), C.ICHOR_LIGHT, BLOOD)
+		end
+	elseif i == 3 then
+		local x, y = at(-(s + 4.0), 9.0)
+		stamp(kit, ARM_ART, x, y, true)
+		painter.cap(kit, 'mid', x + 7, y + 1)
+	elseif i == 5 or i == 8 then -- la grappe s'arrache de la bosse
+		local x, y = at(0, 9.0)
+		painter.cap(kit, 'big', x, y)
+		painter.cap(kit, 'mid', x - 5, y - 1)
+		painter.cap(kit, 'mid', x + 5, y - 1)
+	elseif i == 6 or i == 9 then
+		local x, y = at(i == 9 and -2.0 or 0, -10.0)
+		painter.cap(kit, 'big', x, y)
+		painter.cap(kit, 'mid', x - 5, y + 2)
+		painter.cap(kit, 'mid', x + 4, y + 3)
+		painter.cap(kit, 'bud', x + 1, y - 4)
+	elseif i >= 11 then
+		-- des chapeaux de plus en plus loin de l'épaule : au dernier, un bras et une main
+		local x0, y0 = at(s + 1.5, 1.0)
+		local x1, y1 = at(s + 5.0, -8.0)
+		local length = ({ 0.3, 0.65, 1.0 })[i - 10]
+		for k = 0, floor(length * 4 + 0.5) do
+			local q = k / 4
+			local x, y = x0 + (x1 - x0) * q, y0 + (y1 - y0) * q
+			dot(floor(x), floor(y), pack(fungusKit.color('thread', kit.fungus or 1)), FUNGUS)
+			painter.cap(kit, k % 2 == 0 and 'mid' or 'bud', x, y)
+		end
+		if i == 13 then
+			for _, t in ipairs({ { -1.5, -2.5 }, { 0.5, -3.5 }, { 2.5, -2.0 } }) do
+				local x, y = at(s + 5.0 + t[1], -8.0 + t[2])
+				dot(floor(x), floor(y), pack(fungusKit.color('pale', kit.fungus or 1)), FUNGUS)
+			end
+		end
+	end
 end
 
 --- Griffes claires au bout des doigts, lisibles en vision nocturne ; à la détente,
@@ -2085,10 +2459,10 @@ local function claws(pose, swipe)
 	for side = -1, 1, 2 do
 		local u, v = (side < 0 and pose.left or pose.right)[1], (side < 0 and pose.left or pose.right)[2]
 		if swipe then
-			for n = 0, 2 do
+			for n = 0, 1 do -- deux traînées courtes et sourdes : pas un dessin au trait
 				clear(mask)
 				-- courbe de Bézier : départ au large, ventre vers l'avant, arrivée à la main
-				local u0, v0, um, vm = 13.0 + 2.5 * n, -3.0 + 2.0 * n, 11.0 + 2.0 * n, -17.0 + 2.5 * n
+				local u0, v0, um, vm = 10.0 + 2.0 * n, -8.0 + 2.0 * n, 8.0 + 1.5 * n, -16.0 + 2.5 * n
 				local u1, v1 = u + 1.5 * n, v - 1.0 + 2.0 * n
 				local px, py
 				for k = 0, 6 do
@@ -2098,7 +2472,7 @@ local function claws(pose, swipe)
 					if px then limb(mask, px, py, x, y, 1) end
 					px, py = x, y
 				end
-				put(mask, C.RIB, BONE, NOTHING)
+				put(mask, C.BONE_SHADE, BONE, NOTHING)
 			end
 		end
 		for _, tip in ipairs({ { -1.8, -1.6 }, { 0, -2.6 }, { 1.8, -1.6 } }) do
@@ -2119,8 +2493,12 @@ local function boot(x, y, kit)
 	disc(nil, C.BOOT_LIT, BOOTS, guard, x, y, 1.5, 1.5, 1, 0)
 end
 
---- Plongeon : bras loin devant, tête basse, jambes tendues derrière.
+--- Plongeon : 1 en vol, bras loin devant ; 2 l'appel, jambes pliées ; 3 il se relève sur
+--- les mains. { main u, v ; pied u, v ; tête v }
+local DIVE = { { 3.5, -17.0, 5.0, 18.0, -5.0 }, { 10.0, -7.0, 8.0, 12.0, -2.0 }, { 9.0, -9.0, 6.0, 14.0, -1.0 } }
+
 local function composeDive(frame, kit, body, hx, hy, ux, uy, base)
+	local beat = DIVE[frame.index]
 	local pants = clothColor(kit, { 30, 50, 60 }, PANTS)
 	resize(frame.w, frame.h)
 	for i = 1, N do rgb[i], cls[i], guard[i] = 0, 0, false end
@@ -2128,16 +2506,175 @@ local function composeDive(frame, kit, body, hx, hy, ux, uy, base)
 	HX, HY, UX, UY = hx + ox, hy + oy, ux, uy
 	for side = -1, 1, 2 do
 		local x0, y0 = at(side * 3.0, 6.0)
-		local x1, y1 = at(side * 5.0, 18.0)
-		cloth(x0, y0, x1, y1, 3, pants, PANTS, kit.outline)
+		local x1, y1 = at(side * beat[3], beat[4])
+		cloth(x0, y0, x1, y1, 4, pants, PANTS, kit.outline)
 		boot(x1, y1 + 1, kit)
 	end
 	paste(body, ox, oy)
-	moveHead(kit, 0, -5.0)
+	moveHead(kit, 0, beat[5])
 	for i = 1, N do guard[i] = guard[i] or cls[i] == BONE end
-	poseArm(kit, -1, 3.5, -17.0)
-	poseArm(kit, 1, 3.5, -17.0)
-	claws({ left = { 3.5, -17.0 }, right = { 3.5, -17.0 } }, false)
+	poseArm(kit, -1, beat[1], beat[2])
+	poseArm(kit, 1, beat[1], beat[2])
+	claws({ left = { beat[1], beat[2] }, right = { beat[1], beat[2] } }, false)
+	hunch(kit)
+end
+
+--- À terre mais VIVANT (scripts/downed.lua) : le corps est exactement la dernière image de sa
+-- chute, immobile. SEULE LA TÊTE remue : elle pivote sur la nuque, tressaute, la mâchoire
+-- s'ouvre. Images 1 à 6 d'après death_1, 7 à 12 d'après death_3.
+-- { pivot (rad), soubresaut dx, dy, mâchoire ouverte }
+local NODS = { { 0, 0, 0 }, { 0.6, 0, 0, true }, { 0.7, 1, 0, true }, { -0.1, 0, -1 },
+	{ -0.65, 0, 0, true }, { -0.4, -1, 0 } }
+local function composeDown(frame, kit, sources, frames)
+	local base = frames[frame.base]
+	render(base, sources[frame.base], kit)
+	colonize(base, kit) -- comme la dernière image de la chute, au pixel près
+	bodySeen = false
+	local body, bw, bh = grab(), base.w, base.h
+	local hx, hy = HX, HY
+	if base.lying then hx, hy = at(0, -4.0) end
+	local vx, vy = -UY, UX -- de la tête vers le corps
+	resize(frame.w, frame.h)
+	for i = 1, N do rgb[i], cls[i], guard[i] = 0, 0, false end
+	local ox, oy = floor((frame.w - bw) / 2), floor((frame.h - bh) / 2)
+	paste(body, ox, oy)
+	hx, hy = hx + ox, hy + oy
+	local nod = NODS[(frame.index - 1) % 6 + 1]
+	local head, r = {}, 4.6
+	for y = max(0, floor(hy - r)), min(h - 1, ceil(hy + r)) do
+		for x = max(0, floor(hx - r)), min(w - 1, ceil(hx + r)) do
+			local i = y * W + x + O
+			if cls[i] ~= 0 and (x - hx) * (x - hx) + (y - hy) * (y - hy) <= r * r then
+				head[i] = { rgb[i], cls[i] }
+			end
+		end
+	end
+	for i in pairs(head) do rgb[i], cls[i] = kit.outline, DARK end
+	local px, py = hx + vx * 3.5, hy + vy * 3.5 -- la nuque
+	local c, sn = math.cos(nod[1]), math.sin(nod[1])
+	local moved = {}
+	for y = max(0, floor(hy - r - 6)), min(h - 1, ceil(hy + r + 6)) do
+		for x = max(0, floor(hx - r - 6)), min(w - 1, ceil(hx + r + 6)) do
+			local dx, dy = x - nod[2] - px, y - nod[3] - py
+			local sx, sy = round(px + c * dx + sn * dy), round(py - sn * dx + c * dy)
+			local p = sx >= 0 and sy >= 0 and sx < w and sy < h and head[sy * W + sx + O]
+			if p then moved[y * W + x + O] = p end
+		end
+	end
+	for i, p in pairs(moved) do rgb[i], cls[i] = p[1], p[2] end
+	if nod[4] then -- la gueule bée au sommet du crâne : un trou noir bordé de dents
+		local dx, dy = hx - vx * 2.0 - px, hy - vy * 2.0 - py
+		local mx, my = round(px + c * dx - sn * dy + nod[2]), round(py + sn * dx + c * dy + nod[3])
+		for oy2 = -1, 1 do
+			for ox2 = -1, 1 do
+				local x, y = mx + ox2, my + oy2
+				if x >= 0 and y >= 0 and x < w and y < h then
+					local i = y * W + x + O
+					local tooth = abs(ox2) == 1 and oy2 == -1
+					rgb[i], cls[i] = tooth and C.RIB or C.MAW_HOLE, tooth and BONE or MAW
+				end
+			end
+		end
+	end
+end
+--- Le sursaut du zombie achevé à terre : le corps de la dernière image de la chute se cambre,
+--- les bras partent, la tête se relève d'un coup, puis tout retombe. L'image qui suit la
+--- quatrième est le cadavre lui-même. Images 1 à 4 d'après death_1, 5 à 8 d'après death_3.
+--- Force du mouvement à chaque temps ; la dernière, négative : l'affaissement après le choc.
+painter.JOLT = { 0.6, 1.0, 0.45, -0.3 }
+function painter.composeJolt(frame, kit, sources, frames)
+	local base = frames[frame.base]
+	render(base, sources[frame.base], kit)
+	colonize(base, kit) -- même individu, mêmes pousses que le cadavre
+	bodySeen = false
+	local body, bw, bh = grab(), base.w, base.h
+	local b = base.body
+	local length = distance(b[3] - b[1], b[4] - b[2])
+	local nx, ny, ux, uy = b[1], b[2], (b[4] - b[2]) / length, -(b[3] - b[1]) / length
+	resize(frame.w, frame.h)
+	for i = 1, N do rgb[i], cls[i], guard[i] = 0, 0, false end
+	local ox, oy = floor((frame.w - bw) / 2), floor((frame.h - bh) / 2)
+	paste(body, ox, oy)
+	HX, HY, UX, UY = nx + ox, ny + oy, ux, uy
+	local k = painter.JOLT[(frame.index - 1) % 4 + 1]
+	local bend = frame.index <= 4 and 1 or -1
+	-- le buste : arqué sur le côté, gonflé, les bras jetés vers la tête et au large
+	for i = 1, N do warped[i], warpedCls[i] = 0, 0 end
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			local dx, dy = x - HX, y - HY
+			local u, v = dx * UX + dy * UY, -dx * UY + dy * UX
+			local t = max(0, min(1, (v + 4) / (length + 3)))
+			local su = u - bend * 2.6 * k * math.sin(math.pi * t)
+			local sv = v
+			if v > -7 and v < length * 0.85 then
+				local arm = max(0, min(1, (abs(su) - 2.5) / 2))
+				su = su / (1 + (0.18 + 0.4 * arm) * k)
+				sv = v + 4.0 * k * arm
+			end
+			local fx, fy = round(HX + su * UX - sv * UY), round(HY + su * UY + sv * UX)
+			if fx >= 0 and fx < w and fy >= 0 and fy < h then
+				local from, i = fy * W + fx + O, y * W + x + O
+				warped[i], warpedCls[i] = rgb[from], cls[from]
+			end
+		end
+	end
+	rgb, warped, cls, warpedCls = warped, rgb, warpedCls, cls
+	-- la tête, à part : elle revient vers la poitrine et grossit, vue de dessus elle monte
+	local hx, hy = at(0, -4.0)
+	local head, r = {}, 4.6
+	for y = max(0, floor(hy - r)), min(h - 1, ceil(hy + r)) do
+		for x = max(0, floor(hx - r)), min(w - 1, ceil(hx + r)) do
+			local i = y * W + x + O
+			if cls[i] ~= 0 and (x - hx) * (x - hx) + (y - hy) * (y - hy) <= r * r then
+				head[#head + 1] = { i, rgb[i], cls[i] }
+			end
+		end
+	end
+	local from = {}
+	for _, p in ipairs(head) do
+		from[p[1]] = p
+		rgb[p[1]], cls[p[1]] = 0, 0
+	end
+	local mx, my = at(0, -4.0 + 3.0 * k)
+	local size = 1 + 0.3 * max(0, k)
+	clear(mask)
+	local placed = {}
+	for y = max(0, floor(my - r * size)), min(h - 1, ceil(my + r * size)) do
+		for x = max(0, floor(mx - r * size)), min(w - 1, ceil(mx + r * size)) do
+			local sx, sy = round(hx + (x - mx) / size), round(hy + (y - my) / size)
+			local p = sx >= 0 and sy >= 0 and sx < w and sy < h and from[sy * W + sx + O]
+			if p then
+				local i = y * W + x + O
+				mask[i], placed[i] = true, p
+			end
+		end
+	end
+	outlineAround(mask, kit.outline, NOTHING)
+	for i, p in pairs(placed) do rgb[i], cls[i] = p[2], p[3] end
+	-- ce qui monte prend la lumière, ce qui s'affaisse s'éteint
+	local light = 1 + 0.25 * k
+	for y = 0, h - 1 do
+		for x = 0, w - 1 do
+			local i = y * W + x + O
+			local v = -(x - HX) * UY + (y - HY) * UX
+			if cls[i] ~= 0 and v < length * 0.6 then rgb[i] = shade(rgb[i], light) end
+		end
+	end
+	if k >= 0.6 then -- la gueule s'ouvre dans le soubresaut
+		local ax, ay = at(0, -6.0 + 3.0 * k)
+		ax, ay = round(ax), round(ay)
+		for oy2 = -1, 1 do
+			for ox2 = -1, 1 do
+				local x, y = ax + ox2, ay + oy2
+				if x >= 0 and y >= 0 and x < w and y < h then
+					local i = y * W + x + O
+					local tooth = abs(ox2) == 1 and oy2 == -1
+					rgb[i], cls[i] = tooth and C.RIB or C.MAW_HOLE, tooth and BONE or MAW
+				end
+			end
+		end
+	end
 end
 
 --- La prise : le zombie accroché au dos du joueur, dessiné PAR-DESSUS lui. Centre de l'image
@@ -2257,7 +2794,104 @@ local function composeFeast(frame, kit, body, hx, hy, ux, uy, base)
 	disc(nil, C.GORE, BLOOD, NOTHING, headX, headY - 3.2, 1.4, 1.0, 1, 0) -- gueule
 end
 
+-- ---------------------------------------------------------------------------
+-- Endormis pris dans le mycélium (scripts/slumber.lua). Vus de dessus, le visage vers le haut
+-- de l'image ; le mur ou le dossier est en bas. Images paires : l'inspiration.
+-- { recul du buste, tête du, dv, mains u, v, pieds u, v, genoux u, v (nil : jambe droite) }
+-- ---------------------------------------------------------------------------
+
+do -- bloc : le fichier est à la limite des 200 locales de Lua
+local SLUMPS = {
+	-- adossé : jambes allongées, une main tombée au sol, l'autre sur la cuisse, tête de côté
+	{ back = 7, du = 3.0, dv = -1.5, left = { 11.0, -1.0 }, right = { 3.0, -8.0 },
+		legs = { { -4.0, -18.0 }, { 6.0, -15.0 } } },
+	-- assis sur un banc : genoux écartés au bord, mains dans le giron, menton sur la poitrine
+	{ back = 5, du = -1.0, dv = -3.0, left = { 3.0, -8.0 }, right = { 2.5, -7.0 },
+		legs = { { -6.0, -15.0, -7.0, -10.0 }, { 6.0, -15.0, 7.0, -10.0 } } },
+	-- recroquevillé : couché en boule, genoux ramenés sous le menton, bras autour
+	{ back = 3, du = -5.0, dv = 0.5, left = { 6.0, -9.0 }, right = { -1.0, -10.0 }, curled = true,
+		legs = { { 2.0, 9.0, 13.0, -6.0 }, { -3.0, 11.0, 10.0, 2.0 } } },
+}
+
+--- Filaments qui partent du corps vers le mur et le sol, derrière tout ce qui est peint, avec
+--- quelques brins passés par-dessus : il est pris dedans.
+local function mycelium(kit, pose)
+	local variant = kit.fungus or 1
+	local function tone(key) return pack(fungusKit.color(key, variant)) end
+	local thread, shadow = tone('thread'), tone('shadow')
+	local cx, cy = at(0, 2.0)
+	sow('ds-slump:' .. pose)
+	local function strand(angle, length, over)
+		local x, y = cx, cy
+		for step = 1, length do
+			angle = angle + (random(1000) / 1000 - 0.5) * 0.7
+			x, y = x + math.cos(angle), y + math.sin(angle)
+			local px, py = round(x), round(y)
+			if px < 1 or py < 1 or px >= w - 1 or py >= h - 1 then return px, py end
+			local i = py * W + px + O
+			if cls[i] == 0 then
+				rgb[i], cls[i] = step % 5 == 0 and shadow or thread, FUNGUS
+			elseif over and step > 4 and step % 3 ~= 0 then
+				rgb[i], cls[i] = thread, FUNGUS
+			end
+		end
+		return round(x), round(y)
+	end
+	-- derrière (vers le bas de l'image) et sur les côtés : ses attaches
+	local anchors = { 0.45, 1.05, 1.57, 2.1, 2.75, 0.0, 3.2 }
+	for n, angle in ipairs(anchors) do
+		local x, y = strand(angle, 14 + random(7), false)
+		strand(angle + 0.5, 9 + random(6), false)
+		if n % 2 == 1 then
+			fungusKit.stamp(n == 3 and 'mid' or 'bud', max(3, min(w - 4, x)), max(3, min(h - 4, y)),
+				function(px, py, key) dot(px, py, tone(key), FUNGUS) end)
+		end
+	end
+	for _, angle in ipairs({ -1.0, -2.2, 0.8 }) do strand(angle, 15, true) end
+end
+
+function painter.composeSlump(frame, kit, body, hx, hy, ux, uy, base)
+	local n = floor((frame.index - 1) / 2) + 1
+	local pose, inhale = SLUMPS[n], frame.index % 2 == 0
+	local swell = inhale and 1 or 0
+	local pants = clothColor(kit, { 30, 50, 60 }, PANTS)
+	resize(frame.w, frame.h)
+	for i = 1, N do rgb[i], cls[i], guard[i] = 0, 0, false end
+	local ox, oy = floor((frame.w - base.w) / 2), floor((frame.h - base.h) / 2) + pose.back
+	HX, HY, UX, UY = hx + ox, hy + oy, ux, uy
+	-- les jambes d'abord : le buste et la tête passent par-dessus les hanches
+	for side = -1, 1, 2 do
+		local leg = pose.legs[side < 0 and 1 or 2]
+		local x0, y0 = at(side * 3.5, 2.0)
+		local x1, y1 = at(leg[1], leg[2])
+		if leg[3] then
+			local kx, ky = at(leg[3], leg[4])
+			stroke(x0, y0, kx, ky, 4, pants, PANTS, kit.outline)
+			stroke(kx, ky, x1, y1, 3, shade(pants, 0.72), PANTS, kit.outline)
+		else
+			stroke(x0, y0, x1, y1, 4, pants, PANTS, kit.outline)
+		end
+		disc(nil, kit.outline, DARK, NOTHING, x1, y1, 3.0, 3.0, 1, 0)
+		disc(nil, C.BOOT, BOOTS, NOTHING, x1, y1, 2.1, 2.1, 1, 0)
+		disc(nil, C.BOOT_LIT, BOOTS, NOTHING, x1 - 0.5, y1 - 0.5, 1.1, 1.1, 1, 0)
+	end
+	paste(body, ox, oy)
+	local headX, headY = moveHead(kit, pose.du, pose.dv + (inhale and 0.8 or 0))
+	-- la place que la tête a quittée : les épaules, pas un trou noir
+	disc(nil, shade(clothColor(kit, { 97, 44, 68 }, JACKET), 0.85), JACKET, guard, HX, HY + 0.5, 4.0, 3.5, 1, 0)
+	for i = 1, N do guard[i] = guard[i] or cls[i] == BONE end
+	poseArm(kit, -1, pose.left[1] + swell, pose.left[2])
+	poseArm(kit, 1, pose.right[1] + (pose.curled and 0 or swell), pose.right[2])
+	hunch(kit, swell)
+	for i = 1, N do guard[i] = false end
+	mycelium(kit, n)
+	crownX, crownY = headX, headY
+end
+end
+
 local function composePose(frame, kit, sources, frames)
+	if frame.group == 'pose_down' then return composeDown(frame, kit, sources, frames) end
+	if frame.group == 'pose_jolt' then return painter.composeJolt(frame, kit, sources, frames) end
 	if frame.group == 'pose_drag' then return composeDrag(frame, kit, sources, frames) end
 	if frame.group == 'pose_crawl' or frame.group == 'pose_maim' then
 		return composeMaim(frame, kit, sources, frames)
@@ -2273,6 +2907,8 @@ local function composePose(frame, kit, sources, frames)
 	if frame.group == 'pose_dive' then return composeDive(frame, kit, body, hx, hy, ux, uy, base) end
 	if frame.group == 'pose_grab' then return composeGrab(frame, kit, body, hx, hy, ux, uy) end
 	if frame.group == 'pose_feast' then return composeFeast(frame, kit, body, hx, hy, ux, uy, base) end
+	if frame.group == 'pose_slump' then return painter.composeSlump(frame, kit, body, hx, hy, ux, uy, base) end
+	if frame.group == 'pose_fung' then return painter.composeFung(frame, kit, body, hx, hy, ux, uy, base) end
 	local pose = poseOf(frame, kit)
 	resize(frame.w, frame.h)
 	for i = 1, N do rgb[i], cls[i], guard[i] = 0, 0, false end
@@ -2284,8 +2920,11 @@ local function composePose(frame, kit, sources, frames)
 	poseArm(kit, -1, pose.left[1], pose.left[2])
 	poseArm(kit, 1, pose.right[1], pose.right[2])
 	local category = kit.base or kit.category
+	hunch(kit)
+	for i = 1, N do guard[i] = false end
 	if frame.group == 'pose_wind' then
-		claws(pose, frame.index == 3)
+		claws(pose, frame.index == 3 and kit.category ~= 'spitter' -- eux frappent sans griffer
+			and kit.category ~= 'boss_couveuse' and kit.category ~= 'boss_brumeux')
 	elseif frame.group == 'pose_tell' then
 		local k = min(frame.index, 3)
 		if category == 'spitter' then
@@ -2318,8 +2957,10 @@ function painter.paint(sources, category)
 	sources.cells = cells
 	for i = 1, frames.w * frames.h do cells[i] = empty end
 	for index, frame in ipairs(frames) do
+		bodySeen, crownX, crownY = false, nil, nil
 		if frame.pose then composePose(frame, kit, sources, frames)
 		else render(frame, sources[index], kit) end
+		colonize(frame, kit)
 		local count = 0
 		for y = 0, h - 1 do
 			local out = (frame.y + y) * frames.w + frame.x + 1

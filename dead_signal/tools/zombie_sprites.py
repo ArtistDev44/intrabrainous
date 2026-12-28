@@ -62,6 +62,8 @@ TAU = math.tau
 
 CATEGORIES = ('normal', 'sprinter', 'tank', 'spitter',
               'exploder', 'screamer')          # crawler : pas de planche
+FUNGUS_SHEETS = tuple(f'{c}_f{n}' for n in (2, 3) for c in
+                      ('normal', 'sprinter', 'tank', 'spitter', 'exploder', 'screamer', 'soldier'))
 BOSSES = tuple('boss_' + n for n in ('boucher', 'couveuse', 'sonneur', 'blinde',
                                      'ecorche', 'goule', 'brumeux'))
 
@@ -327,7 +329,7 @@ def _shelf_pack(rendered: Sequence[tuple[str, Image.Image]],
     sheet = Image.new('RGBA', (width, height), (0, 0, 0, 0))
     lines = []
     for name, img, px, py in placements:
-        sheet.paste(img, (px, py), img)
+        sheet.paste(img, (px, py))
         lines.append(f'{name} = {px} {py} {img.size[0]} {img.size[1]}')
     out_png.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out_png, optimize=True)
@@ -344,9 +346,11 @@ def generate_all_zombies(files_dir: Path = DEFAULT_FILES):
     remplit en jeu, à la mise en page écrite ici (la même que painter.frames())."""
     zdir = Path(files_dir) / 'textures' / 'zombies'
     # 'soldier' et les boss : des allures, pas des classes
-    for category in CATEGORIES + ('soldier',) + BOSSES:
-        cells = [(s.sprite_id, Image.new('RGBA', (s.width, s.height)))
-                 for s in make_specs(category)]
+    # les allures colonisées (painter.FUNGUS_SHEETS) : la mise en page de la classe
+    for category in CATEGORIES + ('soldier',) + BOSSES + FUNGUS_SHEETS:
+        cells = [(s.sprite_id.replace(f'ds_zombie_{category.split("_f")[0]}_', f'ds_zombie_{category}_'),
+                  Image.new('RGBA', (s.width, s.height)))
+                 for s in make_specs(category.split('_f')[0] if category in FUNGUS_SHEETS else category)]
         png = zdir / f'ds_zombie_{category}.png'
         size, count = _shelf_pack(cells, png, png.with_suffix('.txt'))
         print(f'  {png.name}: {size[0]}x{size[1]}, vide, {count} images à peindre en jeu')
@@ -1038,6 +1042,32 @@ def _green_trail(img: Image.Image, seed: str, grow: float = 1.0):
     _ichor(img, seed, blobs, rough=1.6)
 
 
+def _green_drip(img, seed, grow=1.0):
+    """Ce qu'un infecté sème en marchant : deux ou trois gouttes et quelques points."""
+    rng = random.Random(seed)
+    c = img.size[0] / 2
+    k = 0.6 + 0.4 * grow
+    blobs = [(c + rng.uniform(-7, 7), c + rng.uniform(-6, 6), rng.uniform(1.8, 3.0) * k) for _ in range(3)]
+    blobs += [(c + rng.uniform(-13, 13), c + rng.uniform(-11, 11), 1.3) for _ in range(4)]
+    _ichor(img, seed, blobs, rough=1.2)
+
+
+# Au sol, le sang est resserré autour du centre et laisse voir le décor : un infecté
+# couché dessus reste lisible, et les couches qui se recouvrent ne font pas un buisson.
+GROUND_SCALE = 0.68
+GROUND_TONES = {RIM: (34, 72, 20, 118), BODY: (60, 118, 28, 72), THICK: (46, 96, 24, 98),
+                LIGHT: (84, 144, 34, 84), GLINT: (120, 176, 52, 110)}
+
+
+def _dilute(img):
+    side = img.size[0]
+    small = max(1, round(side * GROUND_SCALE))
+    out = Image.new('RGBA', img.size, (0, 0, 0, 0))
+    out.paste(img.resize((small, small), Image.NEAREST), ((side - small) // 2,) * 2)
+    out.putdata([GROUND_TONES.get(p, p) if p[3] else (0, 0, 0, 0) for p in out.getdata()])
+    return out
+
+
 def _draw_spray(img, seed, frame, total=6):
     """Gerbe à l'impact, vers +y (le jeu oriente l'image) : éclat au départ, puis des gouttes
     étirées dans le sens de leur course, plus petites et plus loin."""
@@ -1090,6 +1120,51 @@ def _draw_chunk(img: Image.Image, seed: str):
         draw.rectangle((x, y, x + rng.randint(1, 3), y + rng.randint(1, 2)), fill=col)
 
 
+# --- champignons dans le sang : les formes et les couleurs de files/scripts/fungus_kit.lua.
+
+def _fungus_kit():
+    """Lit les trois palettes et SHAPES dans le Lua : la matière fongique n'est définie que là."""
+    text = (Path(__file__).resolve().parent.parent / 'files' / 'scripts'
+            / 'fungus_kit.lua').read_text(encoding='utf-8')
+    def block(name):
+        return re.search(r'kit\.%s = \{(.*?)\n\}' % name, text, re.S).group(1)
+    palettes = [{k: (int(r), int(g), int(b)) for k, r, g, b in
+                 re.findall(r'(\w+) = \{ (\d+), (\d+), (\d+) \}', block(name))}
+                for name in ('PALETTE', 'ROSE', 'ASH')]
+    shapes = {k: re.findall(r"'([.rcp]+)'", rows) for k, rows in
+              re.findall(r'(\w+) = \{(.*?)\}', block('SHAPES'), re.S)}
+    return palettes, shapes
+
+
+def _sprout(img, name, shapes_wanted):
+    """Fragments et petites pousses posés sur la matière déjà peinte (cadrage inchangé)."""
+    palettes, shapes = _fungus_kit()
+    rng = random.Random('fungus ' + re.sub(r'_\d+$', '', name))  # stable d'une image à l'autre
+    px = img.load()
+    solid = [(x, y) for y in range(img.height) for x in range(img.width) if px[x, y][3]]
+    if not solid:
+        return img
+
+    def tint(key, palette):
+        return palette[key] + (255,)
+
+    for shape in shapes_wanted:
+        cx, cy = solid[rng.randrange(len(solid))]
+        g = palettes[rng.randrange(len(palettes))]
+        if name.startswith(('ds_blood', 'ds_hit', 'ds_gib')):
+            g = palettes[-1]  # dans le sang vert, seule la teinte gris verdâtre : aucun rouge
+        rows = shapes[shape]
+        half = len(rows) // 2
+        cells = [(cx + x - half, cy + y - half, {'r': 'rim', 'c': 'cap', 'p': 'pale'}[c])
+                 for y, row in enumerate(rows) for x, c in enumerate(row) if c != '.']
+        for x, y, key in [(x + 1, y + 1, 'shadow') for x, y, _ in cells] + cells:
+            if 0 <= x < img.width and 0 <= y < img.height and px[x, y][3]:
+                # sur un voile dilué, la pousse reste translucide, un peu plus marquée
+                alpha = px[x, y][3] if px[x, y][3] == 255 else max(px[x, y][3], 125)
+                px[x, y] = tint(key, g)[:3] + (alpha,)
+    return img
+
+
 def generate_effects(files_dir: Path = DEFAULT_FILES):
     """Génère ds_decals.* et ds_explosion.* (effets originaux)."""
     files_dir = Path(files_dir)
@@ -1115,19 +1190,24 @@ def generate_effects(files_dir: Path = DEFAULT_FILES):
     # Flaques : trois formes et deux traînées, chacune en quatre images (elle s'étale).
     for prefix, paint in (('ds_blood_green_', _green_pool), ('ds_blood_b_', _green_pool),
                           ('ds_blood_c_', _green_pool), ('ds_blood_trail_', _green_trail),
-                          ('ds_blood_drag_', _green_trail)):
+                          ('ds_blood_drag_', _green_trail), ('ds_blood_drip_', _green_drip)):
         for i in range(1, 5):
             img = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
             paint(img, prefix, i / 4)
+            img = _dilute(img)
+            if 'drip' not in prefix:  # la goutte est trop petite pour porter une pousse
+                _sprout(img, f'{prefix}{i}', ('mid', 'mid', 'bud', 'bud'))
             decal_cells.append((f'{prefix}{i}', img))
     for prefix, side in (('ds_hit_green_', 40), ('ds_hitbig_green_', 60)):
         for i in range(1, 7):
             img = Image.new('RGBA', (side, side), (0, 0, 0, 0))
             _draw_spray(img, prefix, i)
+            _sprout(img, f'{prefix}{i}', ('bud', 'bud', 'bud') + (('mid',) if 'big' in prefix else ()))
             decal_cells.append((f'{prefix}{i}', img))
     for i in range(1, 4):
         img = Image.new('RGBA', (24, 24), (0, 0, 0, 0))
         _draw_chunk(img, f'ds_gib_blood_{i}')
+        _sprout(img, f'ds_gib_blood_{i}', ('bud',))
         decal_cells.append((f'ds_gib_blood_{i}', img))
     size, count = _shelf_pack(decal_cells, eff / 'ds_decals.png',
                               eff / 'ds_decals.txt', max_width=256, pad=2)
@@ -1143,6 +1223,7 @@ def generate_effects(files_dir: Path = DEFAULT_FILES):
     for i in range(1, 4):
         img = Image.new('RGBA', (64, 64), (0, 0, 0, 0))
         _green_pool(img, f'ds_explosion_decal_{i}')
+        _sprout(img, f'ds_explosion_decal_{i}', ('big', 'mid', 'mid', 'bud', 'bud', 'bud'))
         # Cratère central quasi noir.
         d = ImageDraw.Draw(img)
         _ell(d, 32, 34, 5.0, 3.6, (20, 22, 20, 255), None)

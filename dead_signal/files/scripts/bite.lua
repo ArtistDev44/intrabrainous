@@ -1,5 +1,6 @@
--- DEAD SIGNAL — la morsure dans le dos : un zombie saute sur Sean ou Steve, s'accroche et
--- mord ; trois appuis sur la touche du coup au corps à corps pour le jeter.
+-- DEAD SIGNAL — la morsure dans le dos : un zombie charge, saute sur Sean ou Steve, s'accroche
+-- et mord. Le même geste que scripts/shove.lua : l'invite est là dès la charge, UN appui sur la
+-- touche du coup au corps à corps le jette (jusqu'à cfg.late après le contact) ; sinon il mord.
 --
 -- LE DESSIN : le zombie réel n'est plus affiché (son image part hors de l'écran) ; une image
 -- « pose_grab » de sa planche (zombie_painter.lua) est posée PAR-DESSUS le joueur, centrée
@@ -25,6 +26,8 @@ local log = require('scripts/log')
 local horde_ai = require('scripts/horde_ai')
 local zombie_anim = require('scripts/zombie_anim')
 local settings = require('scripts/settings')
+local pace = require('scripts/pace')
+local pixel_ring = require('scripts/pixel_ring')
 
 local bite = {}
 
@@ -95,6 +98,8 @@ local function free(owner, player)
 	return not (owner.sheltered or inScene() or inMenu())
 end
 
+bite.free = free -- aussi pour scripts/shove.lua
+
 local function playSound(name, actor)
 	safely('son', function() require('scripts/audio_director').playAt(name, actor) end)
 end
@@ -105,7 +110,9 @@ local function viewAngle(player)
 end
 
 local function zombieUsable(npc)
-	if not npc or try(npc, 'isDead') == true or try(npc, 'isUnconscious') == true then return false end
+	if not npc or npc.__dsDown or try(npc, 'isDead') == true or try(npc, 'isUnconscious') == true then
+		return false
+	end
 	return not horde_ai.isPhysicalState(horde_ai.stateID(npc))
 end
 
@@ -264,8 +271,8 @@ end
 --- L'invite de touche du jeu (HUDKeyPrompt), avec la touche ou le bouton de manette du coup
 -- au corps à corps.
 local function showPrompt(s)
-	local text = string.format('%s %d/%d',
-		_T and _T('ds_bite_prompt', 'Break free!') or 'Break free!', s.presses, cfg.presses)
+	local text = _T and _T('ds_shove_prompt', 'SHOVE') or 'SHOVE'
+
 	if not s.prompt then
 		safely('invite', function()
 			local element = gui.create('HUDKeyPrompt')
@@ -290,6 +297,7 @@ function bite.release(reason)
 	if not s then return end
 	state = nil
 	dlog('fin : ' .. tostring(reason))
+	pace.endSpecial()
 	killPrompt(s)
 	showZombie(s)
 	if reason == 'mort' or reason == 'fin' or reason == 'carte' then unshield()
@@ -299,17 +307,29 @@ function bite.release(reason)
 		zombie_anim.quiet(cfg.quiet)
 		local npc = s.npc
 		if not zombieUsable(npc) or reason == 'fin' then return zombie_anim.stun(npc, nil) end
+		zombie_anim.show(npc, nil)
 		local x, y = try(npc, 'getCenter')
 		if reason == 'libre' and x and s.player then
 			-- jeté en arrière, sans traverser un mur
 			local px, py = try(s.player, 'getCenter')
+			local thrown = false
 			if px then
 				local a = s.phase == 'grab' and viewAngle(s.player) + pi or atan2(y - py, x - px)
 				local tx, ty = px + cos(a) * cfg.shove, py + sin(a) * cfg.shove
 				if zombie_anim.clearLine(px, py, tx, ty) then x, y = tx, ty end
-				try(npc, 'setPos', x, y)
+				-- il tombe en glissant (scripts/downed.lua) ; sinon il recule, sonné
+				local ok, downed = pcall(require, 'scripts/downed')
+				if ok and downed.drop and downed.push then
+					local done, fell = pcall(downed.drop, npc)
+					thrown = done and fell and downed.push(npc, x, y) or false
+				end
+				if not thrown then
+					thrown = pace.slide(npc, x, y, cfg.stun)
+					if not thrown then try(npc, 'setPos', x, y) end
+				end
 			end
-			zombie_anim.stun(npc, cfg.stun, x, y)
+			if not thrown then zombie_anim.stun(npc, cfg.stun, x, y) end
+			pace.breathe()
 			-- « ds_external_gargle » n'existait ni dans audio_director ni sur disque :
 			-- le son ne jouait pas. On prend la voix de la catégorie, comme plus bas.
 			playSound(s.z.category == 'sprinter' and 'ds_external_snarl_sprinter' or 'ds_external_growl_normal', npc)
@@ -341,15 +361,23 @@ local function fail(s)
 	bite.release('echec')
 end
 
+--- La fenêtre est-elle encore ouverte ? La charge, le bond, puis cfg.late.
+local function open(s)
+	return not s.pressed and (s.phase ~= 'grab' or s.t < cfg.late)
+end
+
 function bite.press()
 	local s = state
-	if not s or s.phase ~= 'grab' then return end
-	s.presses = s.presses + 1
-	if s.presses >= cfg.presses then return bite.release('libre') end
-	showPrompt(s)
+	if not s or not open(s) then return end
+	s.presses = (s.presses or 0) + 1
+	if s.presses < cfg.presses then return end
+	s.pressed = true
+	killPrompt(s)
+	if s.phase == 'grab' then return bite.release('libre') end -- avant : à son arrivée
 end
 
 local function latch(s)
+	if s.pressed then return bite.release('libre') end -- cueilli en plein bond
 	s.phase, s.t, s.total, s.presses, s.ticks = 'grab', 0, 0, 0, 0
 	count, wait = count + 1, cfg.every * (settings.biteSlower() or 1)
 	lock(s)
@@ -375,7 +403,11 @@ local function begin(owner, z, player, forced)
 	state = { phase = 'warn', t = 0, z = z, npc = z.actor, player = player, forced = forced,
 		ox = px, oy = py, x = x, y = y, world = owner.currentWorldObj, seen = clockNow() }
 	behind[z.actor] = nil
+	pace.startSpecial(cfg.warn + cfg.leap + cfg.hardMax)
+	pace.hold(z.actor, cfg.warn + cfg.leap + cfg.hardMax)
 	zombie_anim.stun(z.actor, cfg.warn + cfg.leap + 0.2, x, y)
+	zombie_anim.show(z.actor, 'charge', 0, atan2(py - y, px - x))
+	showPrompt(state)
 	playSound(z.category == 'sprinter' and 'ds_external_screech_sprinter' or 'ds_external_growl_normal', z.actor)
 	return true
 end
@@ -391,12 +423,14 @@ local function approach(s, dt)
 	zombie_anim.quiet(cfg.quiet) -- personne d'autre ne bondit sur sa proie
 	if s.phase == 'warn' then
 		zombie_anim.stun(npc, cfg.leap + 0.2, s.x, s.y)
+		zombie_anim.show(npc, 'charge', s.t / cfg.warn, atan2(py - s.y, px - s.x))
 		if s.t >= cfg.warn then s.phase, s.t = 'leap', 0 end
 		return
 	end
 	local tx, ty = backPoint(player, viewAngle(player))
 	local p = min(1, s.t / cfg.leap)
 	zombie_anim.stun(npc, 0.2, s.x + (tx - s.x) * p, s.y + (ty - s.y) * p)
+	zombie_anim.show(npc, 'flight', p, atan2(ty - s.y, tx - s.x))
 	if p >= 1 then latch(s) end
 end
 
@@ -414,7 +448,7 @@ local function struggle(s, dt)
 	if x then zombie_anim.stun(s.npc, 0.3, x, y) end
 	zombie_anim.quiet(cfg.quiet)
 	try(s.npc, 'setUpdated', true)
-	showPrompt(s)
+	if open(s) then showPrompt(s) else killPrompt(s) end
 	if s.drops then
 		s.drops = s.drops - dt
 		if s.drops <= 0 then s.drops = nil end
@@ -496,7 +530,17 @@ local function grabbed()
 	return not inMenu()
 end
 
+--- Pendant la charge et le bond : la touche seule est prise, le reste passe au jeu.
+local function charging()
+	local s = state
+	return s ~= nil and s.phase ~= 'grab' and not s.pressed and not inMenu() and free(owned, s.player)
+end
+
 local function keyPress(_, key)
+	if charging() and isMelee(key) then
+		bite.press()
+		return true
+	end
 	if not grabbed() then
 		if key == cfg.debugKey and owned and owned.features and owned.features.debug and not inMenu() then
 			bite.force(owned)
@@ -510,16 +554,26 @@ local function keyPress(_, key)
 end
 
 local function mouseClick(_, button)
+	if charging() and isMelee(button) then
+		bite.press()
+		return true
+	end
 	if not grabbed() then return false end
 	if isMelee(button) then bite.press() end
 	return true
 end
 
 local function padPress(_, a, b)
-	if not grabbed() then return false end
 	local button = type(a) == 'string' and a or b
+	-- « coup au corps à corps » des deux dispositions (x), ou la touche remappée
+	local melee = button == 'x' or isMelee(button)
+	if charging() and melee then
+		bite.press()
+		return true
+	end
+	if not grabbed() then return false end
 	if button == 'start' or button == 'back' then return false end
-	if button == 'x' then bite.press() end -- « coup au corps à corps » des deux dispositions
+	if melee then bite.press() end
 	return true
 end
 
@@ -562,36 +616,18 @@ local function drawFx()
 	if not px then return end
 	local g = love.graphics
 	local width = g.getLineWidth()
-	if s.phase ~= 'grab' then
-		-- chevron vert du côté d'où il vient
-		local angle = atan2(s.y - py, s.x - px)
-		local function at(radius, turn)
-			return px + cos(angle + turn) * radius, py + sin(angle + turn) * radius
-		end
-		local x1, y1 = at(26, -0.35)
-		local x2, y2 = at(18, 0)
-		local x3, y3 = at(26, 0.35)
-		g.setLineWidth(5)
-		g.setColor(8, 30, 8, 200)
-		g.line(x1, y1, x2, y2, x3, y3)
-		g.setLineWidth(3)
-		g.setColor(96, 230, 80, 255)
-		g.line(x1, y1, x2, y2, x3, y3)
-	else
-		-- le temps qui reste : un arc qui se vide autour du joueur
-		local left = max(0, 1 - s.t / cfg.duration)
-		local points = {}
-		for i = 0, 32 do
-			local angle = -pi / 2 + 2 * pi * left * i / 32
-			points[#points + 1] = px + cos(angle) * cfg.arc
-			points[#points + 1] = py + sin(angle) * cfg.arc
-		end
-		g.setLineWidth(4)
-		g.setColor(8, 30, 8, 190)
-		g.line(points)
-		g.setLineWidth(2)
-		g.setColor(96, 230, 80, 255)
-		g.line(points)
+	-- le même signal que pour repousser : un cercle qui se vide tant que l'appui compte
+	local window = cfg.warn + cfg.leap + cfg.late
+	local gone = s.phase == 'warn' and s.t or s.phase == 'leap' and cfg.warn + s.t
+		or cfg.warn + cfg.leap + s.t
+	if not s.pressed and gone < window then
+		local radius = config.shove.circle
+		g.setColor(150, 34, 28, 90)
+		pixel_ring.draw(g, px, py, radius, 1, 1)
+		g.setColor(214, 48, 38, 255)
+		pixel_ring.draw(g, px, py, radius, 1 - gone / window, 1)
+	end
+	if s.phase == 'grab' then
 		if s.drops then
 			local spread = (0.35 - s.drops) * 40
 			g.setColor(170, 18, 16, floor(255 * min(1, s.drops / 0.2)))
@@ -662,7 +698,7 @@ local function step(owner, dt)
 	end
 	local player = playerActorNow()
 	local slower = settings.biteSlower()
-	if not slower or age < cfg.grace or wait > 0 or count >= math.ceil(cfg.perMission / slower)
+	if not slower or not pace.canSpecial() or age < cfg.grace or wait > 0 or count >= math.ceil(cfg.perMission / slower)
 		or not free(owner, player) then return end
 	scan(owner, player, dt)
 	if state then attach() end

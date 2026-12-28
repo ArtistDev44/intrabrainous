@@ -360,7 +360,7 @@ test_bench.PAGES = {
 		{ key = 'ds_bench_normal', name = 'One normal zombie', run = single, category = 'normal' },
 		{ key = 'ds_bench_sprinter', name = 'One sprinter', run = single, category = 'sprinter' },
 		{ key = 'ds_bench_tank', name = 'One tank', run = single, category = 'tank' },
-		{ key = 'ds_bench_spitter', name = 'One spitter', run = single, category = 'spitter' },
+		{ key = 'ds_bench_spitter', name = 'One thrower', run = single, category = 'spitter' },
 		{ key = 'ds_bench_exploder', name = 'One exploder', run = single, category = 'exploder' },
 		{ key = 'ds_bench_screamer', name = 'One screamer', run = single, category = 'screamer' },
 		{ key = 'ds_bench_group', name = 'Group of 10', run = crowd, count = 10 },

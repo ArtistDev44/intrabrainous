@@ -409,7 +409,7 @@ class TestGestesSubis(unittest.TestCase):
                 ('tank', [color('BONE_BRIGHT')], 6),
                 ('spitter', [color('ACID_CORE')], 6),
                 ('exploder', [color('EMBER_CORE')], 6),
-                ('screamer', [color('MAW')], 18),
+                ('screamer', [color('MAW')], 14),
                 ('normal', hair, 6)):
             seen = 0
             for name, count in self._par_frame(category, colors):
@@ -655,8 +655,8 @@ class TestBrasAvantWalkRun(unittest.TestCase):
             face, hole, arms = ((rgb == c).all(axis=2) & opaque
                                 for c in (color('MAW'), color('MAW_HOLE'), color('PALE_ARM')))
             with self.subTest(frame=entry[0]):
-                self.assertGreaterEqual(int(face.sum()), 18)
-                self.assertGreaterEqual(int(hole.sum()), 12)
+                self.assertGreaterEqual(int(face.sum()), 14)  # le crâne rongé l'entame
+                self.assertGreaterEqual(int(hole.sum()), 9)
                 if group not in zs.STANDING_GROUPS:
                     continue
                 standing += 1
@@ -786,23 +786,54 @@ class TestLisibiliteDesClasses(unittest.TestCase):
                         self.assertLessEqual(glow, 0.30, f'{a}/{b} : même éclat')
 
 
+@peint
+class TestVivantAuSol(unittest.TestCase):
+    """À terre mais vivant : le corps est la dernière image de la chute, seule la tête remue."""
+
+    def test_seule_la_tete_remue(self):
+        for category in CATEGORIES:
+            sheet = zs.painted().sheets[category]
+            rects = zs.read_rects(ZDIR / f'ds_zombie_{category}.txt')
+            def crop(name):
+                x, y, w, h = rects[f'ds_zombie_{category}_{name}']
+                return sheet.crop((x, y, x + w, y + h))
+            for first, death in ((1, 'death_1_15'), (7, 'death_3_8')):
+                fall = crop(death)
+                still = Image.new('RGBA', (40, 60))
+                still.paste(fall, ((40 - fall.width) // 2, (60 - fall.height) // 2))
+                moved = set()
+                for i in range(first, first + 6):
+                    down = crop(f'pose_down_{i}')
+                    diff = {(x, y) for x in range(40) for y in range(60)
+                            if down.getpixel((x, y)) != still.getpixel((x, y))}
+                    if diff:
+                        xs, ys = [p[0] for p in diff], [p[1] for p in diff]
+                        with self.subTest(classe=category, image=i):
+                            self.assertLessEqual(max(xs) - min(xs), 19)
+                            self.assertLessEqual(max(ys) - min(ys), 19)
+                    moved |= diff
+                with self.subTest(classe=category, chute=death):
+                    self.assertGreater(len(moved), 8, 'la tête doit remuer')
+                    self.assertLess(len(moved), 260, 'et elle seule')
+
+
 class TestPlanchesLivrees(unittest.TestCase):
     """Ce que le mod livre : des images vides, leur mise en page, rien du jeu."""
 
     def test_png_livres_vides(self):
         """Aucun pixel de zombie dans le mod, pas même une couleur cachée sous
         une transparence totale."""
-        for category in CATEGORIES + ('soldier',) + zs.BOSSES:
+        for category in CATEGORIES + ('soldier',) + zs.BOSSES + zs.FUNGUS_SHEETS:
             png = ZDIR / f'ds_zombie_{category}.png'
             with self.subTest(planche=png.name), Image.open(png) as img:
-                self.assertEqual((img.mode, img.size), ('RGBA', (510, 1004)))
+                self.assertEqual((img.mode, img.size), ('RGBA', (510, 1273)))
                 self.assertEqual(img.getextrema(), ((0, 0),) * 4)
                 self.assertEqual(img.info, {}, 'métadonnées inattendues')
                 self.assertLess(png.stat().st_size, 4096)
 
     def test_aucun_autre_fichier(self):
         self.assertEqual(sorted(p.name for p in ZDIR.iterdir()),
-                         sorted(f'ds_zombie_{c}{ext}' for c in CATEGORIES + ('soldier',) + zs.BOSSES
+                         sorted(f'ds_zombie_{c}{ext}' for c in CATEGORIES + ('soldier',) + zs.BOSSES + zs.FUNGUS_SHEETS
                                 for ext in ('.png', '.txt')))
 
     def test_planches_a_jour(self):
@@ -854,7 +885,7 @@ class TestDeterminisme(unittest.TestCase):
             for _name, x, y, w, h in entries:
                 outside[y:y + h, x:x + w] = 0
             with self.subTest(category=category):
-                self.assertEqual(img.size, (510, 1004))
+                self.assertEqual(img.size, (510, 1273))
                 self.assertFalse(outside.any())
 
 

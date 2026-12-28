@@ -233,7 +233,7 @@ require('scripts/zombie_anim').random = function() return 0 end -- le bond toujo
 	npc:performMelee()
 	T.assertEqual(npc.strikes, 0)
 	T.assertEqual(draw(anim('unarmed_walk_')), 'pose_maim_7') -- bras armé
-	for _ = 1, 16 do anim_.update(o, 0.05) end -- élan puis plongeon
+	for _ = 1, 19 do anim_.update(o, 0.05) end -- élan puis plongeon
 	T.assertEqual(npc.strikes, 1)
 	T.assertEqual(draw(anim('unarmed_walk_')), 'pose_maim_8') -- le coup qui part
 	anim_.reset()
@@ -299,6 +299,19 @@ T.test('sauvegarde et reprise : amputé, même mort', function()
 	T.assertEqual(draw(anim('player_death_1_', 15)), 'pose_maim_28')
 	T.assertEqual(again:save().dsMaim, 'head')
 	T.assertTrue(next(again.interactionList) == nil)
+end)
+T.test('lanceur tué pendant que son bras manque : le cadavre reste manchot', function()
+	reset()
+	local za = require('scripts/zombie_anim')
+	local original = za.stateOf
+	local npc = zombie()
+	local o = owner({ actor = npc, category = 'spitter' })
+	maim.update(o, 0.05)
+	za.stateOf = function() return { arm = 'gone' } end
+	roll = 0.999
+	npc:takeDamage(200, actor.DAMAGE_TYPE.BULLET, weapon('ak47'))
+	za.stateOf = original
+	T.assertEqual(npc.__dsMaim, 'armR')
 end)
 
 T.run()

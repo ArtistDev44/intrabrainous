@@ -1,9 +1,10 @@
 -- DEAD SIGNAL — zombie « explosif » : il faut l'abattre de loin.
 --
--- Il court vers le joueur. À portée et en vue, il s'arrête, gonfle, clignote et
--- siffle (la mèche) : le temps de le désamorcer au corps à corps, sinon il
--- explose. Abattu, il explose aussitôt. L'explosion blesse le joueur et les
--- autres zombies ; un mur en protège.
+-- Il court vers le joueur. À portée et en vue, il s'arrête, gonfle, et son sac de spores
+-- grince et se fend (la « mèche ») : le temps de le désamorcer au corps à corps, sinon il
+-- éclate. Abattu, il éclate aussitôt. L'explosion blesse le joueur et les autres
+-- zombies ; un mur en protège. Elle ne montre ni feu ni fumée : spores et champignons
+-- (scripts/spore_burst.lua, lancé par death_effects).
 --
 -- CE QUI LE FAIT EXPLOSER OU NON
 --   balle, carreau, couteau LANCÉ, tourelle, feu, explosion
@@ -90,12 +91,14 @@ exploder.DEFAULTS = {
 	swell = 0.28,            -- gonflement maximal du corps (+28 %)
 }
 
--- Couleurs 0-255, dessinées après la vision nocturne : un orange franc, qu'aucun
--- autre signal du mod n'emploie (l'acide du cracheur est vert-jaune).
+-- Couleurs 0-255, dessinées après la vision nocturne : la matière fongique, ocre et rouille
+-- (le vert-jaune reste à l'acide du cracheur).
 exploder.COLORS = {
-	ember = { 255, 96, 16 },
-	hot = { 255, 226, 170 },
-	ring = { 255, 120, 30 },
+	sac = { 186, 138, 80 },      -- membrane gonflée
+	rim = { 92, 56, 34 },        -- pli et lèvres de la fente
+	spore = { 238, 226, 186 },   -- spores qui fuient
+	ooze = { 56, 104, 28 },      -- le sang vert dans la fente
+	ring = { 222, 170, 92 },
 	safe = { 170, 220, 235 },   -- désamorçage : un froid, à l'opposé de la mèche
 }
 exploder.PUFF_TIME = 0.7
@@ -581,16 +584,63 @@ function exploder.new(cfg, deps)
 		g.circle('fill', x, y, radius, 24)
 	end
 
-	--- Braise qui clignote de plus en plus vite et cercle du souffle : le trait
-	-- fixe montre où se mettre à l'abri, l'autre se referme quand il va exploser.
+	local TEAR = { 0, -1.6, 0.4, -0.5, 1.7, -0.3, 0 } -- une déchirure, pas un zigzag
+
+	--- La fente du sac : une ligne brisée qui s'allonge et s'écarte, le sang vert au fond.
+	local function drawSlit(g, x, y, half, gape)
+		local c, top, low = exploder.COLORS, {}, {}
+		for i = 0, 6 do
+			local t = i / 6
+			local px = x - half + 2 * half * t
+			local py = y + TEAR[i + 1]
+			local open = gape * math.sin(math.pi * t)
+			top[#top + 1], top[#top + 2] = px, py - open
+			low[#low + 1], low[#low + 2] = px, py + open
+		end
+		for i = 2, 6 do -- le fond : des traits verticaux entre les deux lèvres
+			g.setColor(c.ooze[1], c.ooze[2], c.ooze[3], 255)
+			g.setLineWidth(3.5) -- assez large pour que les traits se rejoignent
+			g.line(top[2 * i - 1], top[2 * i], low[2 * i - 1], low[2 * i])
+		end
+		g.setColor(c.spore[1], c.spore[2], c.spore[3], 255)
+		g.setLineWidth(1)
+		g.line(top)
+		g.line(low)
+	end
+
+	--- Le sac gonfle, palpite, puis se fend et laisse fuir ses spores. Le cercle du souffle
+	-- ne change pas : le trait fixe montre où se mettre à l'abri, l'autre se referme quand il
+	-- va éclater.
 	local function drawFuse(g, x, y, fuse)
 		local c, progress = exploder.COLORS, progressOf(fuse)
-		local lit = math.sin(progress * (18 + 34 * progress)) > -0.2
-		g.setBlendMode('add', 'alphamultiply')
-		disc(g, c.ember, (lit and 0.34 or 0.10) + 0.12 * progress, x, y, 24 + 12 * progress)
-		disc(g, c.ember, lit and 0.60 or 0.18, x, y, 13 + 7 * progress)
-		if lit then disc(g, c.hot, 0.55 + 0.45 * progress, x, y, 4 + 7 * progress) end
+		local beat = math.sin(progress * (18 + 34 * progress))
+		local lit = beat > -0.2
+		local r = 4 + 6 * progress + 0.9 * beat * progress
 		g.setBlendMode('alpha', 'alphamultiply')
+		disc(g, c.ring, 0.10 + 0.10 * progress, x, y, 17 + 9 * progress + 2 * beat)
+		disc(g, c.rim, 0.95, x, y, r + 1.5)
+		disc(g, c.sac, 1, x, y, r)
+		for i = 1, 5 do -- cloques et jeunes chapeaux sur la membrane
+			local a = i * 2.4
+			local cx, cy = x + math.cos(a) * r * 0.85, y + math.sin(a) * r * 0.85
+			local size = (i % 2 == 0 and 2.6 or 1.8) * (0.4 + 0.8 * progress)
+			disc(g, c.rim, 1, cx, cy, size + 0.8)
+			disc(g, c.spore, 0.9, cx - 0.4, cy - 0.4, size * 0.7)
+		end
+		if progress > 0.3 then
+			local split = (progress - 0.3) / 0.7
+			drawSlit(g, x, y, r * (0.45 + 0.65 * split), 0.3 + 3.4 * split * split)
+		end
+		-- spores qui fuient : de plus en plus nombreuses, de plus en plus loin
+		g.setColor(c.spore[1], c.spore[2], c.spore[3], 255 * (0.55 + 0.4 * progress))
+		local clock = progress * cfg.fuseTime
+		for i = 1, math.floor(4 + 30 * progress * progress) do
+			local t = (clock * (1.1 + (i % 5) * 0.22) + i * 0.37) % 1
+			local a = i * 2.39996
+			local d = r * 0.5 + t * (10 + 20 * progress)
+			local size = i % 4 == 0 and 2 or 1
+			g.rectangle('fill', x + math.cos(a) * d, y + math.sin(a) * d - 5 * t, size, size)
+		end
 		g.setLineWidth(2)
 		g.setColor(c.ring[1], c.ring[2], c.ring[3], 255 * (lit and 0.60 or 0.35))
 		g.circle('line', x, y, cfg.radius, 48)

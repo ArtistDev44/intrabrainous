@@ -1,20 +1,31 @@
--- DEAD SIGNAL — zombie « cracheur » : crachat d'acide à distance.
+-- DEAD SIGNAL — zombie « cracheur » (nom interne) : le Lanceur, qui jette sa propre chair.
 --
--- Un cracheur qui voit le joueur s'arrête, prépare son tir (goutte lumineuse
--- qui grossit à sa bouche), crache vers l'endroit visé puis reprend sa course.
--- Le projectile est lent, va tout droit et s'écrase sur les murs.
+-- Un lanceur qui voit le joueur s'arrête, arme, lance vers l'endroit visé puis reprend sa
+-- course. Deux lancers alternent, chacun avec son annonce, sa traînée et son impact :
+--   'arm'    il s'arrache le bras droit et le jette, tournoyant, dans un sillage de sang vert
+--            et de spores. Il reste manchot, moignon couvert de champignons, qui finissent
+--            par refaire un bras (armState) ;
+--   'bunch'  il arrache de son dos une grappe de polypores, qui éclate en nuage de spores et
+--            laisse un tapis fongique toxique (là où il retombe sans toucher le joueur).
+-- Le projectile est lent, va tout droit et s'écrase sur les murs. Un lancer ne blesse qu'UNE
+-- fois, à l'impact ou, pour la grappe, en marchant sur son tapis : mêmes dégâts, portée,
+-- cadence et rayon pour les deux. La pose du zombie est celle de scripts/zombie_anim.lua.
 --
 -- Module AUTONOME : l'appelant fournit la liste des zombies et le joueur, ce
--- module ne lit ni config.lua ni controller.lua.
+-- module ne lit ni config.lua ni controller.lua (sauf le facteur de dégâts commun).
 --
 -- INTERFACE
 --   spitter.new(cfg, deps) / spitter.get(cfg, deps) (singleton)
 --   api:apply() / restore() / isApplied()   enregistrement du rendu
 --   api:update(dt, ctx)                      ctx = { zombies, player, world, damageMult }
 --   api:isBusy(actor)                        true pendant la préparation du tir
+--   api:armState(actor)                      nil (deux bras), 'gone' ou la repousse 1..3
 --   api:reset() / configure(cfg, callbacks) / getState()
---   deps.onSpit(x, y, actor), deps.onHit(x, y, actor, degats),
---   deps.onSplash(x, y, raison) avec raison = 'player' | 'wall' | 'range'
+--   deps.onWindup(x, y, actor, sorte), deps.onSpit(x, y, actor, sorte) au départ,
+--   deps.onHit(x, y, actor, degats), deps.onRegrow(x, y, actor),
+--   deps.onSplash(x, y, raison, sorte) avec raison = 'player' | 'wall' | 'range',
+--   deps.onCarpet(x, y) quand un tapis s'étale, deps.armSprite(actor) -> image du bras
+--   { texture, quad, w, h } (sans elle, un bras au pixel est dessiné)
 -- Tant que apply() n'a pas réussi, aucun cracheur ne tire : une attaque dont le
 -- signal visuel ne peut pas être dessiné serait impossible à esquiver.
 --
@@ -53,13 +64,14 @@
 --     camera:unset() => coordonnées MONDE. Le tampon principal est affiché à la
 --     priorité game.MAIN_FRAMEBUFFER_PRIORITY (1000000 ; render, dump 28), après
 --     exposition et vision nocturne. Le crachat est dessiné juste APRÈS (+0.2,
---     balles vanilla : +0.1) : il garde sa couleur acide sous vision nocturne et
+--     balles vanilla : +0.1) : il reste lisible sous vision nocturne et
 --     reste sous les nuages (+8) et le noir (+9). priorityRenderer:draw parcourt une borne FIGÉE (src 66) :
 --     ne jamais ajouter ni retirer d'objet pendant un dessin.
 local config = require('scripts/config')
 local spitter = {}
 
 local log = require('scripts/log')
+local kit = require('scripts/fungus_kit')
 
 spitter.CATEGORY = 'spitter'
 spitter.BASE_PRIORITY = 1000000   -- si game.MAIN_FRAMEBUFFER_PRIORITY est illisible
@@ -84,18 +96,29 @@ spitter.DEFAULTS = {
 	mouthOffset = 13,        -- px entre le centre du zombie et sa bouche
 	maxProjectiles = 12,     -- tirs en vol + en préparation
 	damagePercent = 0.10,    -- part de la santé MAX du joueur
-	-- éclaboussure
-	splashTime = 0.45,       -- s
+	-- impact
+	splashTime = 0.45,       -- s : gerbe ou nuage de spores
 	maxSplashes = 16,
+	restTime = 2.5,          -- s : le bras retombé reste au sol (sans danger)
+	-- tapis de la grappe : toxique au rayon hitRadius, une seule blessure par lancer
+	carpetTime = 2.5,        -- s ; 0 : pas de tapis
+	carpetDelay = 0.35,      -- s avant d'être toxique : le temps qu'il s'étale
+	-- le bras : manchot pendant stumpTime, puis les champignons le refont
+	stumpTime = 3.2,         -- s
+	regrowTime = 1.8,        -- s, en trois stades
 }
 
--- Couleurs 0-255, dessinées après la vision nocturne : la goutte se détache de la
--- scène verte par son cœur presque blanc, son contour noir et sa pulsation.
+-- Couleurs 0-255, dessinées après la vision nocturne. La matière fongique vient de
+-- scripts/fungus_kit.lua ; le reste est le sang vert des zombies et la lueur des spores.
 spitter.COLORS = {
-	core = { 250, 255, 205 },
-	body = { 176, 232, 40 },
-	halo = { 120, 200, 30 },
-	rim = { 10, 18, 4 },
+	ichor = { 78, 146, 32 },
+	ichorDark = { 36, 80, 22 },
+	ichorLight = { 140, 208, 62 },
+	spore = { 214, 196, 112 },    -- poussière de spores
+	toxin = { 196, 224, 92 },     -- bord du tapis : la zone qui blesse
+	skin = { 120, 138, 92 },
+	bone = { 188, 174, 138 },
+	rim = { 10, 14, 4 },
 }
 
 local GOLDEN = 0.6180339887   -- répartit les décalages sans tirage aléatoire
@@ -128,7 +151,7 @@ local function isDown(object)
 	return try(object, 'isDead') == true or try(object, 'isUnconscious') == true
 end
 
---- Dégâts d'un crachat : fraction de la santé max x multiplicateurs, au moins 1.
+--- Dégâts d'un lancer : fraction de la santé max x multiplicateurs, au moins 1.
 function spitter.damageFor(maxHealth, percent, mult, difficultyMult)
 	local raw = (maxHealth or 0) * (percent or 0) * (mult or 1) * (difficultyMult or 1)
 	if not finite(raw) or raw <= 0 then return 0 end
@@ -159,7 +182,7 @@ function spitter.new(cfg, deps)
 		applied = false, failed = false, renderer = nil, object = nil,
 		time = 0, gap = 0, seq = 0,
 		spitters = {},      -- [acteur] = { cooldown, offset, windup, x, y, ... }
-		projectiles = {}, splashes = {},
+		projectiles = {}, splashes = {}, carpets = {},
 		totalSpits = 0, totalHits = 0, lastError = nil,
 	}
 	local api = {}
@@ -167,7 +190,7 @@ function spitter.new(cfg, deps)
 	local function report(msg)
 		if msg == state.lastError then return end
 		state.lastError = msg
-		pcall(deps.log or log.write, '[DS] cracheur : ' .. tostring(msg))
+		pcall(deps.log or log.write, '[DS] lanceur : ' .. tostring(msg))
 	end
 
 	local function notify(name, ...)
@@ -254,7 +277,7 @@ function spitter.new(cfg, deps)
 
 	local function cancelAll()
 		for npc, entry in pairs(state.spitters) do release(npc, entry) end
-		state.projectiles, state.splashes = {}, {}
+		state.projectiles, state.splashes, state.carpets = {}, {}, {}
 	end
 
 	local function entryFor(npc)
@@ -282,7 +305,26 @@ function spitter.new(cfg, deps)
 		if length > 0.001 then entry.dirX, entry.dirY = dx / length, dy / length end
 	end
 
-	--- Arrêt, regard vers la cible et position de la goutte à la bouche.
+	--- nil (deux bras), 'gone', ou le stade 1..3 de la repousse.
+	local function armState(entry)
+		if not entry.thrownAt then return nil end
+		local age = state.time - entry.thrownAt
+		if age < cfg.stumpTime then return 'gone' end
+		local stage = 1 + math.floor((age - cfg.stumpTime) / math.max(0.001, cfg.regrowTime) * 3)
+		if stage > 3 then
+			entry.thrownAt = nil
+			return nil
+		end
+		return stage
+	end
+
+	--- Le prochain lancer : bras et grappe alternent ; sans bras entier, la grappe.
+	local function nextKind(npc, entry)
+		if entry.kind == 'arm' or armState(entry) or npc.__dsMaim then return 'bunch' end
+		return 'arm'
+	end
+
+	--- Arrêt, regard vers la cible et point d'où part le lancer.
 	local function hold(npc, entry, x, y)
 		-- Marge : le délai ne doit pas expirer juste avant le tir.
 		try(npc, 'setPathUseDelay', math.max(0, entry.windup) + 0.1)
@@ -306,29 +348,43 @@ function spitter.new(cfg, deps)
 			entry.cooldown = cfg.losRetry
 			return
 		end
+		entry.kind = nextKind(npc, entry)
 		entry.windup, entry.height = cfg.windup, height
 		state.gap = cfg.minGap
 		aimAt(entry, x, y, px, py)
 		hold(npc, entry, x, y)
+		notify('onWindup', x, y, npc, entry.kind)
 	end
 
 	local function fire(npc, entry, x, y, damageMult)
 		release(npc, entry)
 		entry.cooldown = cfg.cooldown + entry.offset
+		local kind = entry.kind or 'arm'
+		if kind == 'arm' then entry.thrownAt, entry.stage = state.time, nil end
 		-- Départ au centre du zombie : le premier raycast couvre aussi le trajet
 		-- jusqu'à la bouche, un tir collé à un mur ne le traverse pas.
 		state.projectiles[#state.projectiles + 1] = {
 			actor = npc, x = x, y = y, startX = x, startY = y,
 			dirX = entry.dirX, dirY = entry.dirY, height = entry.height,
-			travelled = 0, lead = cfg.mouthOffset, damageMult = damageMult,
+			travelled = 0, lead = cfg.mouthOffset, damageMult = damageMult, kind = kind,
+			sprite = nil,
 		}
+		if kind == 'arm' and type(deps.armSprite) == 'function' then
+			local ok, sprite = pcall(deps.armSprite, npc)
+			if ok then state.projectiles[#state.projectiles].sprite = sprite end
+		end
 		state.totalSpits = state.totalSpits + 1
-		notify('onSpit', entry.x, entry.y, npc)
+		notify('onSpit', entry.x, entry.y, npc, kind)
 	end
 
 	local function updateSpitter(npc, entry, dt, ctx, px, py, damageMult)
 		local x, y = centerOf(npc)
 		if not x then return release(npc, entry) end
+		local arm = armState(entry)
+		if type(arm) == 'number' and not entry.stage then
+			entry.stage = arm
+			notify('onRegrow', x, y, npc)
+		end
 		if not entry.windup then
 			entry.cooldown = math.max(0, entry.cooldown - dt)
 			if entry.cooldown <= 0 then tryStart(npc, entry, x, y, px, py, ctx) end
@@ -348,8 +404,24 @@ function spitter.new(cfg, deps)
 		if #state.splashes >= cfg.maxSplashes then table.remove(state.splashes, 1) end
 		state.splashes[#state.splashes + 1] = {
 			x = x, y = y, age = 0, angle = math.atan2(shot.dirY, shot.dirX),
+			kind = shot.kind, sprite = shot.sprite,
+			spin = shot.travelled,
 		}
-		notify('onSplash', x, y, reason)
+		notify('onSplash', x, y, reason, shot.kind)
+		-- la grappe qui manque son coup s'étale : il reste dangereux de marcher dessus
+		if shot.kind == 'bunch' and reason ~= 'player' and cfg.carpetTime > 0 then
+			if #state.carpets >= cfg.maxSplashes then table.remove(state.carpets, 1) end
+			state.carpets[#state.carpets + 1] = { x = x, y = y, age = 0, shot = shot }
+			notify('onCarpet', x, y)
+		end
+	end
+
+	local function strike(shot, x, y)
+		local damage = hurt(state.player, shot)
+		if damage > 0 then
+			state.totalHits = state.totalHits + 1
+			notify('onHit', x, y, shot.actor, damage)
+		end
 	end
 
 	--- Avance un projectile. Retourne false quand il doit disparaître.
@@ -370,11 +442,7 @@ function spitter.new(cfg, deps)
 		shot.travelled = shot.travelled + distance
 		if hitX then
 			splash(shot, hitX, hitY, 'player')
-			local damage = hurt(ctx.player, shot)
-			if damage > 0 then
-				state.totalHits = state.totalHits + 1
-				notify('onHit', hitX, hitY, shot.actor, damage)
-			end
+			strike(shot, hitX, hitY)
 			return false
 		end
 		if wallX or shot.travelled >= cfg.maxFlight then
@@ -400,7 +468,28 @@ function spitter.new(cfg, deps)
 		for i = #state.splashes, 1, -1 do
 			local s = state.splashes[i]
 			s.age = s.age + dt
-			if s.age >= cfg.splashTime then table.remove(state.splashes, i) end
+			local life = s.kind == 'arm' and math.max(cfg.restTime, cfg.splashTime) or cfg.splashTime
+			if s.age >= life then table.remove(state.splashes, i) end
+		end
+	end
+
+	--- Le tapis blesse une fois qui marche dessus, puis s'épuise.
+	local function updateCarpets(dt, ctx, px, py)
+		for i = #state.carpets, 1, -1 do
+			local c = state.carpets[i]
+			c.age = c.age + dt
+			if c.age >= cfg.carpetTime then
+				table.remove(state.carpets, i)
+			elseif not c.spent and c.age >= cfg.carpetDelay and px and isTargetable(ctx.player) then
+				local dx, dy = px - c.x, py - c.y
+				if dx * dx + dy * dy <= cfg.hitRadius * cfg.hitRadius then
+					c.spent = true
+					-- un mur entre les deux : rien
+					local ok, wall = raycast(ctx.player, c.x - c.shot.dirX, c.y - c.shot.dirY, px, py,
+						c.shot.height, ctx.world)
+					if ok and not wall then strike(c.shot, c.x, c.y) end
+				end
+			end
 		end
 	end
 
@@ -419,6 +508,7 @@ function spitter.new(cfg, deps)
 		updateSplashes(dt)
 
 		local player = ctx.player
+		state.player = player
 		if not player then
 			cancelAll()
 			return
@@ -448,6 +538,15 @@ function spitter.new(cfg, deps)
 		end
 		-- En dernier : un tir qui vient de partir quitte la bouche dès cette frame.
 		updateProjectiles(dt, ctx, px, py)
+		updateCarpets(dt, ctx, canTarget and px or nil, py)
+	end
+
+	--- Le bras de ce zombie : nil (les deux), 'gone' ou le stade de repousse 1..3 ; et la
+	-- sorte du lancer en cours ou du dernier ('arm' ou 'bunch').
+	function api:armState(npc)
+		local entry = npc ~= nil and state.spitters[npc] or nil
+		if not entry then return nil end
+		return armState(entry), entry.kind
 	end
 
 	--- Le zombie prépare-t-il un tir ? L'appelant ne doit alors pas le relancer.
@@ -465,56 +564,211 @@ function spitter.new(cfg, deps)
 		g.circle('fill', x, y, radius, 20)
 	end
 
-	--- Goutte : halo additif, contour sombre, corps acide et cœur très clair.
-	local function drawDrop(g, x, y, radius, glow)
-		local c = spitter.COLORS
-		g.setBlendMode('add', 'alphamultiply')
-		disc(g, c.halo, 0.16 * glow, x, y, radius * 3.4)
-		disc(g, c.halo, 0.30 * glow, x, y, radius * 2.1)
-		g.setBlendMode('alpha', 'alphamultiply')
-		disc(g, c.rim, 0.85, x, y, radius + 1.2)
-		disc(g, c.body, 1, x, y, radius)
-		disc(g, c.core, 1, x, y, radius * 0.55)
+	local floor, cos, sin = math.floor, math.cos, math.sin
+
+	local function pixel(g, color, alpha, x, y)
+		g.setColor(color[1], color[2], color[3], 255 * alpha)
+		g.rectangle('fill', floor(x + 0.5), floor(y + 0.5), 1, 1)
 	end
 
+	--- Un chapeau de la famille fongique, au pixel du monde.
+	local function cap(g, shape, x, y, alpha, variant)
+		x, y = floor(x + 0.5), floor(y + 0.5)
+		kit.stamp(shape, x, y, function(px, py, key)
+			pixel(g, kit.color(key, variant or 1), alpha, px, py)
+		end)
+	end
+
+	--- Grappe de polypores arrachée : trois chapeaux, des lambeaux, qui roulent sur eux-mêmes.
+	local CLUSTER = { { 'big', 0, 0 }, { 'mid', 3.6, 0.6 }, { 'mid', 3.2, 2.5 }, { 'bud', 3.8, 4.1 },
+		{ 'bud', 2.6, 5.2 } }
+	local function cluster(g, x, y, turn, scale, alpha)
+		local c = spitter.COLORS
+		for i = 1, 5 do -- la racine déchirée
+			local a, d = turn + 1.6 + (i % 3 - 1) * 0.4, (2 + i) * scale
+			pixel(g, i % 2 == 0 and c.ichor or c.ichorDark, alpha, x + cos(a) * d, y + sin(a) * d)
+		end
+		for i = #CLUSTER, 1, -1 do
+			local part = CLUSTER[i]
+			local a = turn + part[3]
+			cap(g, part[1], x + cos(a) * part[2] * scale, y + sin(a) * part[2] * scale, alpha)
+		end
+	end
+
+	--- Le bras arraché, à plat : épaule (chair, champignons) à gauche, main à droite.
+	local ARM = { { -8, 0, 'ichorDark' }, { -7, -1, 'bone' }, { -7, 1, 'ichor' }, { -6, 0, 'bone' } }
+	for u = -5, 6 do
+		ARM[#ARM + 1] = { u, -2, 'rim' }
+		ARM[#ARM + 1] = { u, -1, 'skin' }
+		ARM[#ARM + 1] = { u, 0, 'skin' }
+		ARM[#ARM + 1] = { u, 1, 'rim' }
+	end
+	for _, finger in ipairs({ { 7, -2 }, { 8, -3 }, { 7, 0 }, { 9, 0 }, { 8, 0 }, { 7, 1 }, { 8, 2 } }) do
+		ARM[#ARM + 1] = { finger[1], finger[2], 'skin' }
+	end
+	local function severedArm(g, x, y, turn, sprite, alpha)
+		if sprite and sprite.texture and sprite.quad and g.draw then
+			g.setColor(255, 255, 255, 255 * alpha)
+			g.draw(sprite.texture, sprite.quad, x, y, turn, 1, 1, sprite.w / 2, sprite.h / 2)
+		else
+			local ca, sa = cos(turn), sin(turn)
+			for _, p in ipairs(ARM) do
+				pixel(g, spitter.COLORS[p[3]], alpha, x + p[1] * ca - p[2] * sa, y + p[1] * sa + p[2] * ca)
+			end
+		end
+		-- les champignons qui le colonisaient partent avec lui
+		cap(g, 'mid', x - cos(turn) * 5, y - sin(turn) * 5, alpha)
+		cap(g, 'bud', x + sin(turn) * 3, y - cos(turn) * 3, alpha)
+	end
+
+	--- Annonce au-dessus de la pose (scripts/zombie_anim.lua). Bras : le sang gicle de
+	-- l'épaule qu'il arrache. Grappe : elle gonfle au-dessus de sa tête, dans les spores.
+	-- L'éclat final, commun, annonce que la visée est figée.
 	local function drawWindup(g, entry)
+		local c = spitter.COLORS
 		local progress = math.max(0, math.min(1, 1 - entry.windup / cfg.windup))
-		-- La pulsation s'accélère ; l'éclat final annonce que la visée est figée.
-		local pulse = 1 + 0.14 * math.sin(progress * progress * 40)
 		local locked = entry.windup <= cfg.aimLock
-		drawDrop(g, entry.x, entry.y, (1.5 + 5.5 * progress) * pulse,
-			locked and 1.8 or 0.4 + 0.8 * progress)
+		local cx, cy = entry.x - entry.dirX * cfg.mouthOffset, entry.y - entry.dirY * cfg.mouthOffset
+		if entry.kind == 'bunch' then
+			local x, y = cx + entry.dirX * 6, cy + entry.dirY * 6
+			g.setBlendMode('add', 'alphamultiply')
+			disc(g, c.spore, 0.10 + 0.14 * progress, x, y, 7 + 9 * progress)
+			g.setBlendMode('alpha', 'alphamultiply')
+			if progress > 0.3 then cluster(g, x, y, state.time * 1.5, 0.4 + 0.6 * progress, 1) end
+			for i = 1, 8 do -- spores aspirées vers la grappe
+				local a = i * GOLDEN * 2 * math.pi + state.time
+				local d = 5 + 13 * (1 - (progress * 2 + i * GOLDEN) % 1)
+				pixel(g, c.spore, 0.9, x + cos(a) * d, y + sin(a) * d)
+			end
+		else
+			local sx, sy = cx - entry.dirY * 7, cy + entry.dirX * 7 -- épaule droite
+			if progress > 0.25 then
+				local out = math.atan2(entry.dirX, -entry.dirY)
+				for i = 1, 9 do
+					local t = (state.time * 2.2 + i * GOLDEN) % 1
+					local a = out + ((i * GOLDEN) % 1 - 0.5) * 1.8
+					disc(g, i % 3 == 0 and c.ichorLight or c.ichor, 1 - t,
+						sx + cos(a) * (2 + 12 * t), sy + sin(a) * (2 + 12 * t), 1.4 * (1 - t * 0.6))
+				end
+			end
+		end
+		if locked then
+			g.setBlendMode('add', 'alphamultiply')
+			disc(g, c.toxin, 0.35, entry.x, entry.y, 6)
+			g.setBlendMode('alpha', 'alphamultiply')
+			disc(g, c.rim, 0.8, entry.x, entry.y, 2.6)
+			disc(g, c.toxin, 1, entry.x, entry.y, 1.6)
+		end
 	end
 
 	local function drawProjectile(g, shot)
 		local c = spitter.COLORS
-		-- Traîne de gouttelettes, jamais en arrière de la bouche.
-		for i = 4, 1, -1 do
-			local back = 4 + i * 5
+		local arm = shot.kind ~= 'bunch'
+		-- sillage, jamais en arrière du point de départ
+		for i = 9, 1, -1 do
+			local back = 3 + i * 4
 			if back < shot.travelled - cfg.mouthOffset then
-				local sway = math.sin(state.time * 22 + i * 1.7) * 1.6
-				disc(g, c.body, 0.75 - i * 0.14,
-					shot.x - shot.dirX * back - shot.dirY * sway,
-					shot.y - shot.dirY * back + shot.dirX * sway, 4.2 - i * 0.7)
+				local sway = sin((shot.travelled - back) * 0.14 + i) * (arm and 3.5 or 2)
+				local x = shot.x - shot.dirX * back - shot.dirY * sway
+				local y = shot.y - shot.dirY * back + shot.dirX * sway
+				local fade = 1 - i * 0.09
+				if arm and i % 2 == 1 then -- sang vert
+					disc(g, c.ichorDark, fade, x, y, 2.6 - i * 0.18)
+					disc(g, c.ichorLight, fade, x - 0.5, y - 0.5, 1)
+				else                       -- spores
+					pixel(g, c.spore, fade, x, y)
+					pixel(g, kit.color('pale'), fade, x + sway * 0.6, y - sway * 0.4)
+					if not arm then disc(g, c.spore, fade * 0.25, x, y, 3.5) end
+				end
 			end
 		end
-		drawDrop(g, shot.x, shot.y, 5.5 + 0.7 * math.sin(state.time * 26), 1.2)
+		-- halo sombre puis clair : il se détache de toute scène
+		g.setBlendMode('add', 'alphamultiply')
+		disc(g, c.spore, 0.14, shot.x, shot.y, 14)
+		g.setBlendMode('alpha', 'alphamultiply')
+		disc(g, c.rim, 0.35, shot.x, shot.y, 8)
+		if arm then
+			severedArm(g, shot.x, shot.y, shot.travelled * 0.11, shot.sprite, 1)
+		else
+			cluster(g, shot.x, shot.y, shot.travelled * 0.06, 1, 1)
+		end
 	end
 
+	--- Bras : gerbe verte, puis il reste là, inerte. Grappe : nuage de spores qui roule.
 	local function drawSplash(g, s)
 		local c = spitter.COLORS
 		local p = math.max(0, math.min(1, s.age / cfg.splashTime))
 		local fade, spread = 1 - p, 1 - (1 - p) * (1 - p)
-		g.setBlendMode('add', 'alphamultiply')
-		disc(g, c.halo, 0.45 * fade, s.x, s.y, 10 + 16 * spread)
-		g.setBlendMode('alpha', 'alphamultiply')
-		disc(g, c.body, 0.8 * fade, s.x, s.y, 7 * (1 - 0.4 * p))
-		for i = 1, 7 do
-			local angle = s.angle + i * 2 * math.pi / 7
-			local reach = (10 + (i * GOLDEN) % 1 * 14) * spread
-			disc(g, i % 2 == 0 and c.core or c.body, fade,
-				s.x + math.cos(angle) * reach, s.y + math.sin(angle) * reach,
-				2.6 * (1 - 0.6 * p))
+		if s.kind == 'bunch' then
+			for i = 1, 11 do
+				local a = s.angle + i * GOLDEN * 2 * math.pi
+				local d = (i == 1 and 0 or 5 + (i * GOLDEN) % 1 * 11) * spread
+				local x, y = s.x + cos(a) * d, s.y + sin(a) * d
+				disc(g, i % 3 == 0 and kit.color('rim') or c.spore, 0.42 * fade, x, y, 4 + 6 * spread)
+			end
+			for i = 1, 14 do
+				local a = s.angle - i * GOLDEN * 2 * math.pi
+				local d = (8 + (i * GOLDEN) % 1 * 18) * spread
+				pixel(g, kit.color(i % 2 == 0 and 'pale' or 'cap'), fade, s.x + cos(a) * d, s.y + sin(a) * d)
+			end
+			return
+		end
+		local rest = math.max(0, math.min(1, (cfg.restTime - s.age) / 0.6))
+		severedArm(g, s.x, s.y, (s.spin or 0) * 0.11, s.sprite, rest)
+		if p >= 1 then return end
+		for i = 1, 9 do
+			local a = s.angle + i * 2 * math.pi / 9
+			local reach = (7 + (i * GOLDEN) % 1 * 13) * spread
+			disc(g, i % 3 == 0 and c.ichorLight or c.ichor, fade,
+				s.x + cos(a) * reach, s.y + sin(a) * reach, 2.6 * (1 - 0.6 * p))
+			pixel(g, c.spore, fade, s.x + cos(a + 0.3) * reach * 1.3, s.y + sin(a + 0.3) * reach * 1.3)
+		end
+	end
+
+	--- Tapis fongique : mycélium et chapeaux dans le rayon qui blesse, cerné d'un liseré
+	-- toxique qui bat. Liseré éteint : il a déjà blessé, ou il se fane.
+	local function drawCarpet(g, carpet)
+		local c = spitter.COLORS
+		local r = cfg.hitRadius
+		local grow = math.min(1, carpet.age / math.max(0.01, cfg.carpetDelay))
+		local fade = math.min(1, (cfg.carpetTime - carpet.age) / 0.5)
+		if fade <= 0 then return end
+		local variant = carpet.spent and 2 or 1
+		disc(g, c.rim, 0.45 * fade, carpet.x, carpet.y, r * grow)
+		disc(g, kit.color('shadow'), 0.55 * fade, carpet.x, carpet.y, r * grow * 0.8)
+		for i = 1, 16 do -- filaments
+			local a = i * 2 * math.pi / 16
+			for d = 2, floor(r * grow), 2 do
+				local wobble = a + sin(d * 0.7 + i) * 0.14
+				pixel(g, kit.color('thread', variant), fade, carpet.x + cos(wobble) * d,
+					carpet.y + sin(wobble) * d)
+			end
+		end
+		for i = 1, 11 do
+			local a, d = i * GOLDEN * 2 * math.pi, math.sqrt((i - 0.5) / 11) * (r - 3) * grow
+			cap(g, i % 4 == 1 and 'mid' or 'bud', carpet.x + cos(a) * d, carpet.y + sin(a) * d,
+				fade, variant)
+		end
+		if not carpet.spent then
+			local beat = 0.6 + 0.4 * sin(state.time * 9)
+			g.setBlendMode('add', 'alphamultiply')
+			disc(g, c.toxin, 0.07 * fade * beat, carpet.x, carpet.y, r * grow)
+			g.setBlendMode('alpha', 'alphamultiply')
+			for i = 1, 64 do -- liseré en tirets, deux pixels d'épaisseur
+				local a = i * 2 * math.pi / 64 + state.time * 0.6
+				if i % 8 < 5 then
+					for d = 0, 1 do
+						pixel(g, c.toxin, fade * (0.55 + 0.45 * beat), carpet.x + cos(a) * (r * grow - d),
+							carpet.y + sin(a) * (r * grow - d))
+					end
+				end
+			end
+			for i = 1, 6 do -- spores qui montent
+				local t = (state.time * 0.8 + i * GOLDEN) % 1
+				local a = i * GOLDEN * 2 * math.pi
+				pixel(g, c.spore, fade * (1 - t), carpet.x + cos(a) * r * 0.6,
+					carpet.y + sin(a) * r * 0.6 - 9 * t)
+			end
 		end
 	end
 
@@ -522,7 +776,7 @@ function spitter.new(cfg, deps)
 	-- liste de rendu : une erreur désactive le dessin, update() fera le retrait.
 	function api:drawFrame()
 		if not state.applied or state.failed then return false end
-		if #state.projectiles == 0 and #state.splashes == 0
+		if #state.projectiles == 0 and #state.splashes == 0 and #state.carpets == 0
 			and next(state.spitters) == nil then return false end
 		local g = (deps.love or love).graphics
 		local shader, blend, alphaMode = nil, 'alpha', 'alphamultiply'
@@ -531,6 +785,7 @@ function spitter.new(cfg, deps)
 			if g.getBlendMode then blend, alphaMode = g.getBlendMode() end
 			g.setShader()
 			g.setBlendMode('alpha', 'alphamultiply')
+			for _, carpet in ipairs(state.carpets) do drawCarpet(g, carpet) end
 			for _, s in ipairs(state.splashes) do drawSplash(g, s) end
 			for _, entry in pairs(state.spitters) do
 				if entry.windup then drawWindup(g, entry) end
@@ -545,7 +800,7 @@ function spitter.new(cfg, deps)
 		if shader then pcall(g.setShader, shader) else pcall(g.setShader) end
 		if not ok then
 			state.failed = true
-			report('dessin impossible, crachats désactivés : ' .. tostring(err))
+			report('dessin impossible, lancers désactivés : ' .. tostring(err))
 			return false
 		end
 		return true

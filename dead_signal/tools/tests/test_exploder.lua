@@ -618,7 +618,7 @@ end)
 
 local function graphics(calls)
 	local g = {}
-	for _, name in ipairs({ 'setColor', 'setBlendMode', 'setLineWidth', 'setShader' }) do
+	for _, name in ipairs({ 'setColor', 'setBlendMode', 'setLineWidth', 'setShader', 'line', 'rectangle' }) do
 		g[name] = function(...) calls[#calls + 1] = { name, ... } end
 	end
 	g.circle = function(mode, x, y, radius)
@@ -631,7 +631,7 @@ local function graphics(calls)
 	return g
 end
 
-T.test('rendu : rien sans mèche ; allumée, braise et cercle du rayon, état restitué', function()
+T.test('rendu : rien sans mèche ; allumée, sac de spores et cercle du rayon, état restitué', function()
 	local env = harness()
 	local calls = {}
 	env.api:configure(nil, { love = { graphics = graphics(calls) } })
@@ -645,7 +645,8 @@ T.test('rendu : rien sans mèche ; allumée, braise et cercle du rayon, état re
 	local radius, fill = false, false
 	for _, call in ipairs(calls) do
 		if call[1] == 'circle' then
-			T.assertEqual(call[3], 60)
+			-- les cloques du sac sont posées autour du centre ; les cercles du souffle, dessus
+			if call[2] == 'line' then T.assertEqual(call[3], 60) end
 			if call[2] == 'line' and call[5] == config.exploder.radius then radius = true end
 			if call[2] == 'fill' then fill = true end
 		end

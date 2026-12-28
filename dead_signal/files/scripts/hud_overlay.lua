@@ -78,6 +78,24 @@ hud_overlay.PANEL_ORDER = { 'days', 'base', 'guide' }
 hud_overlay.panels = {}
 function hud_overlay.setPanel(id, fn) hud_overlay.panels[id] = fn end
 
+-- Posées par hud.lua : le mode Zombie est-il actif, le joueur est-il mort ?
+hud_overlay.zombieProbe, hud_overlay.deadProbe = nil, nil
+
+local function probe(fn)
+	if not fn then return false end
+	local ok, value = pcall(fn)
+	return ok and value == true
+end
+
+function hud_overlay.isZombie() return probe(hud_overlay.zombieProbe) end
+function hud_overlay.isDead() return probe(hud_overlay.deadProbe) end
+
+--- Réglages du mode Zombie (config.hud.zombie).
+function hud_overlay.zombieOptions()
+	local ok, config = pcall(require, 'scripts/config')
+	return ok and config.hud and config.hud.zombie or {}
+end
+
 --- Majuscules avec accents latins (string.upper ne traite que l'ASCII).
 function hud_overlay.upper(text)
 	local s = tostring(text):upper()
@@ -112,6 +130,10 @@ function hud_overlay.new(deps)
 	local function renderer() return deps.layerRenderer or layerRenderer end
 	local function fontsAPI() return deps.fonts or fonts end
 	local function gameAPI() return deps.game or game end
+	local function zombie()
+		if deps.zombie ~= nil then return deps.zombie end
+		return hud_overlay.isZombie()
+	end
 
 	local state = {
 		applied = false, layer = nil, renderer = nil,
@@ -282,7 +304,11 @@ function hud_overlay.new(deps)
 		local x = math.max(w * hud_overlay.LAYOUT.clusterX, hud_overlay.leftInset or 0)
 		local iconSize = hud_overlay.ICON_SIZE * math.max(1, math.floor(h / 1080 + 0.5))
 		local hasIcons = icons() ~= nil
-		for _, row in ipairs(rows(state.model)) do
+		local list = rows(state.model)
+		if zombie() and not hud_overlay.zombieOptions().counters then
+			list = state.model.countdown and list or {} -- l'annonce de la vague reste
+		end
+		for _, row in ipairs(list) do
 			local main = font(row.role or 'value')
 			local small = font('label')
 			local color = hud_overlay.COLORS[row.color or 'text']
@@ -309,12 +335,26 @@ function hud_overlay.new(deps)
 	local function drawMessage(w, h, alpha, outline)
 		local msg = state.message
 		local color = hud_overlay.COLORS[msg.danger and 'danger' or 'text']
-		local big, small = font('message'), font('sub')
+		local quiet = zombie()
+		-- Mode Zombie : en bas, plus petit, hors de la zone d'action.
+		local big, small = font(quiet and 'sub' or 'message'), font(quiet and 'label' or 'sub')
+		local lines, height = {}, 0
+		local function add(text, f, c)
+			for line in tostring(text or ''):gmatch('[^\n]+') do
+				lines[#lines + 1] = { line, f, c }
+				height = height + f:getHeight() + 3 * outline
+			end
+		end
+		add(msg.title, big, color)
+		add(msg.sub, small, hud_overlay.COLORS.dim)
 		local y = h * hud_overlay.LAYOUT.messageY
-		drawText(msg.title, (w - big:getWidth(msg.title)) / 2, y, big, color, alpha, outline)
-		if msg.sub then
-			drawText(msg.sub, (w - small:getWidth(msg.sub)) / 2,
-				y + big:getHeight() + 3 * outline, small, hud_overlay.COLORS.dim, alpha, outline)
+		if quiet then
+			alpha = alpha * 0.85
+			y = math.min(h * (hud_overlay.zombieOptions().messageY or 0.84), h * 0.97 - height)
+		end
+		for _, l in ipairs(lines) do
+			drawText(l[1], (w - l[2]:getWidth(l[1])) / 2, y, l[2], l[3], alpha, outline)
+			y = y + l[2]:getHeight() + 3 * outline
 		end
 	end
 
@@ -384,6 +424,11 @@ function hud_overlay.new(deps)
 
 	local function drawHurt(w, h, alpha)
 		if state.hurtFailed or alpha <= 0 then return end
+		-- Mode Zombie : le sang de la visière (gasmask_view) dit la blessure, pas de second rouge.
+		if zombie() then
+			local ok, config = pcall(require, 'scripts/config')
+			if not (ok and config.gasmask and config.gasmask.enabled == false) then return end
+		end
 		local ok, err = pcall(function()
 			local g = loveAPI().graphics
 			state.hurtMesh = state.hurtMesh or g.newMesh(
@@ -520,7 +565,14 @@ function hud_overlay.new(deps)
 		local previousFont = g.getFont and g.getFont() or nil
 		local ok, err = pcall(function()
 			if g.setBlendMode then g.setBlendMode('alpha', 'alphamultiply') end
-			drawInfection('drawVeil', w, h, state.veilAlpha * state.screenAlpha, outline, now)
+			local quiet = zombie()
+			local gauges = not quiet or hud_overlay.zombieOptions().gauges == true
+			local counters = not quiet or hud_overlay.zombieOptions().counters == true
+			-- Mode Zombie : la contamination se lit sur les bords de l'écran, pas sur une jauge.
+			drawInfection('drawVeil', w, h, state.veilAlpha * state.screenAlpha * (quiet and 0.45 or 1), outline, now)
+			if not gauges then
+				drawInfection('drawSickness', w, h, state.infectionAlpha * state.screenAlpha, outline, now)
+			end
 			drawHurt(w, h, state.hurtAlpha * state.screenAlpha)
 			-- Les jours et nuits disent déjà la vague et les infectés : pas de doublon.
 			-- Pendant la horde des égouts, son compteur suffit.
@@ -531,19 +583,21 @@ function hud_overlay.new(deps)
 				drawEscape(w, h, state.screenAlpha, outline)
 			end
 			drawPanel(w, h, state.screenAlpha, outline)
-			if state.tally then
+			if state.tally and counters then
 				drawTally(w, h, state.tally.alpha * state.screenAlpha, outline)
 			end
 			if state.message and state.message.alpha > 0 then
 				drawMessage(w, h, state.message.alpha * state.screenAlpha, outline)
 			end
-			if state.ammoAlpha > 0 then
+			if state.ammoAlpha > 0 and gauges then
 				drawAmmo(w, h, state.ammoAlpha * state.screenAlpha, outline)
 			end
-			if state.battery and state.batteryAlpha > 0 then
+			if state.battery and state.batteryAlpha > 0 and gauges then
 				drawBattery(w, h, state.batteryAlpha * state.screenAlpha, outline)
 			end
-			drawInfection('drawGauge', w, h, state.infectionAlpha * state.screenAlpha, outline, now)
+			if gauges then
+				drawInfection('drawGauge', w, h, state.infectionAlpha * state.screenAlpha, outline, now)
+			end
 			if state.card and state.card.alpha > 0 then
 				drawCard(w, h, state.card.alpha * state.screenAlpha, outline)
 			end
@@ -583,6 +637,7 @@ function hud_overlay.new(deps)
 	-- que l'appelant utilise son repli.
 	function api:message(text, duration, options)
 		if not api:isApplied() then return false end
+		if hud_overlay.isDead() then return true end -- rien sur l'écran de mort
 		options = options or {}
 		local title, sub = hud_overlay.splitMessage(text)
 		title = hud_overlay.upper(title)
@@ -592,6 +647,12 @@ function hud_overlay.new(deps)
 		state.queue[#state.queue + 1] = { title = title, sub = sub, alpha = 0,
 			remaining = duration or 3, danger = options.danger == true }
 		return true
+	end
+
+	--- À la mort : ni message ni fiche sur l'écran de fin.
+	function api:clear()
+		state.message, state.queue, state.card = nil, {}, nil
+		state.ammoHold, state.ammoAlpha = 0, 0
 	end
 
 	function api:ammoAlert(duration)

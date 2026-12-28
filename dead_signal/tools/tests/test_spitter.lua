@@ -86,6 +86,9 @@ local function harness(options)
 		env.circles[#env.circles + 1] = { x = x, y = y, radius = radius,
 			color = g.color, blend = g.blend, shader = g.shader }
 	end
+	function g.rectangle()
+		if env.failDraw then error('rectangle casse') end
+	end
 	env.graphics = g
 
 	local function recorder(name)
@@ -442,7 +445,7 @@ T.test('pause : dt = 0 fige préparation, projectile et éclaboussure', function
 	local age = env.api:getState().splashes[1].age
 	for _ = 1, 200 do env.step(0) end
 	T.assertEqual(env.api:getState().splashes[1].age, age)
-	env.run(0.5)
+	env.run(2.6) -- le bras reste au sol restTime avant de disparaître
 	T.assertEqual(#env.api:getState().splashes, 0)
 	-- Cracheur prêt : la pause ne doit pas non plus lancer une préparation.
 	env.player.x = 2000
@@ -458,25 +461,19 @@ end)
 -- Rendu et cycle de vie
 -- ---------------------------------------------------------------------------
 
-T.test('rendu : goutte croissante à la bouche, puis projectile en coordonnées monde', function()
+T.test('rendu : annonce qui mène à la main, puis projectile en coordonnées monde', function()
 	local env = harness()
 	local npc = env.spawn(0, 0)
 	T.assertEqual(#env.circles, 0)
 	env.waitWindup(npc)
-	local function widest()
-		local r = 0
-		for _, c in ipairs(env.circles) do r = math.max(r, c.radius) end
-		return r
-	end
-	local small = widest()
-	T.assertTrue(small > 0)
-	T.assertNear(env.circles[1].x, 13, 1e-6)
-	env.run(0.5)
-	T.assertTrue(widest() > small * 2, 'la goutte grossit')
+	env.run(0.5) -- visée figée : l'éclat à 13 px devant lui
+	T.assertNear(env.circles[#env.circles].x, 13, 1e-6)
 	env.waitFor(function() return #env.api:getState().projectiles == 1 end, 1, 'tir')
 	local shot = env.api:getState().projectiles[1]
 	T.assertTrue(shot.x >= 13, 'le tir part de la bouche, pas du centre')
-	T.assertEqual(env.circles[1].x, shot.x)
+	local found = false
+	for _, c in ipairs(env.circles) do found = found or math.abs(c.x - shot.x) < 1e-6 end
+	T.assertTrue(found, 'halo du projectile')
 end)
 
 T.test('rendu : priorité 1000000.2, couleur, shader et mélange restaurés', function()
@@ -484,6 +481,7 @@ T.test('rendu : priorité 1000000.2, couleur, shader et mélange restaurés', fu
 	local npc = env.spawn(0, 0)
 	T.assertEqual(env.renderer.priorities[env.api:getState().object], 1000000.2)
 	env.waitWindup(npc)
+	env.run(0.3)
 	T.assertTrue(#env.circles > 0)
 	T.assertEqual(env.circles[1].shader, nil, 'dessin sans le shader du jeu')
 	T.assertEqual(env.graphics.shader, 'shader du jeu')
@@ -498,7 +496,7 @@ T.test('erreur de dessin : état restauré, retrait hors rendu, crachats coupés
 	env.renderer:add({ draw = function() env.afterDrawn = true end }, 950000)
 	env.waitWindup(npc)
 	env.failDraw, env.afterDrawn = true, false
-	env.step()
+	env.waitFor(function() return env.api:getState().failed end, 1, 'dessin en erreur')
 	T.assertTrue(env.afterDrawn, 'les objets suivants sont dessinés')
 	T.assertEqual(env.renderer.renderOrder[0], 2, 'aucun retrait pendant le rendu')
 	T.assertEqual(env.graphics.shader, 'shader du jeu')
@@ -569,6 +567,85 @@ T.test('singleton : même instance, réglages complétés', function()
 	local first = spitter.get()
 	T.assertEqual(spitter.get({ cooldown = 9 }, { onSpit = function() end }), first)
 	T.assertEqual(spitter.DEFAULTS.cooldown, 2.6, 'les valeurs par défaut restent intactes')
+end)
+
+-- ---------------------------------------------------------------------------
+-- Les deux lancers
+-- ---------------------------------------------------------------------------
+
+--- Attend le prochain départ et rend le projectile.
+local function nextShot(env)
+	local before = env.api:getState().totalSpits
+	env.waitFor(function() return env.api:getState().totalSpits > before end, 12, 'tir')
+	local shots = env.api:getState().projectiles
+	return shots[#shots]
+end
+
+T.test('bras et grappe alternent ; manchot, puis le bras repousse', function()
+	local env = harness()
+	env.player.health = 1e6
+	local npc = env.spawn(0, 0)
+	T.assertEqual(nextShot(env).kind, 'arm')
+	T.assertEqual(env.api:armState(npc), 'gone')
+	env.run(3.3)
+	T.assertEqual(env.api:armState(npc), 1, 'les champignons repoussent')
+	T.assertEqual(nextShot(env).kind, 'bunch')
+	env.run(2)
+	T.assertEqual(env.api:armState(npc), nil, 'bras refait avant le lancer suivant')
+	T.assertEqual(nextShot(env).kind, 'arm')
+end)
+
+T.test('un zombie amputé ne jette que des grappes', function()
+	local env = harness()
+	local npc = env.spawn(0, 0)
+	npc.__dsMaim = 'armL'
+	T.assertEqual(nextShot(env).kind, 'bunch')
+	T.assertEqual(env.api:armState(npc), nil)
+end)
+
+--- Une grappe qui manque le joueur et s'étale contre un mur.
+local function carpet(options)
+	local env = harness(options)
+	local npc = env.spawn(0, 0)
+	npc.__dsMaim = 'armL'
+	env.walls = { { x = 260, y1 = -100, y2 = 100 } }
+	env.waitWindup(npc)
+	env.run(0.55)
+	env.player.y = 60
+	env.waitFor(function() return #env.api:getState().splashes == 1 end, 3, 'impact')
+	npc.dead = true
+	return env, env.api:getState().carpets[1]
+end
+
+T.test('tapis de la grappe : toxique au même rayon, une seule blessure par lancer', function()
+	local env, c = carpet()
+	env.run(0.5)
+	T.assertEqual(#env.damage, 0, 'à côté : rien')
+	env.player.x, env.player.y = c.x - 10, c.y
+	env.run(1)
+	T.assertEqual(#env.damage, 1)
+	T.assertEqual(env.damage[1].damage, 10)
+	env.run(3)
+	T.assertEqual(#env.api:getState().carpets, 0, 'il se fane')
+end)
+
+T.test('tapis : pas avant d\'être étalé ; carpetTime nul : aucun tapis', function()
+	local env, c = carpet()
+	env.player.x, env.player.y = c.x - 10, c.y
+	env.step()
+	T.assertEqual(#env.damage, 0)
+	env = carpet({ cfg = { carpetTime = 0 } })
+	T.assertEqual(#env.api:getState().carpets, 0)
+end)
+
+T.test('le bras ne laisse pas de zone', function()
+	local env = harness()
+	env.spawn(0, 0)
+	env.walls = { { x = 260, y1 = -100, y2 = 100 } }
+	env.waitFor(function() return #env.api:getState().projectiles == 1 end, 3, 'tir')
+	env.player.y = 60
+	env.waitFor(function() return #env.api:getState().splashes == 1 end, 3, 'impact')
+	T.assertEqual(#env.api:getState().carpets, 0)
 end)
 
 os.exit(T.run() and 0 or 1)

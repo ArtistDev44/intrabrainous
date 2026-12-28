@@ -143,7 +143,7 @@ end
 T.test('largage : deux boîtes du jeu, côte à côte, rien de donné à distance', function()
 	start(10, 2)
 	supply()
-	T.assertEqual(onGround(PISTOL), 24)
+	T.assertEqual(onGround(PISTOL), 36)
 	T.assertEqual(onGround(SHOTGUN), 6)
 	T.assertTrue(boxes[1].placed and boxes[2].placed)
 	T.assertTrue(math.abs(boxes[1].x - boxes[2].x) >= 8, 'les deux se voient')
@@ -171,7 +171,7 @@ T.test('jeu et mod dans la même image, dans les deux ordres : total inchangé',
 			start(reserve, 22)
 			supply()
 			px = 100
-			local before = reserve + 24
+			local before = reserve + 36
 			for _ = 1, 30 do
 				local function grab()
 					for _, box in ipairs(boxes) do if box._isValid then box:attemptAutoGrab(player) end end
@@ -210,11 +210,11 @@ T.test('réserve pleine : la boîte reste, le joueur est prévenu une seule fois
 	local warned = 0
 	for _, text in ipairs(messages) do if text == 'Reserve pleine' then warned = warned + 1 end end
 	T.assertEqual(warned, 1)
-	T.assertEqual(onGround(PISTOL), 24)
+	T.assertEqual(onGround(PISTOL), 36)
 	T.assertEqual(player:getAmmo(PISTOL), AMMO.reserveCap)
 	player:removeAmmo(PISTOL, 30)
 	run(2)
-	T.assertEqual(player:getAmmo(PISTOL), AMMO.reserveCap - 30 + 24, 'prise dès qu il y a de la place')
+	T.assertEqual(player:getAmmo(PISTOL), AMMO.reserveCap - 30 + 36, 'prise dès qu il y a de la place')
 end)
 
 -- Le modèle du mod n'est relu qu'une fois par seconde : entre deux, il peut croire
@@ -234,7 +234,7 @@ T.test('modèle en retard ou ramassage du jeu en panne : la boîte garde ses mun
 	px = 100
 	run(2)
 	T.assertEqual(player:getAmmo(PISTOL), 10, 'rien donné hors de la boîte')
-	T.assertEqual(onGround(PISTOL), 24)
+	T.assertEqual(onGround(PISTOL), 36)
 end)
 
 T.test('durée de vie : la boîte disparaît avec le lot, puis ne donne plus rien', function()

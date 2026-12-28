@@ -71,12 +71,14 @@ data.GROUPS = {
 --   pose_maim  amputés : sans bras gauche, sans bras droit, sans les deux (4 temps de
 --              marche, 2 au repos, 2 d'attaque, cadavre), puis le cadavre sans tête ;
 --   pose_stump traînée de sang (à la place des jambes) ;
---   pose_limb  au sol : bras, jambe, tête.
+--   pose_limb  au sol : bras, jambe, tête ;
+--   pose_slump endormi (scripts/slumber.lua), expiration puis inspiration : adossé à un mur,
+--              assis sur un banc, recroquevillé.
 data.POSES = {
-	{ 'pose_gait', '36x36', 12 },
+	{ 'pose_gait', '36x36', 24 },
 	{ 'pose_drag', '20x32', 14 },
 	{ 'pose_wake', '36x36', 3 },
-	{ 'pose_wind', '44x44', 3 },
+	{ 'pose_wind', '44x44', 5 },
 	{ 'pose_tell', '36x36', 4 },
 	{ 'pose_idle', '36x36', 6 },
 	{ 'pose_bang', '36x36', 3 },
@@ -85,8 +87,13 @@ data.POSES = {
 	{ 'pose_maim', '36x44', 28 },
 	{ 'pose_stump', '24x32', 1 },
 	{ 'pose_limb', '24x24', 3 },
-	{ 'pose_dive', '48x48', 1 }, -- le plongeon du marcheur et du sprinteur
+	{ 'pose_dive', '48x48', 3 }, -- le plongeon du marcheur et du sprinteur
+	{ 'pose_down', '40x60', 12 }, -- à terre et vivant : le corps de la chute de mort, qui se tord
 	{ 'pose_grab', '48x48', 4 }, -- accroché au dos du joueur (scripts/bite.lua)
+	{ 'pose_hit', '36x36', 3 }, -- le recul sous une balle
+	{ 'pose_slump', '48x48', 6 }, -- dormeurs pris dans le mycélium (scripts/slumber.lua)
+	{ 'pose_jolt', '40x60', 8 }, -- à terre, achevé : le sursaut avant le cadavre
+	{ 'pose_fung', '48x48', 13 }, -- lancers du Lanceur, bras arraché et repousse (zombie_anim)
 }
 
 -- Matière de chaque couleur du jeu : palette fixe, relevée sur toutes les images source.
@@ -139,44 +146,44 @@ data.GESTURE_CLASSES = {
 data.RECOLOR = {
 	-- peau morte vert pâle, vêtements délavés : doit sortir du noir même à l'arrêt
 	normal = {
-		skin = { 88, 0.28, 1.08, 0.05 }, jacket = { 40, 0.3, 0.8, 0.1 }, shirt = { 78, 0.22, 1, 0.12 },
-		pants = { 215, 0.2, 0.8, 0.08 }, boots = { 35, 0.3, 0.6, 0 }, dark = { 120, 0.18, 1, 0 },
+		skin = { 92, 0.34, 0.82, 0.1 }, jacket = { 20, 0.42, 0.7, 0.13 }, shirt = { 80, 0.3, 0.9, 0.11 },
+		pants = { 215, 0.24, 0.8, 0.2 }, boots = { 35, 0.3, 0.6, 0.1 }, dark = { 120, 0.18, 1, 0 },
 		socket = { 16, 20, 16 }, blood = 5, widen = 0,
 	},
 	-- soldat infecté : même peau que le classique ; les vêtements gardent la clarté du jeu,
 	-- le treillis est posé ensuite par le peintre
 	soldier = {
-		skin = { 88, 0.28, 1.08, 0.05 }, jacket = { 40, 0.3, 1, 0 }, shirt = { 78, 0.22, 1, 0 },
+		skin = { 92, 0.34, 0.82, 0.1 }, jacket = { 40, 0.3, 1, 0.05 }, shirt = { 78, 0.22, 1, 0 },
 		pants = { 215, 0.2, 1, 0 }, boots = { 28, 0.45, 0.9, 0.08 }, dark = { 120, 0.18, 1, 0 },
 		socket = { 16, 20, 16 }, blood = 3, widen = 0,
 	},
 	-- clair partout : peau d'os, haillons beiges, même les noirs remontent
 	sprinter = {
-		skin = { 72, 0.16, 1.02, 0.22 }, jacket = { 60, 0.16, 0.55, 0.32 }, shirt = { 66, 0.12, 0.62, 0.36 },
-		pants = { 75, 0.14, 0.8, 0.32 }, boots = { 50, 0.18, 0.7, 0.26 }, dark = { 80, 0.14, 0.8, 0.26 },
+		skin = { 72, 0.2, 0.85, 0.2 }, jacket = { 55, 0.22, 0.55, 0.32 }, shirt = { 62, 0.18, 0.6, 0.37 },
+		pants = { 75, 0.16, 0.8, 0.32 }, boots = { 50, 0.18, 0.7, 0.22 }, dark = { 80, 0.14, 0.8, 0.2 },
 		socket = { 30, 26, 22 }, blood = 3, widen = 0,
 	},
 	-- sombre partout, plaies élargies : seules les plaques d'os accrochent l'œil
 	tank = {
-		skin = { 70, 0.34, 0.5, 0 }, jacket = { 35, 0.32, 0.36, 0 }, shirt = { 120, 0.35, 0.36, 0 },
-		pants = { 180, 0.25, 0.36, 0 }, boots = { 30, 0.3, 0.36, 0 }, dark = { 120, 0.18, 0.8, 0 },
+		skin = { 70, 0.34, 0.5, 0.02 }, jacket = { 35, 0.34, 0.37, 0.07 }, shirt = { 120, 0.32, 0.37, 0.07 },
+		pants = { 180, 0.25, 0.37, 0.06 }, boots = { 30, 0.3, 0.4, 0.05 }, dark = { 120, 0.18, 0.8, 0 },
 		socket = { 12, 14, 10 }, blood = 8, widen = 3,
 	},
 	-- corps moyen vert bile : la lecture vient des poches acides très claires
 	spitter = {
-		skin = { 82, 0.42, 0.72, 0 }, jacket = { 75, 0.38, 0.52, 0 }, shirt = { 88, 0.4, 0.62, 0 },
-		pants = { 95, 0.3, 0.62, 0 }, boots = { 45, 0.3, 0.5, 0 }, dark = { 100, 0.25, 1, 0 },
+		skin = { 82, 0.42, 0.72, 0 }, jacket = { 75, 0.38, 0.55, 0.05 }, shirt = { 88, 0.4, 0.62, 0.08 },
+		pants = { 95, 0.3, 0.62, 0.08 }, boots = { 45, 0.3, 0.5, 0 }, dark = { 100, 0.25, 1, 0 },
 		socket = { 14, 18, 10 }, blood = 3, widen = 0,
 	},
-	-- cendre et charbon : toute la lecture vient du cœur incandescent
+	-- brun sombre : toute la lecture vient du sac de spores pâle
 	exploder = {
-		skin = { 62, 0.4, 0.6, 0 }, jacket = { 18, 0.42, 0.46, 0 }, shirt = { 22, 0.45, 0.5, 0 },
-		pants = { 20, 0.3, 0.5, 0 }, boots = { 20, 0.3, 0.4, 0 }, dark = { 15, 0.3, 0.9, 0 },
-		socket = { 150, 52, 12 }, blood = 2, widen = 0,
+		skin = { 62, 0.4, 0.6, 0 }, jacket = { 18, 0.46, 0.5, 0.09 }, shirt = { 22, 0.48, 0.52, 0.09 },
+		pants = { 20, 0.3, 0.5, 0.09 }, boots = { 20, 0.3, 0.4, 0 }, dark = { 15, 0.3, 0.9, 0 },
+		socket = { 146, 116, 70 }, blood = 2, widen = 0,
 	},
 	-- linceul rouge sombre : seuls le visage et les bras rejetés en arrière brillent
 	screamer = {
-		skin = { 96, 0.2, 0.72, 0 }, jacket = { 352, 0.78, 0.95, 0.06 }, shirt = { 352, 0.74, 0.95, 0.08 },
+		skin = { 96, 0.2, 0.62, 0 }, jacket = { 352, 0.78, 0.8, 0.04 }, shirt = { 352, 0.74, 0.8, 0.05 },
 		pants = { 345, 0.55, 0.75, 0.04 }, boots = { 330, 0.3, 0.45, 0 }, dark = { 345, 0.4, 0.9, 0 },
 		socket = { 14, 3, 6 }, blood = 3, widen = 0,
 	},

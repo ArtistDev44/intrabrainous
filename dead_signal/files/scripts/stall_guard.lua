@@ -36,6 +36,7 @@ end
 --- Occupé sur place par un comportement voulu, sans limite de durée.
 local function exempt(owner, z, npc)
 	if owner:isDormantZombie(z) then return true end
+	if npc.__dsDown then return true end -- à terre ou faux mort (scripts/downed.lua)
 	if npc.__dsHold then return true end -- boss immobile exprès (scripts/boss.lua)
 	if npc.dead == true or npc.unconscious == true or try(npc, 'isDead') == true
 		or try(npc, 'isUnconscious') == true then return true end

@@ -2,6 +2,63 @@
 
 ## Non publié
 
+### Visière-vie, lanceur, spores, portes et traque
+
+- Le sang rouge des bords indique la vie ; le verre du masque indique l'air : fêlures qui s'aggravent,
+  ouvert à partir de la moitié, troué quand il manque (plus de message « Trouvez un masque »).
+- Prise : le zombie charge son saut, l'invite apparaît aussitôt, un seul appui le repousse.
+- Sursaut du zombie achevé à terre ; le géant couché garde sa carrure. Recul court après un tir
+  (les projections à plusieurs mètres sont corrigées).
+- Un zombie bloqué par une porte la brise et passe au travers. En mission, les portes verrouillées,
+  à clé, coulissantes ou indestructibles ne cèdent pas.
+- Le « cracheur » devient le Lanceur : il arrache son bras ou une grappe de champignons, qui laisse
+  un tapis toxique. L'explosif éclate en spores et champignons, sans flamme (tank et boss aussi).
+- Colonies fongiques bien plus présentes sur les murs, avec des corps pris dans la matière.
+- Campagne et ANTIDOTE : les infectés proches vous traquent (option au menu) ; chaque espèce chasse
+  à sa manière.
+- À vérifier en jeu : tout ce qui précède, vérifié seulement hors du jeu.
+
+### Corrections d'après les vidéos de jeu, champignons et survie
+
+- Zombies au corps plein (plus de « traits blancs »), démarche, attaque et recul propres à chaque type.
+- Infection fongique sur les zombies, le décor et le sang ; infectés endormis ; nids à spores.
+- Filtres à air à ramasser ; bruit du verre qui se fêle ; respiration de plus en plus difficile.
+- Plus aucun HUD, encart ni compteur en mode zombie ; messages brefs en bas.
+- Visière sans reflets ; fêlures moins nombreuses, en bordure, qui s'atténuent ; image plus claire.
+- Lumière froide dehors (lueur rouge et faisceaux coupés : illisibles) ; nuage de spores visible et message
+  à chaque entrée.
+- Bonds, plongeons et morsures ralentis : on les voit venir.
+- Zombie vivant au sol : seule la tête remue. Crânes rongés par les champignons.
+- Sang au sol plus petit et translucide ; éclaboussures visibles sur la visière.
+- Combat : répit entre les attaques, écart avec le joueur, moins de signaux, plus d'invite « Carry ».
+- Zones de tir et contour des zombies à terre calés sur l'image affichée.
+- À vérifier en jeu : tout ce qui précède, vérifié seulement hors du jeu.
+
+### Visière et instruments
+
+- Plus de contour de masque : seulement le verre, aux bords noirs irréguliers et flous.
+- Fêlures longues et fines sur tout l'écran, qui déforment l'image ; teinte froide de l'air vicié (`grade`).
+- Poussières et carton d'entrée de zone.
+- Cercle de repoussée affiné. Zombies à terre : éclaboussures de sang, achevables au corps à corps.
+- Courir avec un masque fêlé consume l'air.
+- HUD du bas entièrement masqué ; plus de poche de sang ni de manomètre.
+- Sang vert, dilué et en éclaboussures, sur le verre quand un ennemi meurt tout près ; il s'efface avec le temps.
+- Masques posés au sol redessinés, sans halo vert.
+- Fêlures dessinées en pixels.
+- Zombie visé : retour à l'affichage d'origine du jeu (le marqueur reste au choix, `targetMarker.enabled`).
+- Zombies à terre : ils tombent comme à leur mort, puis se tordent allongés ; la même chute à l'envers les relève.
+- Zombies à terre : ils se débattent ; plus de cadran ni d'invite à l'écran.
+- Plongeon : toute la longueur du corps se touche ; plus de jambes debout sous le corps allongé ni de
+  retour d'une image à l'autre à l'image debout.
+- À vérifier en jeu : lisibilité, place des instruments face à l'affichage du jeu, fluidité.
+
+### Zombies à terre et faux morts
+
+- Marcheurs et sprinteurs : la première balle les arrête, la seconde les effondre vivants ; à achever
+  au sol, sinon ils se relèvent après 5 à 8 s.
+- Faux morts posés au sol à l'exécution, qui se relèvent à l'approche, au tir ou au toucher.
+- À vérifier en jeu : images couchées, respiration, difficulté des vagues.
+
 ### Zombies : portes et réactions
 
 - Ils n'ouvrent plus aucune porte : ils la frappent et restent tournés vers elle jusqu'à la casser ou

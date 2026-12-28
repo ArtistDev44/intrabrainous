@@ -45,6 +45,15 @@ function feedback.blast(x, y)
 	end
 end
 
+--- Petite secousse brève (coup porté par le joueur : scripts/stomp.lua).
+function feedback.jolt(force, time)
+	local c = cfg()
+	if c.enabled == false or c.shake == false or reduced() then return end
+	if force and time and (force > state.force or state.shake <= 0) then
+		state.force, state.shake, state.wait = force, time, 0
+	end
+end
+
 --- L'éclair du jeu (frag_grenade : createFlash, lens_flare de 1000 px pendant 0,15 s)
 -- remplit l'écran d'un voile blanc et orange. Plafonné à une lueur locale.
 function feedback.softFlash(create)

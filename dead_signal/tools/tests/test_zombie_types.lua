@@ -277,9 +277,10 @@ T.test('registerSprites filtre les frames incomplètes, inclut death_* dérivée
 	local ok, err = pcall(function()
 		T.assertTrue(zt.registerSprites())
 		T.assertEqual(actorMock.goonAnimations, originalAnimations)
-		-- 14 sheets : une par classe, le soldat infecté et les sept boss. La variante crawler est retirée du
+		-- 28 sheets : une par classe, le soldat infecté et les sept boss, puis les deux autres
+		-- allures colonisées (champignons) des sept premières. La variante crawler est retirée du
 		-- contrat (sheet legacy préservée dans diagnostics/legacy_crawler_preserved/).
-		T.assertEqual(#sheets, 14)
+		T.assertEqual(#sheets, 28)
 		T.assertTrue(zt.spritesRegistered, 'les 6 classes sont enregistrées')
 		T.assertFalse(zt.spriteStatus.crawler, 'le crawler reste désactivé')
 		T.assertEqual(sheets[1], 'mock-mod-dir/textures/zombies/ds_zombie_normal.png')
@@ -313,6 +314,19 @@ T.test('registerSprites filtre les frames incomplètes, inclut death_* dérivée
 	zt.setModDirectory(oldDirectory)
 	restoreGlobals(saved)
 	if not ok then error(err) end
+end)
+
+T.test('champignons : une allure par individu, gardée après un chargement', function()
+	local status = zt.spriteStatus
+	zt.spriteStatus = { normal = true, normal_f2 = true, normal_f3 = true }
+	local npc, seen = {}, {}
+	local look = zt.fungusLook(npc, 'normal')
+	T.assertEqual(zt.fungusLook(npc, 'normal'), look)
+	T.assertEqual(zt.fungusLook({ animVar = 'ds_zombie_normal_f3' }, 'normal'), 'normal_f3')
+	for _ = 1, 6 do seen[zt.fungusLook({}, 'normal')] = true end
+	T.assertTrue(seen.normal and seen.normal_f2 and seen.normal_f3, 'les trois allures sortent')
+	T.assertEqual(zt.fungusLook({ __dsFungus = 2 }, 'tank'), 'tank', 'planche absente : la classe')
+	zt.spriteStatus = status
 end)
 
 T.test('soldat : allure du zombie classique marqué, classe inchangée', function()

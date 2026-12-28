@@ -412,24 +412,9 @@ def sfx_emitter_alarm(dur=1.4):
     return lowpass((tone + crackle) * gate, 2600)
 
 
-def sfx_fuse(dur=0.95, seed=35):
-    """Mèche de l'explosif : jet de vapeur qui enfle, sifflet qui monte et
-    crépitement de plus en plus serré. Elle finit au plus fort, sans fondu :
-    l'explosion prend le relais."""
-    t = t_axis(dur)
-    p = t / dur
-    hiss = highpass(noise(dur, seed=seed), 2200) * (0.25 + 0.75 * p ** 1.5)
-    f = 620.0 + 1500.0 * p ** 2
-    whistle = np.sin(2 * np.pi * np.cumsum(f) / SR) * (0.15 + 0.55 * p)
-    # même loi que le clignotement de scripts/exploder.lua
-    blink = 0.45 + 0.55 * (np.sin(p * (18.0 + 34.0 * p)) > -0.2)
-    rumble = lowpass(noise(dur, seed=seed + 1), 160) * 1.6 * p
-    return (hiss * 0.8 + whistle * lowpass(blink, 300) + rumble) * np.minimum(1.0, t / 0.02)
-
-
 def sfx_burst(dur=0.9, seed=37):
-    """Corps qui éclate, par-dessus l'explosion du jeu : claquement mou, choc
-    grave, puis éclaboussures."""
+    """Corps qui éclate : claquement mou, choc grave, puis éclaboussures
+    (tools/generate_boss_audio.py)."""
     t = t_axis(dur)
     slap = lowpass(noise(dur, seed=seed), 1600) * np.exp(-t * 16.0)
     out = 0.9 * slap + 0.9 * np.sin(2 * np.pi * 62.0 * t * np.exp(-t * 2.5)) * np.exp(-t * 8.0)
@@ -590,8 +575,7 @@ def main():
     save_sfx('ds_impact_tank', sfx_thump(0.42, 34.0, 34, 1.0), 'zombies')
     save_sfx('ds_death_tank', sfx_death_gurgle(2.2, 48.0, 16), 'zombies')
 
-    save_sfx('ds_exploder_fuse', sfx_fuse(0.95, 35), 'zombies')
-    save_sfx('ds_exploder_burst', sfx_burst(0.9, 37), 'zombies', peak=0.75)
+    # ds_exploder_fuse et ds_exploder_burst : tools/generate_exploder_audio.py
     save_sfx('ds_screamer_inhale', sfx_inhale(1.0, 41), 'zombies', peak=0.75)
     save_sfx('ds_screamer_scream', sfx_scream(2.0, 43), 'zombies', peak=0.75)
 

@@ -463,17 +463,38 @@ T.test('un zombie qui doute frappe la porte jusqu\'à ce qu\'elle cède', functi
 	end
 end)
 
-T.test('porte à carte et porte verrouillée : frappées, jamais enfoncées', function()
+T.test('porte à carte et porte verrouillée : en scénario elles ne cèdent jamais', function()
 	for name, door in pairs({ carte = makeDoor(KEYCARD), verrou = makeDoor() }) do
 		door.locked = name == 'verrou'
 		local world = makeWorld(door)
 		local z = makeZombie(world, 20)
 		local module = newModule()
-		runUntil(world, module, { z }, 45, function() return false end)
+		for _ = 1, 45 * 60 do step(world, module, { z }, { story = true, mapID = 'iv1_2' }) end
 		T.assertTrue(module:getState().strikes > 30, name .. ' : frappée ' .. module:getState().strikes)
 		T.assertEqual(door.bashes, 0, name)
 		T.assertTrue(z.actor.x < door.x, name .. ' : toujours derrière')
 	end
+end)
+
+T.test('porte qui s ouvre vers le zombie : retirée par la vraie classe, il passe à pied', function()
+	local door = makeDoor()
+	door.remove = nil -- le vrai door:remove, avec les arbres qu'init aurait posés
+	local tree = { remove = function() end, insert = function() end }
+	door.doorTree, door.shadowsQuadtree = tree, tree
+	door.removeSpritebatches = function() end
+	door.bashSBody.destroy, door.bashSBody.release = function() end, function() end
+	door.openRotation = 180
+	local world = makeWorld(door)
+	local z = makeZombie(world, 20, 'tank')
+	local module = newModule()
+	local t = runUntil(world, module, { z }, 30, function() return module:getState().breaches > 0 end)
+	T.assertTrue(t ~= nil, 'brisée')
+	T.assertTrue(door.isValid == nil or door:isValid() == false or door._isValid == false, 'retirée')
+	door._isValid = false -- le monde imité ne la voit plus
+	z.actor:replan()
+	T.assertTrue(runUntil(world, module, { z }, 5, function() return z.actor.x > 200 end) ~= nil,
+		'bloqué en x = ' .. z.actor.x)
+	T.assertEqual(forcedMoves, 0, 'aucune téléportation')
 end)
 
 T.test('barricade : posée par le joueur, elle tient plus longtemps puis disparaît', function()

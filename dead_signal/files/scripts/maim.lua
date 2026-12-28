@@ -394,6 +394,9 @@ local function struck(owner, z, npc, before, amount, damageType, attacker, infli
 		local state = part and maim.combine(npc.__dsMaim, part)
 		if state and maim.apply(npc, state) then sever(npc, part) end
 	end
+	-- un Lanceur tué pendant que son bras manque (il l'a jeté) reste manchot à terre
+	local za = lethal and not npc.__dsMaim and zombie_anim.stateOf(npc)
+	if za and za.arm then maim.apply(npc, 'armR') end
 	if lethal and npc.__dsMaim then lockCorpse(npc) end
 end
 

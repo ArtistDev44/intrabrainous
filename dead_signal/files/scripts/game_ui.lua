@@ -91,6 +91,14 @@ end
 
 --- La notification du HUD du jeu ; à défaut, le message du mod.
 function game_ui.notify(title, body)
+	-- Mode Zombie : pas d'encart à icône, le message discret du mod.
+	local asked, quiet = pcall(function()
+		local hud = require('scripts/hud')
+		if not (hud.isZombie and hud.isZombie()) then return false end
+		hud.message(body and (tostring(title) .. ' — ' .. game_ui.wrap(body)) or game_ui.wrap(title), 5)
+		return true
+	end)
+	if asked and quiet then return true end
 	local ok = pcall(function()
 		game.createHUDEventNotifier(tostring(title), body and game_ui.wrap(body) or '', game_ui.ICON)
 	end)

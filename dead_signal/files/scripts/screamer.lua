@@ -65,10 +65,11 @@ screamer.DEFAULTS = {
 	noiseRange = 700,        -- px : distance à laquelle le cri est entendu
 	wallTravel = 0.6,        -- part de cette distance franchie malgré les murs
 	standoff = 170,          -- px : en vue, il n'approche pas davantage
+	retreat = 0,             -- px : en deçà il ne tient pas sa place, il s'éloigne
 	standoffLeave = 1.35,    -- il repart au-delà de standoff x cette valeur
 	losRetry = 0.2,          -- s entre deux tests de vue (coût des raycasts)
 	swell = 0.16,            -- gonflement du corps pendant l'inspiration
-	drawRadius = 150,        -- px : taille des ondes dessinées
+	drawRadius = 52,         -- px : taille des ondes dessinées, près de lui seulement
 }
 
 -- Couleurs 0-255, dessinées après la vision nocturne. Rose pâle et rouge : ni
@@ -316,6 +317,8 @@ function screamer.new(cfg, deps)
 			notify('onInhale', x, y, npc)
 			return stand(npc, entry, px, py)
 		end
+		-- on vient sur lui : il ne reste pas planté (species.lua l'éloigne)
+		if cfg.retreat and d2 < cfg.retreat * cfg.retreat then return release(npc, entry) end
 		local limit = entry.holding and cfg.standoff * cfg.standoffLeave or cfg.standoff
 		if d2 > limit * limit or opening then return release(npc, entry) end
 		entry.holding = true
@@ -376,26 +379,21 @@ function screamer.new(cfg, deps)
 		g.circle('line', x, y, radius, 40)
 	end
 
-	--- Inspiration : des cercles se referment sur lui, de plus en plus vite.
+	--- Inspiration : un petit cercle se resserre sur sa gorge. Discret : le corps fait le reste.
 	local function drawInhale(g, entry)
 		local c, p = screamer.COLORS, inhaleProgress(entry)
-		for i = 0, 2 do
-			local t = (p * p * 2.5 + p * 1.5 + i / 3) % 1
-			ring(g, c.wave, (0.15 + 0.35 * p) * t, entry.x, entry.y, 78 * (1 - t) + 10, 1.5)
-		end
-		ring(g, c.throat, 0.35 + 0.45 * p, entry.x, entry.y, 13 + 5 * p, 2)
+		ring(g, c.throat, 0.25 + 0.35 * p, entry.x, entry.y, 24 - 11 * p, 1)
 	end
 
-	--- Cri : des ondes partent de lui et s'effacent en s'éloignant.
+	--- Cri : deux ondes fines partent de lui et s'effacent tout près.
 	local function drawScream(g, entry)
 		local c = screamer.COLORS
 		local fade = 1 - entry.scream / cfg.screamTime
-		for i = 0, 3 do
-			local t = (entry.scream * 1.9 + i / 4) % 1
+		for i = 0, 1 do
+			local t = (entry.scream * 1.9 + i / 2) % 1
 			-- une onde ne part jamais avant le début du cri
 			if entry.scream * 1.9 >= t then
-				ring(g, i % 2 == 0 and c.wave or c.throat, 0.55 * (1 - t) * fade,
-					entry.x, entry.y, 14 + (cfg.drawRadius - 14) * t, 3 - 2 * t)
+				ring(g, c.wave, 0.32 * (1 - t) * fade, entry.x, entry.y, 14 + (cfg.drawRadius - 14) * t, 1)
 			end
 		end
 	end

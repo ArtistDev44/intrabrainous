@@ -207,7 +207,8 @@ end
 function global_mode.knownCategory(npc)
 	local category = npc.__dsConvertedCategory
 	if type(category) ~= 'string' and type(npc.animVar) == 'string' then
-		category = npc.animVar:match('^ds_zombie_(%a+)$')
+		category = npc.animVar:match('^ds_zombie_(%a+)$') -- ou son allure colonisée « _f2 »
+			or npc.animVar:match('^ds_zombie_(%a+)_f%d$')
 	end
 	if category == 'soldier' then -- une allure, pas une classe
 		npc.__dsSoldier = true
@@ -1041,7 +1042,9 @@ function global_mode.start(controller, mapID)
 		controller.drops = supply_drops.new(config.ammo, controller.rng)
 	end
 	-- 5. message d'entree en mode
-	hud.message(loc('ds_msg_global_mode', 'Zombie Mode - Intrabrainous — les infectes rodent'), 4)
+	if not (hud.isZombie and hud.isZombie()) then -- mode Zombie : pas d'annonce
+		hud.message(loc('ds_msg_global_mode', 'Zombie Mode - Intrabrainous — les infectes rodent'), 4)
+	end
 end
 
 --- Place les caisses prevues par la configuration.

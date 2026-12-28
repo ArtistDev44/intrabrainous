@@ -20,7 +20,7 @@ EXPLOSION_IDS = ([f'ds_explosion_{i}' for i in range(1, 7)]
                  + [f'ds_gib_{i}' for i in range(1, 5)])
 DECAL_IDS = (['decal_blood_1', 'decal_blood_2', 'decal_blood_3',
               'decal_impact_1', 'decal_scorch_1']
-             + [f'ds_blood_{shape}_{i}' for shape in ('green', 'b', 'c', 'trail', 'drag')
+             + [f'ds_blood_{shape}_{i}' for shape in ('green', 'b', 'c', 'trail', 'drag', 'drip')
                 for i in range(1, 5)]
              + [f'ds_hit_green_{i}' for i in range(1, 7)]
              + [f'ds_hitbig_green_{i}' for i in range(1, 7)]
@@ -106,12 +106,23 @@ class TestDecalsAssets(unittest.TestCase):
         self.assertEqual(set(self.entries), set(DECAL_IDS))
 
     def test_frames_non_vides_alpha_binaire(self):
-        hist = self.img.getchannel('A').histogram()
-        self.assertEqual(sum(hist[1:255]), 0)
         for name, rect in self.entries.items():
             with self.subTest(frame=name):
                 frame = crop(self.img, rect)
                 self.assertIsNotNone(frame.getbbox(), 'frame vide')
+                if not name.startswith('ds_blood'):
+                    self.assertEqual(sum(frame.getchannel('A').histogram()[1:255]), 0)
+
+    def test_le_sang_au_sol_est_dilue_et_petit(self):
+        """Ni buisson ni aplat : on voit le décor et les infectés au travers."""
+        for name, rect in self.entries.items():
+            if not name.startswith('ds_blood'):
+                continue
+            frame = crop(self.img, rect).convert('RGBA')
+            with self.subTest(decal=name):
+                self.assertLessEqual(max(p[3] for p in frame.getdata()), 130)
+                left, top, right, bottom = frame.getbbox()
+                self.assertLessEqual(max(right - left, bottom - top), 46)
 
     def test_tout_le_sang_de_zombie_est_vert(self):
         """Flaques, gerbes et débris : le vert domine nettement, sans pixel rouge."""

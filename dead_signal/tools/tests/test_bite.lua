@@ -19,6 +19,7 @@ package.loaded['scripts/zombie_anim'] = {
 	prepare = function() return true end,
 	clearLine = function() return true end,
 	quiet = function() anim.quietCalls = anim.quietCalls + 1 end,
+	show = function() end,
 	stun = function(npc, s, x, y)
 		anim.stuns[npc] = s
 		if s and x then npc.x, npc.y = x, y end
@@ -135,7 +136,7 @@ T.test('déclenchement : dans le dos, après la grâce ; jamais devant, ni un ta
 	run(owner, cfg.grace - 0.5)
 	T.assertTrue(bite.getState() == nil, 'pendant la grâce')
 	toGrab(owner)
-	for _, case in ipairs({ { 50, 'normal' }, { -50, 'tank' }, { -50, 'spitter' }, { -90, 'normal' }, { -20, 'normal' } }) do
+	for _, case in ipairs({ { 50, 'normal' }, { -50, 'tank' }, { -50, 'spitter' }, { -(cfg.maxDist + 1), 'normal' }, { -20, 'normal' } }) do
 		owner = setup(case[1], case[2])
 		run(owner, cfg.grace + 3)
 		T.assertTrue(bite.getState() == nil, case[1] .. ' ' .. case[2])
@@ -171,7 +172,7 @@ T.test('la prise : tout est coupé, le zombie n\'est plus dessiné, l\'invite du
 	npc.avatar:advanceAnimations(10, 20)
 	T.assertTrue(npc.drawnAt[1] > 1000, 'zombie dessiné à sa place')
 	T.assertEqual(elements[1].command, 'melee')
-	T.assertTrue(elements[1].text:find('0/3'), elements[1].text)
+	T.assertEqual(elements[1].text, 'SHOVE')
 	for _, k in ipairs({ 'r', 'e', 'tab', 'x', 'f5', 'f9', 'space', 'w', 't', 'h', 'n' }) do
 		T.assertTrue(key(k), k .. ' non avalée')
 	end
@@ -182,26 +183,40 @@ T.test('la prise : tout est coupé, le zombie n\'est plus dessiné, l\'invite du
 	T.assertFalse(key('escape'))
 end)
 
-T.test('réussite : trois appuis, peu de dégâts, repoussé, touches de marche retrouvées', function()
+T.test('un seul appui pendant la charge : jeté à son arrivée, sans verrou ni morsure', function()
+	local owner, _, npc = setup()
+	run(owner, cfg.grace + cfg.dwell + 0.1)
+	T.assertEqual(bite.getState().phase, 'warn')
+	T.assertEqual(elements[1].text, 'SHOVE', 'l invite dès la charge')
+	T.assertFalse(key('r'), 'les autres touches passent')
+	T.assertTrue(key('c'))
+	T.assertTrue(bite.getState() ~= nil, 'le bond reste à voir')
+	run(owner, cfg.warn + cfg.leap)
+	freeAgain()
+	T.assertEqual(player.health, 105)
+	T.assertEqual(anim.stuns[npc], cfg.stun)
+	T.assertTrue(npc.x < -20, 'repoussé')
+end)
+
+T.test('juste après le contact : un appui le jette encore ; plus tard, non', function()
 	local owner, _, npc = setup()
 	local own = rawget(player.state, 'handleMovement')
 	toGrab(owner)
-	run(owner, 0.45)
 	held.up = true
-	key('c')
 	handler().onJoyPress(handler(), {}, 'x')
-	T.assertTrue(bite.getState() ~= nil)
-	key('c')
 	freeAgain()
 	T.assertTrue(rawget(player.state, 'handleMovement') == own)
-	T.assertEqual(player.health, 105 - 8)
+	T.assertEqual(player.health, 105)
 	T.assertTrue(player.moves[1], 'la marche tenue reprend')
-	T.assertEqual(anim.stuns[npc], cfg.stun)
-	T.assertTrue(npc.x < -20, 'repoussé')
 	npc.avatar:advanceAnimations(10, 20)
 	T.assertEqual(npc.drawnAt[1], 10, 'il est redessiné')
-	T.assertEqual(owner.infection.scratches, 0)
 	T.assertFalse(key('r'), 'les touches repassent au jeu')
+	owner = setup()
+	toGrab(owner)
+	run(owner, cfg.late + 0.05)
+	key('c')
+	T.assertTrue(bite.getState() ~= nil, 'trop tard')
+	T.assertFalse(elements[#elements].valid, 'plus d invite')
 end)
 
 T.test('échec : 30 points en tout, infection, il lâche', function()

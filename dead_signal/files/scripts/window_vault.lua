@@ -356,7 +356,7 @@ local function place(npc, x, y)
 end
 
 local function unfit(npc)
-	return npc.__dsBoss or npc.__dsMaim == 'crawl' or npc.__dsMaim == 'head'
+	return npc.__dsBoss or npc.__dsDown or npc.__dsMaim == 'crawl' or npc.__dsMaim == 'head'
 		or try(npc, 'isDead') or try(npc, 'isUnconscious')
 		or horde_ai.isPhysicalState(horde_ai.stateID(npc))
 end
@@ -545,6 +545,11 @@ function window_vault.update(owner, dt, px, py)
 end
 
 --- Franchissement en cours de ce zombie (essais).
+--- Abandonne le saut en cours (le zombie s'effondre) : il est posé d'un côté de la fenêtre.
+function window_vault.release(npc)
+	if vaults[npc] then abort(npc, vaults[npc], 'à terre') end
+end
+
 function window_vault.stateOf(npc) return vaults[npc] end
 
 function window_vault.reset(keepFailed)

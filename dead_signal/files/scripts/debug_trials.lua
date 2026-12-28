@@ -324,7 +324,7 @@ local function explosive(owner)
 	if not place or spawn(owner, 'exploder', { place }) == 0 then
 		return cannot('ds_trial_no_place', 'no free spot near you')
 	end
-	say(tr('ds_trial_explosive', 'An exploder runs at you, lights its fuse and blows up'))
+	say(tr('ds_trial_explosive', 'An exploder runs at you, swells and bursts into spores'))
 end
 
 --- key : lettres à la même place en AZERTY et en QWERTY. Neuf au plus (la fenêtre).

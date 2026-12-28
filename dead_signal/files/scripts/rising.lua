@@ -131,8 +131,9 @@ function session:claims(npc, lethal)
 		local z = self.owner:findZombieEntry(npc)
 		if not z or z.counted or z.fallen or z.selfDestruct or z.boss or NEVER[z.category] then return false end
 		if isDown(npc) or isGone(npc) or exploder.isSilentlyHeld(npc) then return false end
-		-- rampant ou sans tête (scripts/maim.lua) : il meurt pour de bon
+			-- rampant ou sans tête (scripts/maim.lua) : il meurt pour de bon
 		if npc.__dsMaim == 'crawl' or npc.__dsMaim == 'head' then return false end
+		if npc.__dsStomped then return false end -- écrasé au sol (scripts/stomp.lua)
 		-- die() sans dégâts : égorgement, script de la carte.
 		if lethal and ((tonumber(npc.health) or 1) > 0 or not self.causes[npc.lastDamageType]) then
 			return false
@@ -169,6 +170,8 @@ end
 --- @return true si le zombie est bien au sol ; sinon il meurt normalement
 function session:fall(npc, knock, attacker, inflictor)
 	local ok, err = pcall(function()
+		-- achevé au sol (scripts/downed.lua) : lui aussi peut se relever, une seule fois
+		if npc.__dsDown then require('scripts/downed').release(npc) end
 		knock(npc, attacker, inflictor)
 		if not isDown(npc) then error('toujours debout') end
 		-- La mort est comptée à l'image suivante : poser des munitions ici, au milieu
