@@ -303,7 +303,9 @@ local function preloadDialogues()
 	if not ok then package.loaded['localization/sourdine'] = before; error(err, 0) end
 	for k in pairs(keys) do
 		local key = k:match('^ds_sd_(.+)$')
-		if key and (key:find('^c%d.*_%d+$') or key:find('^indice_') or key:find('^radio_') or key:find('^fin_%d+$'))
+		-- _m%d : les répliques du métro (c2s2_m0…) ; c3s6_reprise : le compte à rebours repris
+		if key and (key:find('^c%d.*_m?%d+$') or key == 'c3s6_reprise' or key:find('^indice_') or key:find('^radio_')
+			or key:find('^fin_%d+$'))
 			and not key:find('^court_') then
 			game_ui.register(k, (speaker(key)), tr(k, key))
 		end
@@ -878,7 +880,7 @@ local function paintWorld(owner, s, px, py)
 	if clue and not run.mem.dites[clue.key] then
 		for _, p in ipairs(#clue > 0 and clue or zoneOf(s).indices or { zoneOf(s).indice }) do
 			if near(px, py, p.x, p.y, 400) then
-				model.markers[#model.markers + 1] = { x = p.x, y = p.y, clue = true,
+				model.markers[#model.markers + 1] = { x = p.x, y = p.y, image = 'Book_1',
 					hint = near(px, py, p.x, p.y, campaign.READ_RADIUS) and string.format(tr('ds_sd_examine', '%s: examine'), take) or nil }
 			end
 		end

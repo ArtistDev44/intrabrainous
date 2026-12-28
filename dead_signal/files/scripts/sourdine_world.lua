@@ -12,6 +12,7 @@ local guide_hud = require('scripts/guide_hud')
 local log = require('scripts/log')
 local key_prompts = require('scripts/key_prompts')
 local steve_look = require('scripts/steve_look')
+local flames = require('scripts/flames')
 
 world_view.DRAW_OFFSET = 5.65 -- sur le noir, comme les repères du tir
 world_view.CELLS = 3000       -- cellules de chemin calculées par image (x4 tant qu'il n'y a pas de route)
@@ -208,17 +209,14 @@ end
 -- Dessin, en px monde
 -- ===========================================================================
 
-local function diamond(g, x, y, r)
-	g.polygon('fill', x, y - r, x + r, y, x, y + r, x - r, y)
-end
-
---- Un repère discret : petit losange sur l'objet, anneau de progression, touche à portée.
-local function marker(g, m, t)
-	local bob = math.sin(t * 3) * 2
-	g.setColor(8, 8, 10, 200)
-	diamond(g, m.x, m.y - 18 + bob, 6)
-	g.setColor(m.clue and 150 or 236, m.clue and 210 or 190, m.clue and 230 or 80, m.clue and 190 or 255)
-	diamond(g, m.x, m.y - 18 + bob, 4)
+--- Un indice (livre) ou une cache (sac) : l'image du jeu posée au sol, assombrie parce que le
+-- calque passe au-dessus du noir ; puis l'anneau d'une prise ou d'une fouille.
+local function marker(g, m)
+	local q = m.image and quadLoader and quadLoader.allQuads and quadLoader.allQuads[m.image]
+	if q and q.quad and q.texture then
+		g.setColor(170, 170, 170, 255)
+		g.draw(q.texture, q.quad, m.x, m.y, 0, 1, 1, (tonumber(q.w) or 10) / 2, (tonumber(q.h) or 12) / 2)
+	end
 	if m.progress and m.progress > 0 then
 		g.setColor(255, 255, 255, 255)
 		g.setLineWidth(3)
@@ -230,10 +228,14 @@ local function marker(g, m, t)
 	end
 end
 
-local function wound(g, s, t)
+--- Le sang sous un blessé : une tache du mod (ds_decals), posée avant le corps.
+local function pool(g, s)
+	local q = s.hurt and quadLoader and quadLoader.allQuads and quadLoader.allQuads.decal_blood_1
+	if not (q and q.quad and q.texture) then return end
 	local a = s.angle or math.pi / 2
-	g.setColor(150, 20, 16, 230)
-	g.circle('fill', s.x + math.sin(a) * 10, s.y - math.cos(a) * 10, 3 + math.sin(t * 5))
+	g.setColor(255, 255, 255, 235)
+	g.draw(q.texture, q.quad, s.x - math.cos(a) * 4, s.y - math.sin(a) * 4, a, 0.6, 0.6, 32, 32)
+	g.setColor(255, 255, 255, 255)
 end
 
 --- Repli sans les images du jeu : une silhouette vue d'au-dessus.
@@ -248,6 +250,7 @@ local function figure(g, s, t)
 		local x4, y4 = at(f0, half)
 		g.polygon('fill', x1, y1, x2, y2, x3, y3, x4, y4)
 	end
+	pool(g, s)
 	g.setColor(0, 0, 0, 110)
 	g.circle('fill', s.x + 3, s.y + 4, 14)
 	g.setColor(8, 8, 10, 255)
@@ -269,7 +272,6 @@ local function figure(g, s, t)
 	g.setColor(196, 152, 122, 255)
 	local hx, hy = at(3, 0)
 	g.circle('fill', hx, hy, 3)
-	if s.hurt then wound(g, s, t) end
 end
 
 --- Une image de personnage du jeu (tournée vers le haut de la planche), ou nil.
@@ -291,13 +293,13 @@ local function person(g, s, t)
 	q = q or frame('player_m4_idle_breathe_' .. (1 + math.floor(t * 6) % 12))
 	if not q then return figure(g, s, t) end
 	local w, h = tonumber(q.w) or 20, tonumber(q.h) or 36
+	pool(g, s)
 	g.setColor(0, 0, 0, 100)
 	g.circle('fill', s.x + 3, s.y + 4, 11)
 	g.setColor(255, 255, 255, 255)
 	-- le corps au point donné : au milieu des épaules, pas au milieu du canon
 	g.draw(q.texture, q.quad, s.x, s.y, (s.angle or math.pi / 2) + math.pi / 2, 1, 1,
 		w / 2, h > 24 and h - 10 or h / 2)
-	if s.hurt then wound(g, s, t) end
 end
 
 --- Une image posée au point (s.x, s.y), tournée vers `angle` ; `under` : le pivot sous les épaules.
@@ -330,12 +332,12 @@ local function steve(g, s, t)
 	end
 	torso = torso or steveFrame('player_m4_idle_breathe_' .. (1 + math.floor(t * 6) % 12))
 	if not torso then return figure(g, s, t) end
+	pool(g, s)
 	g.setColor(0, 0, 0, 100)
 	g.circle('fill', s.x + 3, s.y + 4, 11)
 	g.setColor(255, 255, 255, 255)
 	if legs then stamp(g, legs, s.x, s.y, angle, false) end
 	stamp(g, torso, s.x, s.y, angle, s.pose ~= 'monte')
-	if s.hurt then wound(g, s, t) end
 end
 
 --- L'échelle contre le mur, par où Steve monte.
@@ -418,14 +420,9 @@ local function heap(g, p, t)
 		return
 	end
 	if not p.fire then return end
-	for i = 1, 9 do
-		local x, y = p.x + math.sin(i * 2.4) * 12, p.y - 24 + i * 5
-		local r = 6 + 3 * math.sin(t * 9 + i)
-		g.setColor(230, 90, 30, 220)
-		g.circle('fill', x, y, r)
-		g.setColor(255, 200, 80, 230)
-		g.circle('fill', x, y - 2, r * 0.5)
-	end
+	g.setColor(255, 255, 255, 255)
+	flames.fire(g, p.x, p.y, t, 1, 9, 28, 13, 24)
+	flames.smoke(g, p.x, p.y - 16, t, 1, 34)
 end
 
 --- Les touches à portée, avec l'invite du jeu : sa taille ne suit pas le zoom de la caméra.
@@ -458,7 +455,7 @@ function world_view:draw()
 	if m.pile then heap(g, m.pile, t) end
 	if m.boards then boards(g, m.boards) end
 	for _, s in ipairs(m.splashes or {}) do splash(g, s) end
-	for _, one in ipairs(m.markers or {}) do marker(g, one, t) end
+	for _, one in ipairs(m.markers or {}) do marker(g, one) end
 	for _, one in ipairs(m.people or {}) do
 		one.unarmed = true
 		person(g, one, t)

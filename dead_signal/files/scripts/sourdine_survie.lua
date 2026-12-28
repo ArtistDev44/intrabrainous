@@ -136,14 +136,14 @@ local function markers(ctx, px, py)
 	local take = tostring(ctx.keyName):upper()
 	for _, d in ipairs(run.chapter.documents or {}) do
 		if d.x and not ctx.dites[docKey(d)] and near(px, py, d.x, d.y, survie.SHOW_RADIUS) then
-			list[#list + 1] = { x = d.x, y = d.y, clue = true, hint = near(px, py, d.x, d.y, survie.READ_RADIUS)
+			list[#list + 1] = { x = d.x, y = d.y, image = 'Book_1', hint = near(px, py, d.x, d.y, survie.READ_RADIUS)
 				and (take .. ' : ' .. tr('ds_surv_lire', 'read')) or nil }
 		end
 	end
 	for _, c in ipairs(run.chapter.caches or {}) do
 		if content(c) and near(px, py, c.x, c.y, survie.SHOW_RADIUS) then
 			local busy = run.busy and run.busy.cache == c
-			list[#list + 1] = { x = c.x, y = c.y, progress = busy and run.busy.t / survie.SEARCH_TIME or nil,
+			list[#list + 1] = { x = c.x, y = c.y, image = 'Backpack_1', progress = busy and run.busy.t / survie.SEARCH_TIME or nil,
 				hint = not busy and near(px, py, c.x, c.y, survie.SEARCH_RADIUS)
 					and (take .. ' : ' .. tr('ds_surv_fouiller', 'search')) or nil }
 		end

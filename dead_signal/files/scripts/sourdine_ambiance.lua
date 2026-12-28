@@ -14,6 +14,7 @@ local ambiance = {}
 
 local data = require('scripts/sourdine_ambiance_data')
 local audio_director = require('scripts/audio_director')
+local flames = require('scripts/flames')
 local game_ui = require('scripts/game_ui')
 local log = require('scripts/log')
 
@@ -409,22 +410,8 @@ local function drawFires()
 	g.setBlendMode(mode or 'alpha', alpha)
 	for i, f in ipairs(run.fires) do
 		if f.flammes ~= false then
-			g.setColor(20, 14, 12, 210)
-			g.circle('fill', f.x, f.y, 16)
-			for k = 1, 8 do
-				local a = k * 2.4 + i
-				local x, y = f.x + math.cos(a) * (4 + k), f.y + math.sin(a) * (3 + k * 0.7)
-				local r = 4 + 3 * math.sin(t * 9 + k * 1.7)
-				g.setColor(232, 92, 28, 225)
-				g.circle('fill', x, y, r)
-				g.setColor(255, 206, 90, 235)
-				g.circle('fill', x, y - 1.5, r * 0.45)
-			end
-			for k = 1, 4 do -- fumée
-				local up = (t * 0.35 + k * 0.25 + i * 0.1) % 1
-				g.setColor(40, 38, 40, math.floor(110 * (1 - up)))
-				g.circle('fill', f.x + up * 26, f.y - 10 - up * 44, 7 + up * 12)
-			end
+			flames.fire(g, f.x, f.y, t, i, 7, 30, 18, 13)
+			flames.smoke(g, f.x, f.y, t, i, 34)
 		end
 	end
 	if g.setShader then g.setShader(shader) end

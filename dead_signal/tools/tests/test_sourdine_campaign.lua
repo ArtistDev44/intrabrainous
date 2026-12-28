@@ -627,4 +627,32 @@ T.test('chapitre 3 : la grille ne s ouvre qu avec le badge du soldat, pris au ch
 	progress.reset()
 end)
 
+T.test('toute réplique est déclarée au lancement : une sauvegarde peut en contenir une en cours', function()
+	-- le jeu reconstruit le dialogue affiché par son identifiant (dialogue_handler.lua:1161) ;
+	-- un identifiant inconnu plante le chargement
+	local declared = {}
+	_G.dialogueHandler = { registerQuestion = function(data) declared[data.id] = true end,
+		addCharacterName = function() end }
+	campaign.install()
+	_G.dialogueHandler = nil
+	local missing = {}
+	local function check(keys)
+		for _, key in ipairs(keys or {}) do
+			if not declared['ds_sd_' .. key] then missing[#missing + 1] = key end
+		end
+	end
+	for _, chapter in ipairs(campaign.CHAPITRES) do
+		for _, s in ipairs(chapter.scenes) do
+			for _, field in ipairs({ 'debut', 'fin', 'porte', 'debut_dedans', 'arrive', 'palier', 'vaincu' }) do
+				check(s[field])
+			end
+			for _, list in ipairs(s.prises or {}) do check(list) end
+			for _, rule in ipairs(s.quand or {}) do check({ unpack(rule, 2) }) end
+			if s.indice then check({ s.indice.key }) end
+		end
+	end
+	check({ 'c3s6_reprise', 'fin_1', 'fin_2', 'fin_3', 'fin_4', 'fin_5', 'fin_6', 'fin_7' })
+	T.assertEqual(table.concat(missing, ' '), '')
+end)
+
 T.run()
