@@ -50,7 +50,7 @@ Tant qu'un fichier est absent, un placeholder « Screenshot à venir — nom.png
 - `hreflang` fr / en / x-default et `og:locale` (+ alternate) dans le `<head>` (voir `src/layouts/Layout.astro`).
 - JSON-LD : `WebSite` + `SoftwareApplication` (nom, version 0.10.0 — modifiables dans `src/config.ts`).
 - Sitemap multilingue (`@astrojs/sitemap` avec option `i18n`) et `robots.txt` générés au build.
-- Cartes Open Graph 1200×630 **générées au build** pour chaque page (`socialImages: true` dans `src/config.ts`). Pour utiliser une vraie capture en image OG : passe `image={{ src: '/intrabrainous/og-image.png', alt: '...' }}` au `<Layout>` de la page (fichier posé dans `public/`).
+- Image Open Graph 1200×630 fixe, une par langue : `public/og-image-fr.png` et `public/og-image-en.png`. Pour une autre image sur une page : passe `image={{ src: '/intrabrainous/mon-image.png', alt: '...' }}` au `<Layout>` (fichier posé dans `public/`).
 
 ## Déploiement GitHub Pages (depuis le repo intrabrainous)
 

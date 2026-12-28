@@ -10,13 +10,16 @@ import { parseSiteNoindex, resolveSeo, type LayoutProps } from '../lib/seo.ts';
 
 type Props = LayoutProps;
 
-// Image OG par défaut : visuel cinématique (1200×630) dans public/og-image.png.
+// Image OG : l'affiche, une par langue (public/og-image-fr.png / og-image-en.png).
 // Les pages peuvent toujours surcharger via le prop `image`.
+const ogImageLang = Astro.props.lang === 'en' ? 'en' : 'fr';
 const propsWithDefaultImage: LayoutProps = {
   ...Astro.props,
   image: Astro.props.image ?? {
-    src: `${import.meta.env.BASE_URL}og-image.png`,
-    alt: 'Zombie Mode - Intrabrainous : mod de survie zombie pour Intravenous 2',
+    src: `${import.meta.env.BASE_URL}og-image-${ogImageLang}.png`,
+    alt: ogImageLang === 'en'
+      ? 'Zombie Mode - Intrabrainous: zombie survival mod for Intravenous 2'
+      : 'Zombie Mode - Intrabrainous : mod de survie zombie pour Intravenous 2',
   },
 };
 

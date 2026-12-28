@@ -20,7 +20,7 @@ export interface SiteConfig {
 export const siteConfig: SiteConfig = {
   name: 'Zombie Mode - Intrabrainous',
   author: { name: 'Guillaume', url: 'https://github.com/ArtistDev44' },
-  socialImages: true,
+  socialImages: false,
   mod: {
     name: 'Zombie Mode - Intrabrainous',
     version: '0.10.0',
