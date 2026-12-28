@@ -1,4 +1,5 @@
 name: Deploy site to GitHub Pages
+# Re-run: Pages activé dans les settings repo
 
 # Le site vit dans site/ du repo intrabrainous. Ce workflow build site/ et déploie
 # son dist/ sur GitHub Pages. Il ne se déclenche que si site/ (ou ce fichier)
