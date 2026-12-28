@@ -56,8 +56,8 @@ export const fr = {
     items: [
       { name: 'Classique', desc: 'Le gros de la horde.', wave: 'Dès la vague 1', icon: 'icon-normal.png' },
       { name: 'Sprinter', desc: 'Fragile et rapide.', wave: 'Vague 1', icon: 'icon-sprinter.png' },
-      { name: 'Cracheur', desc: 'Crache un acide qu’il faut esquiver.', wave: 'Vague 1', icon: 'icon-spitter.png' },
-      { name: 'Explosif', desc: 'Tirez de loin, ou désamorcez-le au corps à corps avant qu’il ne saute.', wave: 'Vague 2', icon: 'icon-exploder.png' },
+      { name: 'Lanceur', desc: 'Il arrache son bras ou une grappe de champignons et vous le lance. La grappe laisse un tapis toxique.', wave: 'Vague 1', icon: 'icon-spitter.png' },
+      { name: 'Explosif', desc: 'Il éclate en spores et en champignons. Tirez de loin, ou désamorcez-le au corps à corps avant.', wave: 'Vague 2', icon: 'icon-exploder.png' },
       { name: 'Hurleur', desc: 'Ne frappe pas, mais son cri attire les autres : tuez-le en premier.', wave: 'Vague 3', icon: 'icon-screamer.png' },
       { name: 'Tank', desc: 'Lent, très résistant, explose parfois en mourant.', wave: 'Vague 4', icon: 'icon-tank.png' },
     ],
@@ -65,13 +65,14 @@ export const fr = {
   features: {
     heading: 'Fonctionnalités',
     items: [
+      { title: 'Masque à gaz', desc: 'L’air est toxique. Aucun HUD : le verre du masque montre votre air, le sang des bords votre vie. Ramassez filtres et masques.', icon: 'icon-mask.png' },
       { title: 'Arbalète', desc: 'Silencieuse, un carreau à la fois, long à réarmer. Récupérez vos carreaux plantés.', icon: 'xbow.png' },
-      { title: 'Barricades', desc: 'Planchez les portes : les zombies finissent par enfoncer les planches.', icon: 'icon-barricade.png' },
+      { title: 'Barricades', desc: 'Planchez les portes : les zombies finissent par enfoncer les planches. Bloqués par une porte, ils la brisent.', icon: 'icon-barricade.png' },
       { title: 'Vision nocturne', desc: 'Des lunettes à batterie. Économisez-les.', icon: 'icon-nvg.png' },
       { title: 'Munitions rares', desc: 'P320 au départ, Remington 870 à la vague 2, ravitaillement à chaque accalmie.', icon: 'icon-ammo.png' },
       { title: 'Modes de jeu', desc: 'Fuite, Infection, Morts qui se relèvent : rétablissez le courant, méfiez-vous des griffures, achevez les zombies.', icon: 'icon-modes.png' },
       { title: 'Vagues spéciales', desc: 'Et un bonus à choisir après chaque vague.', icon: 'icon-drop.png' },
-      { title: 'Furtivité', desc: 'Sur les autres maps, les infectés réagissent au bruit et à la lumière.', icon: 'icon-stealth.png' },
+      { title: 'Furtivité', desc: 'Sur les autres maps, les infectés réagissent au bruit et à la lumière. En campagne et sur ANTIDOTE, les plus proches vous traquent (option au menu).', icon: 'icon-stealth.png' },
       { title: 'Encerclement', desc: 'À partir de trois, ils vous encerclent.', icon: 'icon-coop.png' },
     ],
   },
@@ -83,7 +84,7 @@ export const fr = {
     heading: 'Installation',
     steps: [
       'Lancez Intravenous 2, menu principal.',
-      'Load map → Miscellaneous → choisissez « QUARANTAINE » ou « ANTIDOTE ».',
+      'Load map → groupe « Zombie » → choisissez « QUARANTAINE » ou « ANTIDOTE ».',
       'Les mutators conseillés sont cochés d’avance (Zombie, Vagues…). Vous pouvez les décocher.',
       'START LEVEL : 15 secondes avant la première vague.',
     ],
@@ -113,6 +114,7 @@ export const fr = {
     heading: 'Questions fréquentes',
     items: [
       { q: 'Quelle version du jeu faut-il ?', a: 'Le mod vise Intravenous 2 en version 1.4.12HF3.' },
+      { q: 'Où sont ma vie et mes munitions ?', a: 'En mode zombie, il n’y a plus de HUD. Le sang rouge aux bords de l’écran indique votre vie, le verre du masque votre air : il se fêle aux coups. Le filtre s’use, changez-le avec la touche d’interaction.' },
       { q: 'Peut-on jouer à plusieurs ?', a: 'Non, le mod se joue seul.' },
       { q: 'En quelles langues ?', a: 'Les menus et messages sont en français et en anglais. L’histoire d’ANTIDOTE, le compte à rebours et les cris de combat existent dans les douze langues du jeu.' },
       { q: 'Est-il compatible avec d’autres mods ?', a: 'Il ne modifie ni les fichiers du jeu, ni les campagnes, ni les autres mods. Katana et Minigun sont conseillés mais facultatifs. Les autres combinaisons n’ont pas été testées.' },

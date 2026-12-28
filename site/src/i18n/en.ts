@@ -54,8 +54,8 @@ export const en: Dictionary = {
     items: [
       { name: 'Classic', desc: 'The bulk of the horde.', wave: 'From wave 1', icon: 'icon-normal.png' },
       { name: 'Sprinter', desc: 'Fragile and fast.', wave: 'Wave 1', icon: 'icon-sprinter.png' },
-      { name: 'Spitter', desc: 'Spits acid you must dodge.', wave: 'Wave 1', icon: 'icon-spitter.png' },
-      { name: 'Bomber', desc: 'Shoot it from afar, or defuse it in melee before it blows.', wave: 'Wave 2', icon: 'icon-exploder.png' },
+      { name: 'Thrower', desc: 'Tears off its arm or a clump of fungus and hurls it at you. The clump leaves a toxic patch.', wave: 'Wave 1', icon: 'icon-spitter.png' },
+      { name: 'Bomber', desc: 'It bursts into spores and mushrooms. Shoot it from afar, or defuse it in melee first.', wave: 'Wave 2', icon: 'icon-exploder.png' },
       { name: 'Howler', desc: "It doesn't hit, but its scream draws the horde: kill it first.", wave: 'Wave 3', icon: 'icon-screamer.png' },
       { name: 'Tank', desc: 'Slow, very tough, sometimes explodes on death.', wave: 'Wave 4', icon: 'icon-tank.png' },
     ],
@@ -63,13 +63,14 @@ export const en: Dictionary = {
   features: {
     heading: 'Features',
     items: [
+      { title: 'Gas mask', desc: 'The air is toxic. No HUD: the mask glass shows your air, the blood at the edges your health. Pick up filters and masks.', icon: 'icon-mask.png' },
       { title: 'Crossbow', desc: 'Silent, one bolt at a time, slow to reload. Retrieve your fired bolts.', icon: 'xbow.png' },
-      { title: 'Barricades', desc: 'Board up doors: zombies eventually break through.', icon: 'icon-barricade.png' },
+      { title: 'Barricades', desc: 'Board up doors: zombies eventually break through. A zombie blocked by a door smashes it.', icon: 'icon-barricade.png' },
       { title: 'Night vision', desc: 'Battery-powered goggles. Make them last.', icon: 'icon-nvg.png' },
       { title: 'Scarce ammo', desc: 'P320 at start, Remington 870 at wave 2, resupply at each lull.', icon: 'icon-ammo.png' },
       { title: 'Game modes', desc: 'Escape, Infection, Rising Dead: restore the power, beware scratches, finish zombies off.', icon: 'icon-modes.png' },
       { title: 'Special waves', desc: 'And a bonus to pick after each wave.', icon: 'icon-drop.png' },
-      { title: 'Stealth', desc: 'On other maps, the infected react to noise and light.', icon: 'icon-stealth.png' },
+      { title: 'Stealth', desc: 'On other maps, the infected react to noise and light. In the campaign and ANTIDOTE, the nearest ones hunt you (menu option).', icon: 'icon-stealth.png' },
       { title: 'Surrounded', desc: 'Three or more will try to surround you.', icon: 'icon-coop.png' },
     ],
   },
@@ -81,7 +82,7 @@ export const en: Dictionary = {
     heading: 'Installation',
     steps: [
       'Launch Intravenous 2, main menu.',
-      'Load map → Miscellaneous → pick "QUARANTAINE" or "ANTIDOTE".',
+      'Load map → "Zombie" group → pick "QUARANTAINE" or "ANTIDOTE".',
       'Recommended mutators are pre-checked (Zombie, Waves…). You can uncheck them.',
       'START LEVEL: 15 seconds before the first wave.',
     ],
@@ -111,6 +112,7 @@ export const en: Dictionary = {
     heading: 'FAQ',
     items: [
       { q: 'Which game version do I need?', a: 'The mod targets Intravenous 2 version 1.4.12HF3.' },
+      { q: 'Where are my health and ammo?', a: 'Zombie mode has no HUD. Red blood at the screen edges shows your health, the mask glass your air: it cracks when you get hit. The filter wears out; swap it with the interact key.' },
       { q: 'Is there multiplayer?', a: 'No, the mod is single-player.' },
       { q: 'Which languages?', a: 'Menus and messages are in English and French. The ANTIDOTE story, the countdown and combat shouts come in all twelve game languages.' },
       { q: 'Does it work with other mods?', a: 'It does not change game files, campaigns or other mods. Katana and Minigun are recommended but optional. Other combinations have not been tested.' },

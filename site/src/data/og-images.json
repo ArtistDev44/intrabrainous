@@ -1,0 +1,26 @@
+{
+  "fr": {
+    "title": "ZOMBIE MODE",
+    "subtitle": "Intrabrainous",
+    "tagline": "Survivez aux vagues. Trouvez l'antidote.",
+    "badges": [
+      { "text": "MOD", "variant": "default" },
+      { "text": "INTRAVENOUS 2", "variant": "default" },
+      { "text": "BIENTÔT", "variant": "red" }
+    ],
+    "info": "3 cartes  •  Arbalète  •  FR/EN  •  v0.10.0",
+    "alt": "Zombie Mode - Intrabrainous : mod de survie zombie pour Intravenous 2"
+  },
+  "en": {
+    "title": "ZOMBIE MODE",
+    "subtitle": "Intrabrainous",
+    "tagline": "Survive the waves. Find the antidote.",
+    "badges": [
+      { "text": "MOD", "variant": "default" },
+      { "text": "INTRAVENOUS 2", "variant": "default" },
+      { "text": "SOON", "variant": "red" }
+    ],
+    "info": "3 maps  •  Crossbow  •  FR/EN  •  v0.10.0",
+    "alt": "Zombie Mode - Intrabrainous: zombie survival mod for Intravenous 2"
+  }
+}
