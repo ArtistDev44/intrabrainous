@@ -41,3 +41,6 @@ diagnostics/
 skills-lock.json
 # Working files (ne pas committer)
 og-alternatives/
+
+# Prompt de travail local
+/PROMPT.md
