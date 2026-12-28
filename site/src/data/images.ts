@@ -53,8 +53,8 @@ export const images: ImageSpec[] = [
     section: 'quarantaine',
     display: 'card',
     alt: {
-      fr: 'QUARANTAINE : la horde force une porte, les planches lâchent',
-      en: 'QUARANTAINE: the horde forcing a door as the planks give way',
+      fr: 'QUARANTAINE : un tir éclaire le couloir face à la horde',
+      en: 'QUARANTAINE: muzzle light in a corridor as the horde closes in',
     },
   },
   {
@@ -63,8 +63,8 @@ export const images: ImageSpec[] = [
     section: 'antidote',
     display: 'card',
     alt: {
-      fr: 'ANTIDOTE : un barrage militaire débordé par les infectés (vue de la carte)',
-      en: 'ANTIDOTE: a military roadblock overrun by the infected (map view)',
+      fr: 'ANTIDOTE : la lampe découvre la route encombrée de véhicules et de corps',
+      en: 'ANTIDOTE: the flashlight reveals a road littered with vehicles and bodies',
     },
   },
   {
@@ -73,8 +73,8 @@ export const images: ImageSpec[] = [
     section: 'galerie',
     display: 'gallery',
     alt: {
-      fr: 'La porte est tombée, les infectés entrent dans la maison',
-      en: 'The door is down and the infected are pushing into the house',
+      fr: 'Une explosion embrase le passage',
+      en: 'An explosion lights up the passage',
     },
   },
   {
@@ -83,8 +83,8 @@ export const images: ImageSpec[] = [
     section: 'galerie',
     display: 'gallery',
     alt: {
-      fr: 'Une meute d’infectés pâles dans le brouillard',
-      en: 'A pack of pale infected in the fog',
+      fr: 'Un tir à bout portant près des caisses',
+      en: 'A point-blank shot among the crates',
     },
   },
   {
@@ -93,8 +93,8 @@ export const images: ImageSpec[] = [
     section: 'galerie',
     display: 'gallery',
     alt: {
-      fr: 'Des infectés qui se referment de tous les côtés',
-      en: 'Infected closing in from every side',
+      fr: 'Un infecté se jette sur le survivant',
+      en: 'An infected lunges at the survivor',
     },
   },
   {
@@ -103,8 +103,8 @@ export const images: ImageSpec[] = [
     section: 'galerie',
     display: 'gallery',
     alt: {
-      fr: 'ANTIDOTE : un poste de secours abandonné, ambulances et corps (vue de la carte)',
-      en: 'ANTIDOTE: an abandoned aid post, ambulances and bodies (map view)',
+      fr: 'Une cible repérée au bout du faisceau, en pleine nuit',
+      en: 'A target picked out at the end of the beam, in the dead of night',
     },
   },
 ];

@@ -15,4 +15,4 @@ Pense à affiner les textes `alt` FR/EN dans `src/data/images.ts`
 quand tu ajoutes une image.
 
 Les images actuelles sont produites par `python3 site/tools/build_captures.py`
-(recadrages depuis `diagnostics/`, hors dépôt).
+(images tirées de `recordings/`, hors dépôt).

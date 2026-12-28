@@ -1,48 +1,49 @@
 #!/usr/bin/env python3
-"""Recadre les images du site depuis diagnostics/ (hors dépôt) vers src/assets/screenshots/.
+"""Tire les images du site des enregistrements de recordings/ (non commités).
 
-QUARANTAINE : captures en jeu. ANTIDOTE : rendus éclairés de la carte.
-Jamais de rendu sans lumière : une image doit montrer le jeu tel qu'on le joue.
- Les scènes de horde viennent des captures de test (jeu en marche).
-Recadrage 16:9 uniquement, sans retouche ni agrandissement.
+Une image par (vidéo, seconde, recadrage). Le recadrage écarte l'interface et le
+texte de test ; aucune retouche ni agrandissement. Demande ffmpeg et Pillow.
 
 Usage : python3 site/tools/build_captures.py
 """
+import io
+import subprocess
 from pathlib import Path
 
 from PIL import Image
 
 SITE = Path(__file__).resolve().parent.parent
-DIAG = SITE.parent / 'diagnostics'
+VIDEOS = SITE.parent / 'recordings'
 OUT = SITE / 'src' / 'assets' / 'screenshots'
-JEU = 'playtest_quarantaine/'
-CARTE = 'carte/'
 
-# nom de sortie : (source, gauche, haut, largeur) ; hauteur = largeur * 9/16
-# Priorité aux scènes avec des infectés proches, sans interface ni texte de test.
+# nom de sortie : (vidéo, seconde, gauche, haut, largeur, hauteur)
 CROPS = {
-    'quarantaine-01': (JEU + 'at3', 390, 130, 960),   # la porte cède
-    'antidote-01': (CARTE + 't4_l1', 0, 560, 1328),   # barrage débordé
-    'galerie-01': (JEU + 'at4', 390, 130, 960),       # ils sont entrés
-    'galerie-02': (JEU + 'w3', 520, 370, 900),        # la meute dans le brouillard
-    'galerie-03': (JEU + 'x2', 420, 300, 860),        # encerclé
-    'galerie-04': (CARTE + 't3_l1', 0, 130, 1088),    # poste de secours
-    'fin': (JEU + 'm2', 0, 0, 1920),                  # barrage rouge (fond du CTA)
+    'bandeau': ('rendu2', 19.0, 500, 180, 1420, 710),             # la horde (fond du héros)
+    'quarantaine-01': ('rendu2', 16.5, 460, 130, 1460, 821),  # tirs dans la horde
+    'antidote-01': ('demo', 63.5, 450, 180, 1470, 827),       # la route à la lampe
+    'galerie-01': ('rendu2', 23.3, 460, 130, 1460, 821),      # explosion
+    'galerie-02': ('rendu2', 32.0, 500, 250, 1280, 720),      # corps à corps
+    'galerie-03': ('rendu2', 33.5, 500, 250, 1280, 720),      # le gros infecté
+    'galerie-04': ('demo', 70.4, 450, 180, 1470, 827),        # visée dans le noir
+    'fin': ('rendu2', 29.0, 500, 100, 1420, 799),                # fond du bas de page
 }
-# Bande d'ambiance derrière le héros (ratio libre).
-BANDEAU = (CARTE + 'lum', 0, 500, 1600, 800)
+
+
+def frame(video, second):
+    png = subprocess.run(
+        ['ffmpeg', '-nostdin', '-v', 'error', '-ss', str(second), '-i', str(VIDEOS / f'{video}.mp4'),
+         '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-'],
+        check=True, capture_output=True,
+    ).stdout
+    return Image.open(io.BytesIO(png)).convert('RGB')
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, (src, x, y, w) in CROPS.items():
-        im = Image.open(DIAG / f'{src}.png').convert('RGB')
-        h = round(w * 9 / 16)
+    for name, (video, second, x, y, w, h) in CROPS.items():
+        im = frame(video, second)
         assert x + w <= im.width and y + h <= im.height, f'{name}: {im.size}'
         im.crop((x, y, x + w, y + h)).save(OUT / f'{name}.png', optimize=True)
-    src, x, y, w, h = BANDEAU
-    im = Image.open(DIAG / f'{src}.png').convert('RGB')
-    im.crop((x, y, x + w, y + h)).save(OUT / 'bandeau.png', optimize=True)
 
 
 if __name__ == '__main__':
