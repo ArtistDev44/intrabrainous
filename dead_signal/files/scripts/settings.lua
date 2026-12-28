@@ -18,7 +18,16 @@ settings.LIST = {
 	{ id = 'vagues', default = 'normal', values = { 'facile', 'normal', 'difficile' }, when = 'spawn' },
 	{ id = 'base', default = 'normal', values = { 'faibles', 'normal', 'forts' }, when = 'now' },
 	{ id = 'traque', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
+	{ id = 'ouie', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
 	{ id = 'dormeurs', default = 'normal', values = { 'aucun', 'normal', 'beaucoup' }, when = 'newGame' },
+	{ id = 'champignons', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
+	{ id = 'feu', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
+	{ id = 'lueurs', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
+	{ id = 'spores', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
+	{ id = 'mycelium', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
+	{ id = 'cadavres', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
+	{ id = 'reveils', default = 'oui', values = { 'non', 'oui' }, when = 'now' },
+	{ id = 'visiere', default = 'normal', values = { 'doux', 'normal' }, when = 'now' },
 	-- Le début guidé (scripts/first_steps.lua) : « fait » dès qu'il a été proposé.
 	-- SOURDINE, chapitre par chapitre (scripts/sourdine_progress.lua). « jeu » : celle de la partie.
 	{ id = 'sourdineun', default = 'jeu', values = { 'jeu', 'facile', 'normal', 'difficile' }, when = 'scene' },

@@ -18,10 +18,12 @@
 local config = require('scripts/config')
 local log = require('scripts/log')
 local decay = require('scripts/decay')
+local kit = require('scripts/fungus_kit')
+local safe_zone = require('scripts/safe_zone')
 
 local zone_mood = {}
 
-zone_mood.PRIORITY_OFFSET = 0.95 -- sur les nuages (+0.9), sous les répliques et le noir
+zone_mood.PRIORITY_OFFSET = -0.2 -- sur les nuages (-0.25), avant la composition du jeu
 zone_mood.SCAN_EVERY = 0.5       -- s entre deux recherches d'attroupements
 zone_mood.REACH = 900            -- px : au-delà du joueur, aucun attroupement cherché
 zone_mood.BEAM_W, zone_mood.BEAM_H = 40, 128 -- texture du faisceau
@@ -118,7 +120,10 @@ function zone_mood.new(deps)
 	local function image(w, h, filter, pixel)
 		local data = L().image.newImageData(w, h)
 		for y = 0, h - 1 do
-			for x = 0, w - 1 do data:setPixel(x, y, pixel(x, y)) end
+			for x = 0, w - 1 do -- ImageData lit 0-1 (kit.put)
+					local r, gr, b, a = pixel(x, y)
+					kit.put(data, x, y, r, gr, b, a)
+				end
 		end
 		local out = L().graphics.newImage(data)
 		out:setFilter(filter, filter)
@@ -300,8 +305,9 @@ function zone_mood.new(deps)
 						local x = sx + dx * u * length + dy * v * half
 						local y = sy + dy * u * length - dx * v * half
 						local size = n % 6 == 0 and 2 or 1
-						batch:setColor(220, 242, 190, 255 * math.max(0, math.min(1, c.sporeAlpha * strength * light * twinkle)))
-						batch:add(math.floor(x), math.floor(y), 0, size, size)
+						-- SpriteBatch:setColor lit 0-1 : le jeu ne convertit que love.graphics
+							batch:setColor(220 / 255, 242 / 255, 190 / 255, math.max(0, math.min(1, c.sporeAlpha * strength * light * twinkle))) -- 0-1
+						if not safe_zone.contains(state.safe, x, y) then batch:add(math.floor(x), math.floor(y), 0, size, size) end
 					end
 				end
 			end
@@ -358,6 +364,7 @@ function zone_mood.new(deps)
 
 	--- Une image de jeu. Hors du mode zombie, désactivé ou sous adrénaline : tout est retiré.
 	function api:update(owner, dt)
+		state.safe = owner and safe_zone.rects(owner.currentMapID)
 		local cfg = settings()
 		local world = owner.currentWorldObj
 		if not (cfg.enabled ~= false and owner.features and owner.features.zombie and world)

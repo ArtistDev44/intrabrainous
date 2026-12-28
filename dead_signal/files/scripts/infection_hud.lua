@@ -6,8 +6,7 @@
 -- d'accessibilité reducedMotion.
 --
 -- love.graphics.newMesh(sommets, 'strip', 'static') avec des sommets
--- { x, y, u, v, r, g, b, a } en 0-255 : même usage que le jeu
--- (visual/generic_circle_render.lua, visual/aim_line.lua).
+-- { x, y, u, v, r, g, b, a } en 0-1 : seul love.graphics.setColor est en 0-255 dans le jeu.
 local infection_hud = {}
 
 infection_hud.VEIL_COLOR = { 26, 34, 18 }
@@ -63,8 +62,8 @@ function infection_hud.veilVertices(segments)
 	for i = 0, segments do
 		local angle = 2 * math.pi * i / segments
 		local c, s = math.cos(angle), math.sin(angle)
-		for _, ring in ipairs({ { infection_hud.VEIL_INNER, 0 }, { infection_hud.VEIL_OUTER, 255 } }) do
-			vertices[#vertices + 1] = { c * ring[1], s * ring[1], 0, 0, 255, 255, 255, ring[2] }
+		for _, ring in ipairs({ { infection_hud.VEIL_INNER, 0 }, { infection_hud.VEIL_OUTER, 1 } }) do
+			vertices[#vertices + 1] = { c * ring[1], s * ring[1], 0, 0, 1, 1, 1, ring[2] }
 		end
 	end
 	return vertices
@@ -109,8 +108,8 @@ function infection_hud.frameVertices(border)
 	local inner = 1 - border
 	local vertices = {}
 	for _, corner in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 }, { -1, -1 } }) do
-		vertices[#vertices + 1] = { corner[1] * inner, corner[2] * inner, 0, 0, 255, 255, 255, 0 }
-		vertices[#vertices + 1] = { corner[1], corner[2], 0, 0, 255, 255, 255, 255 }
+		vertices[#vertices + 1] = { corner[1] * inner, corner[2] * inner, 0, 0, 1, 1, 1, 0 }
+		vertices[#vertices + 1] = { corner[1], corner[2], 0, 0, 1, 1, 1, 1 }
 	end
 	return vertices
 end

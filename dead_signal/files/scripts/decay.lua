@@ -53,7 +53,7 @@ decay.DEBRIS = {
 }
 
 -- La planche est en alpha tout ou rien : la transparence des voiles se règle ici.
-decay.ALPHA = { blood = 0.85, ooze = 0.8, smear = 0.75, oil = 0.7, damp = 0.3, grime = 0.22, crack = 0.6, mould = 0.85, moss = 0.85, wallmould = 0.85 }
+decay.ALPHA = { blood = 0.92, ooze = 0.9, smear = 0.87, oil = 0.84, damp = 0.55, grime = 0.47, crack = 0.77, mould = 0.92, moss = 0.92, wallmould = 0.92 }
 
 -- Nature d'un sol d'après son nom et sa matière. Le plein air l'emporte (« sidewalktile »).
 local OUTDOOR = { 'road', 'asphalt', 'sidewalk', 'pavement', 'grass', 'dirt', 'roof_' }
@@ -371,14 +371,14 @@ function decay.new(deps)
 		local sheet = quads.ds_tuft_1
 		if not sheet then error('planche ds_decay absente', 0) end
 		local batch = newBatch(sheet.texture, #list)
+		-- SpriteBatch:setColor lit 0-1 (seul love.graphics.setColor est en 0-255), et un
+		-- setColor() sans argument couperait les couleurs de TOUT le lot : on n'en appelle pas.
 		for _, d in ipairs(list) do
 			local size = decay.FAMILIES[d.family]
-			local alpha = d.alpha * (decay.ALPHA[d.family] or 1)
-			if alpha < 1 then batch:setColor(255, 255, 255, 255 * alpha) else batch:setColor() end
+			batch:setColor(1, 1, 1, math.min(1, d.alpha * (decay.ALPHA[d.family] or 1))) -- 0-1
 			batch:add(quads['ds_' .. d.family .. '_' .. d.variant].quad, d.x, d.y, d.angle, 1, 1,
 				size[2] / 2, size[3] / 2)
 		end
-		batch:setColor()
 		return layer(batch)
 	end
 

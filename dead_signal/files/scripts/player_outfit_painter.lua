@@ -24,6 +24,8 @@ local SKIN = { { rgb(196, 158, 115), 3 }, { rgb(180, 118, 89), 2 }, { rgb(155, 7
 local HEAD = {
 	sean = { { rgb(85, 51, 51), 1 }, { rgb(58, 36, 37), 0 }, { rgb(71, 46, 46), 0 }, { rgb(66, 36, 36), 0 } },
 	steve = {},
+	-- Steve tête nue (`plyhair_*`, prologues) : les cheveux tiennent lieu de couvre-chef.
+	hair = { { rgb(121, 74, 42), 1 }, { rgb(45, 25, 21), 0 }, { rgb(77, 47, 35), 0 }, { rgb(163, 117, 82), 1 } },
 }
 local CAP = { { rgb(38, 113, 109), 0 }, { rgb(89, 171, 144), 1 } } -- Steve : bonnet et plis clairs
 local CLOTH = { { rgb(25, 20, 28), 0 }, { rgb(35, 42, 64), 1 }, { rgb(55, 61, 84), 2 }, { rgb(75, 81, 115), 3 },
@@ -110,7 +112,7 @@ local skin, cap, cloth, pants, boots = shades(SKIN), shades(CAP), shades(CLOTH),
 
 -- Quelques images du jeu dérivent d'un cran : on ramène à la référence, à 4 près.
 local references, nearest = {}, {}
-for _, kind in ipairs({ 'sean', 'steve' }) do
+for _, kind in ipairs({ 'sean', 'steve', 'hair' }) do
 	local list, exact = {}, {}
 	for _, family in ipairs({ SKIN, HEAD[kind], CLOTH, PANTS, BOOTS, CAP }) do
 		for _, entry in ipairs(family) do
@@ -367,7 +369,7 @@ local function paintGear(first, last, W, around, box, style)
 	end
 end
 
-local headMaps = { sean = shades(HEAD.sean), steve = shades(HEAD.steve) }
+local headMaps = { sean = shades(HEAD.sean), steve = shades(HEAD.steve), hair = shades(HEAD.hair) }
 
 --- Morceau { w, h, bytes } (pixels.crop) d'une image du jeu -> octets habillés.
 -- @param kind 'sean' | 'steve'
@@ -379,6 +381,7 @@ function painter.paint(piece, kind, name, styleID)
 	local W = w + 2
 	local size, first, last = W * (h + 2), W + 1, W * (h + 1) - 2
 	local around = { 1, -1, W, -W, W + 1, 1 - W, W - 1, -W - 1 }
+	if name:sub(1, 8) == 'plyhair_' then kind = 'hair' end
 	local heads = headMaps[kind]
 	for i = 0, size - 1 do src[i], family[i], out[i] = false, 0, false end
 	local get = pixels.get

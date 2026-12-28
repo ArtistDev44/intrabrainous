@@ -70,16 +70,16 @@ ambient_overlay.TEXTURE_H = 1080
 -- répliques (+1.1), icônes (+1.2) et contours (+2.5) de game/render.lua.
 ambient_overlay.BASE_PRIORITY = 1000000 -- si game.MAIN_FRAMEBUFFER_PRIORITY est illisible
 -- Toujours sous le noir de darkness.lua, y compris en cinématique (+1.05).
-ambient_overlay.WORLD_PRIORITY_OFFSET = 0.9
+ambient_overlay.WORLD_PRIORITY_OFFSET = -0.25
 
 -- Constantes du shader (miroir exact dans tools/generate_ambient_clouds.py) :
 ambient_overlay.ALPHA_MAX = 0.46
 ambient_overlay.ALPHA_FLOOR = 0.05
 ambient_overlay.LOADING_ALPHA_MAX = 0.18
 ambient_overlay.LOADING_ALPHA_FLOOR = 0.02
--- Teinte des nuages en partie. La passe monde est dessinée après l'éclairage : à 1,
--- un nuage dense posait sur une pièce noire un voile vert clair.
-ambient_overlay.WORLD_LIGHT = 0.35
+-- Teinte des nuages en partie. La passe monde précède la composition du jeu : la lumière
+-- et la vision nocturne s'y appliquent, et une pièce noire reste noire.
+ambient_overlay.WORLD_LIGHT = 0.7
 ambient_overlay.SHADER_SCALE = 3.0      -- chargement : cellules de bruit par hauteur d'écran
 ambient_overlay.WORLD_CELL = 150        -- partie : taille d'une cellule, en unités du monde
 ambient_overlay.FALLBACK_PASSES = 7     -- 1 - (1 - 0.051)^7 ~= 0.31
@@ -330,14 +330,14 @@ function ambient_overlay.new(deps)
 		end
 		state.shader = shader
 		-- quad blanc 2x2 : drawable plein écran indépendant de la texture de repli.
-		-- setPixel en 255 (blanc dans les deux conventions de couleur LÖVE).
+		-- setPixel lit 0-1 : le jeu ne ramène en 0-255 que love.graphics.setColor.
 		local imageAPI = loveAPI and loveAPI.image or nil
 		if imageAPI and imageAPI.newImageData and g.newImage then
 			pcall(function()
 				local data = imageAPI.newImageData(2, 2)
 				for y = 0, 1 do
 					for x = 0, 1 do
-						data:setPixel(x, y, 255, 255, 255, 255)
+						data:setPixel(x, y, 1, 1, 1, 1)
 					end
 				end
 				state.quadImage = g.newImage(data)

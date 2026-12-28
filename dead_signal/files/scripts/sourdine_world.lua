@@ -7,14 +7,17 @@
 local world_view = {}
 world_view.__index = world_view
 
+local world_layer = require('scripts/world_layer')
 local guide = require('scripts/guide')
 local guide_hud = require('scripts/guide_hud')
 local log = require('scripts/log')
 local key_prompts = require('scripts/key_prompts')
 local steve_look = require('scripts/steve_look')
 local flames = require('scripts/flames')
+local planque_roof = require('scripts/planque_roof')
 
-world_view.DRAW_OFFSET = 5.65 -- sur le noir, comme les repères du tir
+world_view.DRAW_OFFSET = 5.65 -- repères sur le noir, comme ceux du tir
+-- le reste est du décor : avant la composition du jeu, sous les personnages
 world_view.CELLS = 3000       -- cellules de chemin calculées par image (x4 tant qu'il n'y a pas de route)
 -- La flèche du jeu tourne autour de Sean et ne montre qu'un cap : un point visé trop près, ou
 -- recalculé à chaque image, la fait battre. On garde donc la route tracée tant qu'il la suit.
@@ -319,24 +322,16 @@ local function steveFrame(name) return steve_look.frame(name) or frame(name) end
 -- l'échelle, ou les mains vides.
 local function steve(g, s, t)
 	local angle = s.angle or math.pi / 2
-	local torso, legs
-	if s.pose == 'monte' then
-		torso = steveFrame('player_climb_wall_' .. (1 + math.min(30, math.floor((s.k or 0) * 31))))
-	elseif s.pose == 'marche' then
-		local i = 1 + math.floor(s.t * 14) % 15
-		legs, torso = steveFrame('player_legs_walk_' .. i), steveFrame('player_m4_walk_' .. i)
-	elseif s.unarmed then
-		torso = steveFrame('player_gestures_unarmed_1')
-	elseif s.firing then
-		torso = steveFrame('player_m4_shoot_1')
-	end
-	torso = torso or steveFrame('player_m4_idle_breathe_' .. (1 + math.floor(t * 6) % 12))
+	local alpha = s.alpha or 1
+	local legs
+	if s.pose == 'marche' then legs = steveFrame('player_legs_walk_' .. (1 + math.floor(s.t * 14) % 15)) end
+	local torso = steveFrame(steve_look.torso(s, t)) or steveFrame('player_m4_idle_breathe_1')
 	if not torso then return figure(g, s, t) end
-	pool(g, s)
-	g.setColor(0, 0, 0, 100)
+	if alpha >= 1 then pool(g, s) end -- la lueur ne s'allume qu'une fois Steve entièrement là
+	g.setColor(0, 0, 0, 100 * alpha)
 	g.circle('fill', s.x + 3, s.y + 4, 11)
-	g.setColor(255, 255, 255, 255)
-	if legs then stamp(g, legs, s.x, s.y, angle, false) end
+	g.setColor(255, 255, 255, 255 * alpha)
+	if legs then stamp(g, legs, s.x, s.y, s.legs or angle, false) end
 	stamp(g, torso, s.x, s.y, angle, s.pose ~= 'monte')
 end
 
@@ -440,28 +435,58 @@ function world_view:hints()
 	self.prompts:show(list)
 end
 
-function world_view:draw()
+--- part : 'door' (tas, planches), 'set' (éclaboussures, gens, échelle), 'floor' (zone, repères
+-- tout proches), 'marks' (repères sur le noir), nil : tout.
+function world_view:draw(part)
 	local m, g = self.model, love.graphics
 	local t = love.timer.getTime()
 	local width = g.getLineWidth()
 	local previous = g.getFont and g.getFont()
 	local shader = g.getShader and g.getShader()
 	if g.setShader then g.setShader() end
-	if m.area then
-		g.setLineWidth(3)
-		g.setColor(236, 190, 80, 130 + math.floor(60 * math.sin(t * 3)))
-		g.rectangle('line', m.area.x0, m.area.y0, m.area.x1 - m.area.x0, m.area.y1 - m.area.y0)
+	local function wants(name) return part == nil or part == name end
+	if wants('door') then -- le tas et les planches barrent une porte : par-dessus elle
+		if m.pile then
+			heap(g, m.pile, t)
+			if m.pile.fire and not m.pile.burnt then
+				world_layer.emissive(g, function(pen) flames.fire(pen, m.pile.x, m.pile.y, t, 1, 9, 28, 13, 24) end, true)
+			end
+		end
+		if m.boards then boards(g, m.boards) end
 	end
-	if m.pile then heap(g, m.pile, t) end
-	if m.boards then boards(g, m.boards) end
-	for _, s in ipairs(m.splashes or {}) do splash(g, s) end
-	for _, one in ipairs(m.markers or {}) do marker(g, one) end
-	for _, one in ipairs(m.people or {}) do
-		one.unarmed = true
-		person(g, one, t)
+	if wants('set') then
+		for _, s in ipairs(m.splashes or {}) do splash(g, s) end
+		for _, one in ipairs(m.people or {}) do
+			one.unarmed = true
+			person(g, one, t)
+		end
+		if m.ladder then ladder(g, m.ladder) end
+		if m.steve then steve(g, m.steve, t) end
+		-- la toiture de la planque, vue du dehors, et Steve dessus
+		if m.roof then
+			planque_roof.draw(g, m.roof)
+			if m.roof.steve then steve(g, m.roof.steve, t) end
+		end
 	end
-	if m.ladder then ladder(g, m.ladder) end
-	if m.steve then steve(g, m.steve, t) end
+	-- un repère passe sur le noir, donc sur tout : près du joueur, il reste au sol
+	local function close(one) return world_layer.near(one.x, one.y, 34) end
+	if wants('floor') then
+		if m.area then
+			g.setLineWidth(3)
+			g.setColor(236, 190, 80, 130 + math.floor(60 * math.sin(t * 3)))
+			g.rectangle('line', m.area.x0, m.area.y0, m.area.x1 - m.area.x0, m.area.y1 - m.area.y0)
+		end
+		for _, one in ipairs(m.markers or {}) do
+			if part and close(one) then marker(g, one) end
+		end
+	end
+	if wants('marks') then
+		world_layer.overlay(g, function()
+			for _, one in ipairs(m.markers or {}) do
+				if not (part and close(one)) then marker(g, one) end
+			end
+		end)
+	end
 	if g.setShader then g.setShader(shader) end
 	g.setLineWidth(width)
 	if previous then g.setFont(previous) end
@@ -470,24 +495,27 @@ end
 
 function world_view:attach()
 	if self.drawer or self.broken or not (priorityRenderer and priorityRenderer.add) then return end
-	local drawer = { draw = function()
+	local function paint(part)
 		if self.broken then return end
-		local ok, err = pcall(self.draw, self)
+		local ok, err = pcall(self.draw, self, part)
 		if not ok then
 			self.broken = true
 			dlog('repères ERREUR : ' .. tostring(err))
 			pcall(love.graphics.setColor, 255, 255, 255, 255)
 		end
-	end }
+	end
 	local base = game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 1000000
-	local ok, err = pcall(priorityRenderer.add, priorityRenderer, drawer, base + world_view.DRAW_OFFSET)
-	if ok then self.drawer = drawer else self.broken = true; dlog('repères : ' .. tostring(err)) end
+	local ok, objects = pcall(world_layer.attach, priorityRenderer, {
+		{ base + world_view.DRAW_OFFSET, 'marks' }, { world_layer.DOOR, 'door' },
+		{ world_layer.PEOPLE, 'set' }, { world_layer.GROUND, 'floor' } }, paint)
+	if ok then self.drawer, self.drawers = objects[1], objects
+	else self.broken = true; dlog('repères : ' .. tostring(objects)) end
 end
 
 function world_view:stop()
 	if self.show then pcall(self.show, nil) end
 	if self.prompts then pcall(self.prompts.clear, self.prompts) end
-	if self.drawer then pcall(function() priorityRenderer:remove(self.drawer) end) end
+	if self.drawers then world_layer.detach(priorityRenderer, self.drawers) end
 	self.drawer, self.model = nil, {}
 end
 

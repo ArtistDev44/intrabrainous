@@ -171,5 +171,22 @@ test('hors écran, rien n\'est dessiné', function()
 	assert(draws > 0)
 end)
 
+test('setPixel reçoit du 0-1 : le jeu ne convertit que setColor (sinon tout sort blanc)', function()
+	local written = 0
+	local data = { setPixel = function(_, _, _, r, g, b, a)
+		assert(r <= 1 and g <= 1 and b <= 1 and a <= 1, 'couleur en 0-255')
+		written = written + 1
+	end }
+	local love = { graphics = { newImage = function() return { setFilter = function() end } end },
+		image = { newImageData = function() return data end } }
+	require('scripts/fungus_kit').cloud(love, 32, 1, 0.3)
+	local g = love.graphics
+	g.newQuad = function() return {} end
+	g.newSpriteBatch = function() return { add = function() end } end
+	package.loaded['scripts/fungus_walls'] = nil -- planche neuve (elle est gardée en mémoire)
+	require('scripts/fungus_walls').bake({}, { love = love })
+	assert(written > 1000, written)
+end)
+
 print(string.format('%d réussis, %d échecs', passed, failed))
 os.exit(failed == 0 and 0 or 1)

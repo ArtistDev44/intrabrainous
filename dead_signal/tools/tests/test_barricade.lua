@@ -778,7 +778,7 @@ T.test('sans chemin à travers un verrou : le chasseur va à la porte et la frap
 	run(20, { z }, ctx)
 	T.assertTrue(z.actor.hits > 10, 'il frappe : ' .. z.actor.hits)
 	T.assertEqual(door.bashes, 0)
-	door.locked = false
+	door.locked, door.opened = false, true
 	run(1, { z }, ctx)
 	T.assertEqual(z.doorGoal, nil, 'route ouverte : il reprend sa chasse')
 end)

@@ -30,6 +30,9 @@ local zombie_types = require('scripts/zombie_types')
 
 local floor, max, min, sin, pi = math.floor, math.max, math.min, math.sin, math.pi
 
+-- États du jeu qui, sur un corps à terre, ne se jouent pas (sa mise à jour est courte) : le
+-- coup l'achève. Taser et mine taser, objet lancé.
+local KILLED_BY = { goon_tazed = true, goon_hit_by_object = true }
 -- Jamais à terre par drop : ils ont leur propre façon de finir.
 local NEVER = { exploder = true, screamer = true, spitter = true }
 local FAR = 100000 -- px : les jambes du jeu sont dessinées hors champ
@@ -299,6 +302,24 @@ local function install(npc)
 			end
 		end
 	end
+	-- sans dégâts : la balle en caoutchouc l'achève ; une grenade aveuglante ne fait rien
+	local rubber = npc.onHitRubberBullet
+	if type(rubber) == 'function' then
+		npc.onHitRubberBullet = function(self, ...)
+			if down[self] and not isGone(self) then
+				down[self].blow = 'bullet'
+				return self:die(getPlayerActor and getPlayerActor() or nil, nil, true)
+			end
+			return rubber(self, ...)
+		end
+	end
+	local flashed = npc.onFlashbanged
+	if type(flashed) == 'function' then
+		npc.onFlashbanged = function(self, ...)
+			if down[self] then return end
+			return flashed(self, ...)
+		end
+	end
 	local knock = npc.knockUnconscious
 	if type(knock) == 'function' then
 		npc.knockUnconscious = function(self, attacker, inflictor, ...)
@@ -386,6 +407,47 @@ function downed.splash(npc, count)
 		try(npc, 'createBlood', zombie_types.bloodTypeID,
 			(downed.random() - 0.5) * 14, (downed.random() - 0.5) * 14)
 	end
+end
+
+--- Le joueur l'achève avec le geste du jeu (scripts/stomp.lua) : il reste couché jusqu'au
+-- bout, et le coup final (die sans animation) donne le sursaut.
+function downed.hold(npc, player)
+	local st = downed.isDown(npc) and down[npc]
+	if not st then return false end
+	st.finisher, st.blow, st.jolt, st.rising, st.splash = player, 'melee', 0, nil, nil
+	st.left = max(st.left, 1)
+	return true
+end
+
+--- Geste interrompu : le jeu l'avait figé et lui avait retiré les jambes.
+function downed.letGo(npc)
+	local st = down[npc]
+	if not (st and st.finisher) then return end
+	st.finisher, st.blow, st.jolt = nil, nil, nil
+	try(npc, 'makeDynamic')
+	local avatar = npc.avatar
+	if type(avatar) == 'table' and avatar.setSectionState and playerAvatar and playerAvatar.SECTIONS then
+		pcall(avatar.setSectionState, avatar, playerAvatar.SECTIONS.LEGS, true)
+	end
+end
+
+local function held(npc, st)
+	local state = st.finisher.state
+	return type(state) == 'table' and state.id == 'player_finishing_enemy_off' and state.target == npc
+end
+
+--- Un corps assommé par le jeu (scripts/rising.lua) vient d'être achevé : le jeu ne joue
+-- alors aucune animation, il reçoit le même sursaut et la même pose de cadavre.
+function downed.corpse(npc)
+	if not (cfg() and cfg().enabled) or down[npc] or npc._isValid == false
+		or not zombie_anim.quadOf(npc.animVar or '', 'pose_dive_1') then return false end
+	local seed = downed.random()
+	local st = { hits = 0, seed = seed * 10, kind = seed < 0.5 and 1 or 2, fall = downed.FALL,
+		blow = 'melee', jolt = 0, left = 0, grace = 0 }
+	down[npc], npc.__dsDown = st, st
+	wrapDraw(npc)
+	try(npc, 'setUpdated', true)
+	return true
 end
 
 --- Le zombie à terre commence à se relever (faux mort dérangé, ou temps écoulé).
@@ -498,6 +560,21 @@ local function advance(npc, st, dt)
 		return false
 	end
 	guardState(npc)
+	local state = try(npc, 'getState')
+	if type(state) == 'table' then
+		local who = getPlayerActor and getPlayerActor() or nil
+		-- en feu : son état ne s'écoule pas à terre, il meurt brûlé ici
+		if state.id == 'goon_burning' then
+			st.blow = nil
+			try(npc, 'die', state.attacker or who, state.inflictor)
+			return true
+		elseif KILLED_BY[state.id] then
+			st.blow = 'melee'
+			try(npc, 'die', who, nil, true)
+			return true
+		end
+	end
+	if st.finisher and not held(npc, st) then downed.letGo(npc) end
 	if st.splash then
 		st.splash = nil
 		downed.splash(npc, cfg().fallSplats)
@@ -520,7 +597,9 @@ local function advance(npc, st, dt)
 		try(npc, 'setTargetViewAngleOverride', st.angle)
 		try(npc, 'forceViewAngle')
 	end
-	if st.rising then
+	if st.finisher then
+		scale(npc, 1) -- le joueur l'achève : ni relevé ni décompte
+	elseif st.rising then
 		st.rising = st.rising - dt
 		scale(npc, 1)
 		if st.rising <= 0 then stand(npc, st) return false end

@@ -211,6 +211,7 @@ end)
 
 T.test('plongeon esquivé : il reste à terre, vulnérable', function()
 	local npc = toDive(120)
+	run(anim.stateOf(npc).windup - anim.cfg.lock / 2) -- la visée est figée
 	player.y = 60
 	run(cfg.dive.windup + cfg.dive.leap + 0.1)
 	T.assertEqual(npc.strikes, 0)

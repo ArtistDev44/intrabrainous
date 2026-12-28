@@ -424,6 +424,11 @@ function audio_director.registerAll()
 		{ 'ds_feast_1', S .. 'zombies/ds_feast_1.ogg', 0.55, 'step', 'normal', { 0.9, 1.1 } },
 		{ 'ds_feast_2', S .. 'zombies/ds_feast_2.ogg', 0.55, 'step', 'normal', { 0.9, 1.1 } },
 		{ 'ds_feast_3', S .. 'zombies/ds_feast_3.ogg', 0.55, 'step', 'normal', { 0.9, 1.1 } },
+		-- le mycélium qui écoute (scripts/mycelium.lua, tools/generate_mycelium_audio.py)
+		{ 'ds_myc_squelch_1', S .. 'zombies/ds_myc_squelch_1.ogg', 0.6, 'cue', 'normal', { 0.9, 1.1 } },
+		{ 'ds_myc_squelch_2', S .. 'zombies/ds_myc_squelch_2.ogg', 0.6, 'cue', 'normal', { 0.9, 1.1 } },
+		{ 'ds_myc_squelch_3', S .. 'zombies/ds_myc_squelch_3.ogg', 0.6, 'cue', 'normal', { 0.9, 1.1 } },
+		{ 'ds_myc_alert',     S .. 'zombies/ds_myc_alert.ogg', 0.85, 'cue', 'normal', { 0.95, 1.05 } },
 		-- vagues
 		{ 'ds_wave_start',      S .. 'waves/ds_wave_start.ogg', 0.8 },
 		{ 'ds_wave_end',        S .. 'waves/ds_wave_end.ogg', 0.7 },
@@ -444,6 +449,10 @@ function audio_director.registerAll()
 	}
 	-- voix des sept boss (scripts/boss_data.lua, tools/generate_boss_audio.py)
 	for _, d in ipairs(require('scripts/boss_data').soundDefs(S)) do defs[#defs + 1] = d end
+	-- les vieux infectés (scripts/elders.lua, tools/generate_elder_audio.py)
+	for _, name in ipairs({ 'ds_elder_voice', 'ds_elder_listen', 'ds_elder_lunge' }) do
+		defs[#defs + 1] = { name, S .. 'zombies/' .. name .. '.ogg', 0.85, 'growl', 'normal', { 0.92, 1.06 } }
+	end
 	for _, d in ipairs(defs) do
 		local spec = d[4] and spatialSpec(d[4], d[5]) or nil
 		audio_director.spatial[d[1]] = spec

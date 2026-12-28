@@ -57,13 +57,14 @@
 --   IMMOBILISER, ORIENTER, RAYCAST, RENDU : mêmes appels que scripts/spitter.lua,
 --     où ils sont justifiés.
 local config = require('scripts/config')
+local world_layer = require('scripts/world_layer')
 local exploder = {}
 
 local log = require('scripts/log')
 
 exploder.CATEGORY = 'exploder'
 exploder.BASE_PRIORITY = 1000000
-exploder.PRIORITY_OFFSET = 0.25   -- après la vision nocturne, juste après l'acide
+exploder.PRIORITY_OFFSET = -0.42  -- avant la composition : lumière et vision nocturne du jeu
 
 exploder.DEFAULTS = {
 	-- mèche
@@ -214,10 +215,8 @@ function exploder.new(cfg, deps)
 	end
 
 	local function detach()
-		if state.object then
-			pcall(state.renderer.remove, state.renderer, state.object)
-		end
-		state.object, state.renderer, state.applied = nil, nil, false
+		world_layer.detach(state.renderer, state.objects)
+		state.object, state.objects, state.renderer, state.applied = nil, nil, nil, false
 	end
 
 	local function inCutscene()
@@ -611,13 +610,22 @@ function exploder.new(cfg, deps)
 	--- Le sac gonfle, palpite, puis se fend et laisse fuir ses spores. Le cercle du souffle
 	-- ne change pas : le trait fixe montre où se mettre à l'abri, l'autre se referme quand il
 	-- va éclater.
-	local function drawFuse(g, x, y, fuse)
+	--- which : 'ring' (le souffle, au sol), 'sac' (sur le corps), nil : les deux.
+	local function drawFuse(g, x, y, fuse, which)
 		local c, progress = exploder.COLORS, progressOf(fuse)
 		local beat = math.sin(progress * (18 + 34 * progress))
 		local lit = beat > -0.2
 		local r = 4 + 6 * progress + 0.9 * beat * progress
 		g.setBlendMode('alpha', 'alphamultiply')
-		disc(g, c.ring, 0.10 + 0.10 * progress, x, y, 17 + 9 * progress + 2 * beat)
+		if which ~= 'sac' then
+			disc(g, c.ring, 0.08 + 0.08 * progress, x, y, 17 + 9 * progress + 2 * beat)
+			g.setLineWidth(2)
+			g.setColor(c.ring[1], c.ring[2], c.ring[3], 255 * (lit and 0.45 or 0.25))
+			g.circle('line', x, y, cfg.radius, 48)
+			g.setColor(c.ring[1], c.ring[2], c.ring[3], 255 * 0.65)
+			g.circle('line', x, y, math.max(6, cfg.radius * (1 - progress)), 40)
+		end
+		if which == 'ring' then return end
 		disc(g, c.rim, 0.95, x, y, r + 1.5)
 		disc(g, c.sac, 1, x, y, r)
 		for i = 1, 5 do -- cloques et jeunes chapeaux sur la membrane
@@ -641,11 +649,6 @@ function exploder.new(cfg, deps)
 			local size = i % 4 == 0 and 2 or 1
 			g.rectangle('fill', x + math.cos(a) * d, y + math.sin(a) * d - 5 * t, size, size)
 		end
-		g.setLineWidth(2)
-		g.setColor(c.ring[1], c.ring[2], c.ring[3], 255 * (lit and 0.60 or 0.35))
-		g.circle('line', x, y, cfg.radius, 48)
-		g.setColor(c.ring[1], c.ring[2], c.ring[3], 255 * 0.85)
-		g.circle('line', x, y, math.max(6, cfg.radius * (1 - progress)), 40)
 	end
 
 	--- Désamorcé : un anneau froid qui se referme, barré d'une croix.
@@ -661,7 +664,9 @@ function exploder.new(cfg, deps)
 
 	--- Dessin d'une image, appelé par priorityRenderer. Ne modifie jamais la
 	-- liste de rendu : une erreur désactive le dessin, update() fera le retrait.
-	function api:drawFrame()
+	--- part : 'ground' (cercles du souffle), 'body' (sacs des corps au sol), 'air' (sacs des
+	-- porteurs debout, désamorçages), nil : tout.
+	function api:drawFrame(part)
 		if not state.applied or state.failed then return false end
 		local g, drawn = (deps.love or love).graphics, false
 		local shader, blend, alphaMode, width = nil, 'alpha', 'alphamultiply', 1
@@ -674,19 +679,39 @@ function exploder.new(cfg, deps)
 				if g.getLineWidth then width = g.getLineWidth() end
 				g.setShader()
 			end
+			-- dans le noir : le sac et le cercle du souffle
+			local function fuse(x, y, time, which)
+				begin()
+				drawFuse(g, x, y, time, which)
+				-- en vision nocturne tout est déjà amplifié : un trait non éclairé y vire au blanc
+				local okNvg, nvg = pcall(function() return require('scripts/lighting').nvgActive() end)
+				if okNvg and nvg then return end
+				world_layer.emissive(g, function(pen)
+					local progress = progressOf(time)
+					if which == 'sac' then
+						pen.circle('fill', x, y, 4 + 6 * progress, 16)
+						return
+					end
+					pen.setLineWidth(2)
+					pen.circle('line', x, y, cfg.radius, 48)
+					pen.circle('line', x, y, math.max(6, cfg.radius * (1 - progress)), 40)
+				end, which == 'ring')
+			end
 			for _, entry in pairs(state.entries) do
 				if entry.fuse then
-					begin()
-					drawFuse(g, entry.x, entry.y, entry.fuse)
+					if part ~= 'air' and part ~= 'body' then fuse(entry.x, entry.y, entry.fuse, 'ring') end
+					if part ~= 'ground' and part ~= 'body' then fuse(entry.x, entry.y, entry.fuse, 'sac') end
 				end
 			end
 			for _, body in ipairs(state.ground) do
-				begin()
-				drawFuse(g, body.x, body.y, body.fuse)
+				if part ~= 'air' and part ~= 'body' then fuse(body.x, body.y, body.fuse, 'ring') end
+				if part ~= 'ground' and part ~= 'air' then fuse(body.x, body.y, body.fuse, 'sac') end
 			end
-			for _, puff in ipairs(state.puffs) do
-				begin()
-				drawPuff(g, puff)
+			if part ~= 'ground' and part ~= 'body' then
+				for _, puff in ipairs(state.puffs) do
+					begin()
+					drawPuff(g, puff)
+				end
 			end
 		end)
 		if drawn then
@@ -717,16 +742,18 @@ function exploder.new(cfg, deps)
 			report('priorityRenderer absent')
 			return false
 		end
-		local object = { draw = function() api:drawFrame() end }
 		local gameAPI = deps.game or game
 		local base = gameAPI and tonumber(gameAPI.MAIN_FRAMEBUFFER_PRIORITY)
 			or exploder.BASE_PRIORITY
-		local ok, err = pcall(renderer.add, renderer, object, base + exploder.PRIORITY_OFFSET)
+		local ok, objects = pcall(world_layer.attach, renderer, {
+			{ base + exploder.PRIORITY_OFFSET, 'air' }, { world_layer.GROUND, 'ground' },
+			{ world_layer.BODY, 'body' } }, function(part) api:drawFrame(part) end)
+		local err = objects
 		if not ok then
 			report('priorityRenderer:add a échoué : ' .. tostring(err))
 			return false
 		end
-		state.renderer, state.object, state.applied = renderer, object, true
+		state.renderer, state.objects, state.object, state.applied = renderer, objects, objects[1], true
 		return true
 	end
 

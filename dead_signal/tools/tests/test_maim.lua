@@ -178,7 +178,11 @@ T.test('membre arraché : giclées, deux flaques, le morceau tombe près du corp
 	local calls, shapes = {}, {}
 	local old = { love = love, renderer = priorityRenderer }
 	local object
-	_G.priorityRenderer = { add = function(_, o) object = o end, remove = function() end }
+	local layers, seen = {}, {}
+	object = { draw = function() for _, layer in ipairs(layers) do layer.draw() end end }
+	_G.priorityRenderer = { add = function(_, o)
+		if not seen[o] then seen[o] = true layers[#layers + 1] = o end
+	end, remove = function() end }
 	_G.love = { graphics = {
 		getColor = function() return 255, 255, 255, 255 end, setColor = function() end,
 		polygon = function() shapes[#shapes + 1] = true end,
@@ -218,6 +222,7 @@ T.test('amputé : élan annoncé aussi, avec ses images d attaque', function()
 	reset()
 	local anim_ = require('scripts/zombie_anim')
 require('scripts/zombie_anim').random = function() return 0 end -- le bond toujours tiré
+	anim_.cfg.minTravel = 0 -- même au contact, pour voir ses images de bond
 	package.loaded['scripts/audio_director'] = { playAt = function() end }
 	anim_.reset({ quads = quads })
 	local npc, draw = zombie()

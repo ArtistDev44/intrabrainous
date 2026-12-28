@@ -24,7 +24,7 @@ crossbow.SHEET = 'textures/weapons/ds_crossbow'
 crossbow.PICKUP_RADIUS = 22
 crossbow.WALL_BREAK = 0.25  -- part des carreaux brisés contre un mur ; jamais dans un corps
 crossbow.MAX_BOLTS = 40
-crossbow.PRIORITY = 5.4     -- sous le noir du mod (+5.5), comme les planches
+crossbow.PRIORITY = -0.46   -- avant la composition du jeu, comme les planches
 
 -- Voir le tableau comparatif du CHANGELOG. bulletSpeed, spreadPerShot, noiseRadius sont
 -- convertis par le jeu à l'enregistrement (600 -> 1378 px/s, x1,5, x1,25).
@@ -164,7 +164,8 @@ local function drawHeld(player)
 	end
 end
 
-function crossbow.draw()
+--- part : 'floor' (carreaux plantés), 'air' (en vol et en main), nil : tout.
+function crossbow.draw(part)
 	local world = game.worldObject
 	if not world then return end
 	if state.world and state.world ~= world then crossbow.clear() end
@@ -178,8 +179,14 @@ function crossbow.draw()
 	g.setShader()
 	g.setBlendMode('alpha', 'alphamultiply')
 	g.setColor(255, 255, 255, 255)
-	for _, bolt in ipairs(state.bolts) do
-		sprite('ds_bolt_stuck', bolt.x, bolt.y, bolt.angle, 2.5, 3)
+	if part ~= 'air' then
+		for _, bolt in ipairs(state.bolts) do
+			sprite('ds_bolt_stuck', bolt.x, bolt.y, bolt.angle, 2.5, 3)
+		end
+	end
+	if part == 'floor' then
+		if shader then g.setShader(shader) end
+		return
 	end
 	for bolt in pairs(state.flying) do
 		local dx, dy = bolt.x - bolt.dsStartX, bolt.y - bolt.dsStartY
@@ -191,16 +198,19 @@ function crossbow.draw()
 	if shader then g.setShader(shader) end
 end
 
-local renderObject = {
-	draw = function()
-		if state.drawFailed then return end
-		local ok, err = pcall(crossbow.draw)
-		if not ok then
-			state.drawFailed = true
-			log('dessin impossible : ' .. tostring(err))
-		end
-	end,
-}
+local function painter(part)
+	return {
+		draw = function()
+			if state.drawFailed then return end
+			local ok, err = pcall(crossbow.draw, part)
+			if not ok then
+				state.drawFailed = true
+				log('dessin impossible : ' .. tostring(err))
+			end
+		end,
+	}
+end
+local renderObject, floorObject = painter('air'), painter('floor')
 
 --- Sans effet si l'objet est déjà dans la liste de rendu.
 function crossbow.attach()
@@ -208,6 +218,8 @@ function crossbow.attach()
 	local base = tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 1000000
 	attempt('priorityRenderer', priorityRenderer.add, priorityRenderer, renderObject,
 		base + crossbow.PRIORITY)
+	attempt('priorityRenderer', priorityRenderer.add, priorityRenderer, floorObject,
+		require('scripts/world_layer').BODY)
 end
 
 -- ---------------------------------------------------------------------------

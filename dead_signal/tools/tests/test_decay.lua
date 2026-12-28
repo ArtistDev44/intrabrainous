@@ -86,7 +86,11 @@ local function fakeGame()
 		draw = function() end,
 		newSpriteBatch = function()
 			local batch = { n = 0 }
-			function batch:setColor() end
+			batch.alphas = {}
+			function batch:setColor(r, g, b, a)
+				T.assertTrue(r == 1 and g == 1 and b == 1 and a > 0 and a <= 1, 'couleur de lot en 0-1')
+				self.alphas[#self.alphas + 1] = a
+			end
 			function batch:add() self.n = self.n + 1 end
 			batches[#batches + 1] = batch
 			return batch
@@ -110,6 +114,9 @@ T.test('cuit une fois, se repose après un vidage, se retire proprement', functi
 		T.assertTrue(priority == decay.FLOOR_PRIORITY or priority == decay.WALL_PRIORITY)
 		object.draw()
 	end
+	-- les flaques et taches restent translucides : une opacité par décalque posé
+	for _, batch in ipairs(batches) do T.assertEqual(#batch.alphas, batch.n) end
+	T.assertTrue(math.min(unpack(batches[1].alphas)) < 1)
 	renderer.activeRenderMap = {}
 	d:apply(world)
 	T.assertTrue(count(renderer.activeRenderMap) == 2 and #batches == 2)

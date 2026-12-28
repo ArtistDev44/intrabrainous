@@ -19,6 +19,7 @@ local owned, handler
 local target         -- le zombie que l'invite désigne
 local prompt, anchor -- l'élément du jeu et le point du monde qu'il suit
 local wait = 0       -- s avant le prochain coup
+local finishing      -- le zombie que le geste du jeu achève
 
 local function cfg() return config.downed.stomp end
 local function dlog(msg) log.write('[écraser] ' .. tostring(msg)) end
@@ -110,11 +111,29 @@ local function impact(npc)
 	safely('secousse', function() require('scripts/feedback').jolt(cfg().shake, cfg().shakeTime) end)
 end
 
---- Achève ce zombie : un coup fatal ordinaire, donc la mort normale du jeu et du mod.
+--- Le geste « Achever » du jeu (player_finishing_enemy_off) : le joueur se penche 0,8 s sur
+-- le corps, puis le jeu le tue. @return false s'il n'a pas pris
+local function gesture(npc, player)
+	if type(player.finishOffEnemy) ~= 'function' or not downed.hold(npc, player) then return false end
+	safely('geste', function() player:finishOffEnemy(npc) end)
+	local state = player.state
+	if type(state) == 'table' and state.id == 'player_finishing_enemy_off' and state.target == npc then
+		return true
+	end
+	downed.letGo(npc)
+	return false
+end
+
+--- Achève ce zombie : par le geste du jeu ; à défaut, un coup fatal ordinaire. La mort est
+-- dans les deux cas la mort normale du jeu et du mod.
 local function kill(npc, player)
+	npc.__dsStomped = not cfg().rises or nil -- « Morts qui se relèvent » : pas celui-là
+	if gesture(npc, player) then
+		finishing = npc
+		return
+	end
 	impact(npc)
 	npc.__dsSureKill = true                  -- ni délai de grâce, ni second coup (downed.lua)
-	npc.__dsStomped = not cfg().rises or nil -- « Morts qui se relèvent » : pas celui-là
 	npc.health = 1
 	safely('coup', function() npc:takeDamage(100, actor.DAMAGE_TYPE.MELEE, player, nil) end)
 	npc.__dsSureKill = nil
@@ -175,6 +194,15 @@ local function step(owner, dt)
 	install()
 	wait = math.max(0, wait - (dt or 0))
 	local player = playerNow()
+	if finishing then
+		if finishing.dead or finishing.IN_DEATH_QUEUE then
+			impact(finishing) -- le coup porte à la fin du geste
+			finishing = nil
+		elseif not (player and player.state and player.state.target == finishing) then
+			finishing.__dsStomped = nil -- geste interrompu
+			finishing = nil
+		end
+	end
 	local npc, x, y
 	if able(player) then npc, x, y = nearest(player) end
 	target = npc
@@ -195,7 +223,7 @@ end
 function stomp.reset()
 	killPrompt()
 	if handler then safely('touches', function() inputService:removeHandler(handler) end) end
-	handler, owned, target, wait = nil, nil, nil, 0
+	handler, owned, target, wait, finishing = nil, nil, nil, 0, nil
 end
 
 --- Essais : le zombie désigné.

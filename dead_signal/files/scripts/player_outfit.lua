@@ -1,7 +1,9 @@
 -- DEAD SIGNAL — tenue apocalyptique du personnage joueur.
 --
 -- Le jeu dessine Sean avec les images `sean_*` (jambes : `player_sb2_*`) et Steve
--- jouable avec `player_*`. On relit ces images dans les fichiers du jeu, on les habille
+-- jouable avec `player_*` (`plyhair_*` tête nue, pendant les prologues). Le type peut venir
+-- d'une autre campagne (IV1 Remaster : `steve_iv1`) : c'est la variante d'images du type qui
+-- désigne le porteur. On relit ces images dans les fichiers du jeu, on les habille
 -- (scripts/player_outfit_painter.lua : survivant à sac à dos et couverture roulée)
 -- et on les repose dans la texture DÉJÀ chargée, aux mêmes coordonnées : armes,
 -- animations et ancrages suivent sans aucun enregistrement. Le mod ne livre aucune de
@@ -31,6 +33,8 @@ local WITNESS = { sean = 'sean_870_walk_1', steve = 'player_870_walk_1' }
 
 -- Un personnage tient dans une petite image ; au-delà, ce n'en est pas un.
 local ACTOR_SIZE = 64
+-- variante d'images du type de joueur (playerTypesByID[...].animVar) -> porteur
+local VARIANTS = { sean = 'sean', player = 'steve' }
 
 local state = { applied = nil, texture = nil, failed = {} }
 -- Pixels d'origine des planches d'autres mods : texture -> { nom -> morceau }.
@@ -49,8 +53,15 @@ local function dlog(msg) log.write('[DS] tenue joueur : ' .. tostring(msg)) end
 function player_outfit.wearer(name)
 	if type(name) ~= 'string' then return nil end
 	if name:sub(1, 5) == 'sean_' or name:sub(1, 11) == 'player_sb2_' then return 'sean' end
-	if name:sub(1, 7) == 'player_' then return 'steve' end
+	if name:sub(1, 7) == 'player_' or name:sub(1, 8) == 'plyhair_' then return 'steve' end
 	return nil
+end
+
+--- Images de Steve que le jeu montre aussi à Sean, faute d'image `sean_*` (arrachées
+-- d'aveux, gestes à mains nues) : habillées avec lui. Les jambes de Sean sont à part.
+local function borrowed(name, all)
+	return name:sub(1, 7) == 'player_' and player_outfit.wearer(name) == 'steve'
+		and not name:find('legs', 1, true) and all['sean_' .. name:sub(8)] == nil
 end
 
 --- Images chargées du personnage, rangées par planche : planche -> { { nom, quad }… }.
@@ -61,7 +72,8 @@ local function framesOf(kind)
 		if quad and quad.texture then sheetOf[quad.texture] = sheet end
 	end
 	for name, quad in pairs(all) do
-		if player_outfit.wearer(name) == kind and type(quad) == 'table' and quad.texture then
+		if (player_outfit.wearer(name) == kind or (kind == 'sean' and type(name) == 'string'
+			and borrowed(name, all))) and type(quad) == 'table' and quad.texture then
 			local sheet = sheetOf[quad.texture]
 			local x, y, w, h = tonumber(quad.x), tonumber(quad.y), tonumber(quad.w), tonumber(quad.h)
 			if sheet and x and y and w and h and w > 0 and h > 0 then
@@ -175,7 +187,8 @@ end
 
 --- Habille le type de joueur donné ('sean' | 'steve').
 local function apply(kind)
-	local function dress(piece, name) return painter.paint(piece, kind, name) end
+	-- une image empruntée à Steve se peint avec ses couleurs à lui
+	local function dress(piece, name) return painter.paint(piece, player_outfit.wearer(name), name) end
 	local done = rewrite(kind, dress)
 	done = done + rewriteModSheets(kind, dress)
 	dlog(kind .. ' habillé, ' .. done .. ' images')
@@ -195,7 +208,10 @@ function player_outfit.currentType()
 	local ok, kind = pcall(function()
 		local getter = deps().getPlayerActor or getPlayerActor
 		local player = getter and getter()
-		return player and player.playerType
+		if not player then return nil end
+		local data = player.playerTypeData
+		local variant = type(data) == 'table' and data.animVar
+		return VARIANTS[variant] or player.playerType
 	end)
 	return ok and WITNESS[kind] and kind or nil
 end

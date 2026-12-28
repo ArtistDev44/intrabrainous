@@ -16,9 +16,12 @@
 --   explosion: game.dealExplosionDamage(rayon, explosif, cibles).
 -- La zone de tir est l'ellipse du dessin (fungal_nest_art.HIT), tournée avec lui.
 local config = require('scripts/config')
+local view_cull = require('scripts/view_cull')
 local log = require('scripts/log')
 local decay = require('scripts/decay')
 local art = require('scripts/fungal_nest_art')
+local kit = require('scripts/fungus_kit')
+local safe_zone = require('scripts/safe_zone')
 
 local nests = {}
 
@@ -269,7 +272,8 @@ function nests.plan(c, map, info)
 		if #taken >= count then break end
 		if not near({ info.start }, p.x, p.y, c.startGap) and not near(taken, p.x, p.y, c.spacing)
 			and not near(info.doors, p.x, p.y, c.radius + 32) and not near(info.things, p.x, p.y, 40)
-			and not onRoute(p.x, p.y) then
+			and not onRoute(p.x, p.y)
+			and not safe_zone.contains(info.safe, p.x, p.y, c.radius + safe_zone.MARGIN) then
 			taken[#taken + 1] = p
 			-- un nid détruit garde sa place : il n'en repousse pas un ailleurs
 			if not near(info.dead, p.x, p.y, 32) then spots[#spots + 1] = p end
@@ -352,6 +356,7 @@ end
 -- --- Le dessin ---------------------------------------------------------------------------
 
 local sheet, haze
+local HAZE = 96
 
 local function images()
 	if sheet then return end
@@ -361,25 +366,15 @@ local function images()
 			for frame = 1, art.FRAMES[kind] do
 				local ox, oy = art.rect(variant, kind, frame)
 				art.paint(variant, kind, frame, function(x, y, c, alpha)
-					data:setPixel(ox + x, oy + y, c[1], c[2], c[3], alpha)
+					kit.put(data, ox + x, oy + y, c[1], c[2], c[3], alpha)
 				end)
 			end
 		end
 	end
 	sheet = love.graphics.newImage(data)
 	sheet:setFilter('nearest', 'nearest')
-	-- voile de spores : un disque qui s'éteint vers le bord, en grain (pas de dégradé lisse)
-	local size = 32
-	local soft = love.image.newImageData(size, size)
-	for y = 0, size - 1 do
-		for x = 0, size - 1 do
-			local d = sqrt((x + 0.5 - size / 2) ^ 2 + (y + 0.5 - size / 2) ^ 2) / (size / 2)
-			local grain = 0.65 + 0.35 * decay.hash(x, y, 7, 3)
-			soft:setPixel(x, y, 255, 255, 255, floor(255 * max(0, 1 - d * d) * grain))
-		end
-	end
-	haze = love.graphics.newImage(soft)
-	haze:setFilter('nearest', 'nearest')
+	-- voile de spores : des grains seulement, plus serrés au cœur
+	haze = kit.cloud(love, HAZE, 7, 0.16)
 end
 
 local quads = {}
@@ -397,7 +392,9 @@ end
 function nests.drawGround(list)
 	images()
 	local g = love.graphics
+	local x0, y0, x1, y1 = view_cull.rect(96) -- le dessin fait moins de 96 px autour du nid
 	for _, nest in ipairs(list) do
+		if nest.x > x0 and nest.x < x1 and nest.y > y0 and nest.y < y1 then
 		local kind, frame = nests.frame(nest)
 		local q = quad(nest.variant, kind, frame)
 		-- secousse à l'impact : le dessin recule de deux pixels vers le mur
@@ -410,6 +407,7 @@ function nests.drawGround(list)
 			g.setColor(150, 160, 120, floor(255 * min(1, nest.flash / 0.12)))
 			g.draw(sheet, q, x, y, nest.angle, 1, 1, art.WIDTH / 2, art.HEIGHT / 2)
 			g.setBlendMode('alpha')
+		end
 		end
 	end
 	g.setColor(255, 255, 255, 255)
@@ -434,15 +432,18 @@ function nests.drawSpores(map, list, radius)
 		local fx, fy = nests.toWorld(nest, 0, 6)
 		return nests.clearLine(map, fx, fy, x, y)
 	end
+	-- voile, volutes et grains restent à moins de 1,6 rayon du nid : hors de l'écran, ni
+	-- tracé ni ligne de vue (une centaine par nid et par image)
+	local x0, y0, x1, y1 = view_cull.rect(radius * 1.6 + 32)
 	for _, nest in ipairs(list) do
-		local alive = nest.state == 'alive'
+		local alive = nest.state == 'alive' and nest.x > x0 and nest.x < x1 and nest.y > y0 and nest.y < y1
 		if alive then
 			local breath = (nest.t % BREATH) / BREATH
 			-- voile
 			local swell = 0.9 + 0.1 * sin(breath * 2 * pi)
 			local hx, hy = nests.toWorld(nest, 0, radius * 0.22)
-			g.setColor(thread[1], thread[2], thread[3], 85)
-			g.draw(haze, hx, hy, nest.angle, radius * 2 * swell / 32, radius * 1.55 * swell / 32, 16, 16)
+			g.setColor(thread[1], thread[2], thread[3], 190)
+			g.draw(haze, hx, hy, nest.angle, radius * 2 * swell / HAZE, radius * 1.55 * swell / HAZE, HAZE / 2, HAZE / 2)
 			-- le nuage : des volutes qui roulent sur toute la zone dangereuse — on voit où elle finit
 			for i = 1, PUFFS do
 				local a = pi * (i - 0.5) / PUFFS
@@ -452,8 +453,8 @@ function nests.drawSpores(map, list, radius)
 				local x, y = nests.toWorld(nest, u, max(4, v))
 				if open(nest, x, y) then
 					local r = radius * (0.3 + 0.05 * sin(nest.t * 1.4 + i))
-					g.setColor(pale[1], pale[2], pale[3], 95)
-					g.draw(haze, x, y, 0, r * 2 / 32, r * 2 / 32, 16, 16)
+					g.setColor(pale[1], pale[2], pale[3], 170)
+					g.draw(haze, x, y, i, r * 2 / HAZE, r * 2 / HAZE, HAZE / 2, HAZE / 2)
 				end
 			end
 			-- grains en suspension
@@ -481,7 +482,9 @@ function nests.drawSpores(map, list, radius)
 				end
 			end
 		end
+		local px0, py0, px1, py1 = view_cull.rect(64)
 		for _, puff in ipairs(nest.puffs) do
+			if puff.x > px0 and puff.x < px1 and puff.y > py0 and puff.y < py1 then
 			local p = puff.age / puff.life
 			local r = puff.size * sqrt(p)
 			g.setColor(cap[1], cap[2], cap[3], floor(130 * (1 - p)))
@@ -492,6 +495,7 @@ function nests.drawSpores(map, list, radius)
 				local d = r * (0.35 + 0.65 * decay.hash(i, 5, 15, 5))
 				mote(puff.x + cos(a) * d, puff.y + sin(a) * d, i % 2 == 0 and pale or cap,
 					255 * (1 - p), i % 4 == 0 and 2 or 1)
+			end
 			end
 		end
 	end
@@ -633,18 +637,6 @@ local function hookBlasts()
 	end
 end
 
-local function fires(objectsList)
-	local out = {}
-	for _, o in ipairs(objectsList or {}) do
-		if o.class == 'fire_spreading' and o._isValid ~= false then
-			local x, y = try(o, 'getCenter')
-			x, y = x or o.x, y or o.y
-			if x and y then out[#out + 1] = { x = x, y = y } end
-		end
-	end
-	return out
-end
-
 --- Les flammes qui atteignent un nid le brûlent.
 function nests.burn(flames, dt)
 	for _, nest in ipairs(living()) do
@@ -723,6 +715,7 @@ local function build(owner, player, px, py)
 	run.map = readMap(world)
 	local info = survey(owner, world.objects)
 	info.start = { x = px, y = py }
+	info.safe = safe_zone.rects(owner.currentMapID)
 	run.list = {}
 	for _, spot in ipairs(nests.plan(run.cfg, run.map, info)) do
 		run.list[#run.list + 1] = nests.newNest(run.cfg, spot)
@@ -794,7 +787,8 @@ local function step(owner, dt)
 	run.check = run.check - dt
 	if run.check <= 0 then
 		run.check = 0.25
-		run.flames = fires(world.objects)
+		-- les Molotov sont dans les objets dynamiques du jeu, leur étendue dans spreadList
+		run.flames = require('scripts/colony_fire').flames(world.objects)
 	end
 	if #run.flames > 0 then nests.burn(run.flames, dt) end
 	if not owner.playerDead then breathe(player, px, py, dt) end

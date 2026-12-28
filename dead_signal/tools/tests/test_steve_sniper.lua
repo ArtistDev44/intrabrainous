@@ -168,6 +168,102 @@ T.test('Steve répond dans le dialogue du jeu', function()
 	T.assertEqual(dialogueHandler.registeredQuestionsByID.ds_sniper_say_order.image, 'portrait_steve2')
 end)
 
+-- --- Steve autonome sur son toit, et les infectés à terre ---------------------------
+
+local config = require('scripts/config')
+
+--- Steve à son poste (-200, -50), Sean en (0, -50).
+local function roof(zombies)
+	local owner, s = game_(zombies)
+	owner.sniperPerch = { x = -200, y = -50 }
+	owner.sniperFrom = owner.sniperPerch
+	owner.sniperRail = { y0 = -150, y1 = 150 }
+	cursor = { -9000, -9000 }
+	local function step(t)
+		for _ = 1, math.floor(t / 0.05 + 0.5) do
+			-- comme la campagne : la table de Steve est neuve à chaque image
+			owner.sniperBody = { x = -200, y = -50, angle = 0, pose = 'toit' }
+			owner.sniperFrom = owner.sniperPerch
+			sniper.update(owner, 0.05)
+		end
+	end
+	return owner, s, step
+end
+
+T.test('en combat Steve tire seul, à sa cadence, sans dépenser d’ordre ; puis recharge', function()
+	local list = {}
+	for i = 1, 6 do list[i] = zombie(40 + i * 30, -50) end
+	local owner, s, step = roof(list)
+	local function dead()
+		local n = 0
+		for _, z in ipairs(list) do if z.actor.dead then n = n + 1 end end
+		return n
+	end
+	step(1)
+	T.assertEqual(dead(), 0, 'le laser se pose avant')
+	step(1.5)
+	T.assertEqual(dead(), 1)
+	T.assertTrue(list[1].actor.dead, 'le plus proche de Sean d’abord')
+	step(2)
+	T.assertEqual(dead(), 1, 'cadence bornée')
+	spoken = {}
+	step(12)
+	T.assertEqual(dead(), config.sniperAuto.magazine)
+	T.assertEqual(spoken[#spoken], 'ds_sniper_say_reload')
+	T.assertEqual(s.orders, 9)
+	step(config.sniperAuto.reload + 4)
+	T.assertTrue(dead() > config.sniperAuto.magazine)
+end)
+
+T.test('hors combat Steve se tait et ne tire pas ; il ne réveille pas les dormeurs', function()
+	local far, sleeper, next_ = zombie(900, -50), zombie(100, -50, true), zombie(150, -50)
+	local owner, s, step = roof({ far, sleeper, next_ })
+	spoken = {}
+	step(10)
+	T.assertFalse(far.actor.dead or sleeper.actor.dead or next_.actor.dead)
+	T.assertEqual(#spoken, 0)
+	T.assertEqual(#owner.woken, 0)
+end)
+
+T.test('à terre : debout d’abord, puis achevé ; jamais un faux mort ni celui que Sean achève', function()
+	local down, feign, taken, up = zombie(60, -50), zombie(80, -50), zombie(100, -50), zombie(300, -50)
+	down.actor.__dsDown = {}
+	feign.actor.__dsDown = { feign = true }
+	taken.actor.__dsDown = { finisher = {} }
+	local owner, s, step = roof({ down, feign, taken, up })
+	step(2.5)
+	T.assertTrue(up.actor.dead, 'la menace debout d’abord')
+	T.assertFalse(down.actor.dead)
+	up.actor.dead = true
+	step(6) -- la cadence, puis le laser posé
+	T.assertTrue(down.actor.dead, 'puis celui à terre')
+	T.assertFalse(feign.actor.dead or taken.actor.dead)
+	at(80, -50)
+	T.assertEqual(#s.marks, 0, 'un faux mort couché ne se marque pas')
+end)
+
+T.test('le canon, le corps et le laser visent le viseur ; rien si Steve n’est pas à l’écran', function()
+	local owner, s, step = roof({})
+	owner.sniperRail = nil
+	for _, to in ipairs({ { 100, -50 }, { -200, 200 }, { -500, -60 }, { -190, -300 }, { 0, 100 } }) do
+		cursor = { to[1], to[2] }
+		step(1)
+		local b = s.beam
+		local ux, uy = math.cos(s.angle), math.sin(s.angle)
+		-- le faisceau est dans l'axe du canon et passe par le viseur
+		T.assertTrue(math.abs((b.x1 - b.x0) * uy - (b.y1 - b.y0) * ux) < 0.01, 'axe du canon')
+		T.assertTrue(math.abs((to[1] - b.x0) * uy - (to[2] - b.y0) * ux) < 0.01, 'passe par le viseur')
+		T.assertTrue(math.abs(b.x1 - to[1]) < 0.01 and math.abs(b.y1 - to[2]) < 0.01, 'finit dessus')
+	end
+	local before = s.angle
+	cursor = { -200, -400 }
+	step(0.05)
+	T.assertTrue(math.abs(s.angle - before) <= sniper.TURN * 0.05 + 1e-6, 'il pivote, sans saut')
+	owner.sniperBody = false
+	sniper.update(owner, 0.05)
+	T.assertEqual(s.beam, nil)
+end)
+
 T.test('trajet : Steve marche, monte, puis reste à son poste', function()
 	local climb = require('scripts/steve_climb')
 	local plan = { chemin = { { x = 0, y = 0 }, { x = 144, y = 0 } }, poste = { x = 144, y = -60 } }

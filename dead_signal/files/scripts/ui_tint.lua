@@ -24,9 +24,16 @@
 -- Bleu -> vert émeraude, à luminosité égale (contrastes du jeu conservés).
 -- Rouge -> vert citron, plus clair : un danger reste distinct. Gris, blanc,
 -- jaune, orange et verts ne bougent pas.
+--
+-- Une exception : la flèche de direction du jeu (ui_tint.KEEP) garde son rouge, sinon
+-- elle devenait un triangle vert. Le shader la reconnaît à sa place dans la planche.
 local ui_tint = {}
 
+ui_tint.KEEP = 'move_direction_indicator'
+
 ui_tint.SHADER_GLSL = [[
+uniform vec4 dsKeep; // place de la flèche du jeu dans sa planche : u0, v0, u1, v1
+
 vec3 ds_rgb(float h, float s, float v) {
     vec3 k = clamp(abs(mod(h / 60.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
     return v * mix(vec3(1.0), k, s);
@@ -43,6 +50,7 @@ vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen) {
     h *= 60.0;
     float hue;
     float gain = 1.0;
+    if (h >= 320.0 && uv.x > dsKeep.x && uv.y > dsKeep.y && uv.x < dsKeep.z && uv.y < dsKeep.w) return p;
     if (h >= 160.0 && h <= 285.0) {
         hue = 125.0 + (h - 160.0) / 125.0 * 25.0;
     } else if (h >= 320.0 || h <= 18.0) {
@@ -135,6 +143,21 @@ local function noteCrash(err)
 	end)
 end
 
+--- Indique au shader où est la flèche du jeu, dès que sa planche est chargée.
+local function keepArrow(tint)
+	if state.kept == tint then return end
+	local q = quadLoader and quadLoader.allQuads and quadLoader.allQuads[ui_tint.KEEP]
+	local x, y, w, h, W, H
+	if q then
+		x, y, w, h = tonumber(q.x), tonumber(q.y), tonumber(q.w), tonumber(q.h)
+		W, H = tonumber(q.imgW), tonumber(q.imgH)
+	end
+	if not (x and y and w and h and W and H) then return end
+	state.kept = tint -- une seule tentative : un jeu différent ne doit pas coûter à chaque image
+	local ok, err = pcall(tint.send, tint, 'dsKeep', { x / W, y / H, (x + w) / W, (y + h) / H })
+	if not ok and state.log then state.log('flèche du jeu teintée avec le reste : ' .. tostring(err)) end
+end
+
 --- Dessine en vert si le mode le demande ; sinon tel quel.
 function ui_tint.draw(fn, ...)
 	if state.drawing then return fn(...) end
@@ -142,6 +165,7 @@ function ui_tint.draw(fn, ...)
 	syncCursor(active)
 	local tint = active and shader()
 	if not tint then return fn(...) end
+	keepArrow(tint)
 	local g = graphics()
 	local set, previous = g.setShader, g.getShader()
 	local function keep(other) return set(other or tint) end
@@ -231,7 +255,7 @@ function ui_tint.remove()
 		state.root.performDrawing = state.original
 		state.root = nil
 	end
-	state.shader, state.failed, state.love, state.log = nil, false, nil, nil
+	state.shader, state.kept, state.failed, state.love, state.log = nil, nil, false, nil, nil
 end
 
 return ui_tint

@@ -28,6 +28,7 @@
 -- Toute panne retire la carte jusqu'à la partie suivante, sans rien toucher d'autre.
 local cache_map = {}
 
+local world_layer = require('scripts/world_layer')
 local config = require('scripts/config')
 local log = require('scripts/log')
 local hud_overlay = require('scripts/hud_overlay')
@@ -42,7 +43,7 @@ local places = require('scripts/places')
 
 cache_map.LAYER_PRIORITY = 100003      -- au-dessus de la mini-carte et de la carte d'ANTIDOTE
 cache_map.INPUT_DEPTH = 388            -- avant le drone (200) et le jeu (1) ; refusée en vol
-cache_map.MARK_OFFSET = 5.66           -- sur le noir : les flèches se voient de nuit
+cache_map.MARK_OFFSET = 30.66          -- sur le noir et la visière : flèches et noms entiers
 cache_map.KEYS = { 'm', 'j', 'k' }     -- la première lettre dont la touche est libre
 cache_map.ANTIDOTE_KEYS = { 'j', 'k' } -- M est la carte du guide (scripts/guide_hud.lua)
 cache_map.POINT_TIME = 2               -- secondes d'anneau au repère atteint
@@ -51,6 +52,7 @@ cache_map.ROUTE_PER_FRAME = 3000       -- cases parcourues par image
 cache_map.PIXELS_PER_METER = 32
 cache_map.ARRIVE = 96                  -- px monde
 cache_map.TRAIL_FROM, cache_map.TRAIL_TO, cache_map.TRAIL_STEP = 40, 320, 40 -- px monde
+cache_map.ARROW = 'move_direction_indicator' -- la flèche d'objectif du jeu
 cache_map.HIT = 24                     -- px écran à 1080p
 cache_map.SPOT = 100                   -- rayon éclairé au survol, à 1080p
 cache_map.BLOCKED_KEYS = { fire = true, aim = true, melee = true }
@@ -836,20 +838,17 @@ local function drawArrows(g)
 		ring(g, spot.x, spot.y, 26 + 3 * pulse, 2, c.accent, 230)
 		return
 	end
+	-- la flèche de direction du jeu, prise dans sa planche à l'instant du dessin ; sa
+	-- pointe regarde en haut à gauche, d'où les 135 degrés
+	local quads = quadLoader and quadLoader.allQuads
+	local arrow = quads and quads[cache_map.ARROW]
+	if not (arrow and arrow.quad and arrow.texture) then return end
+	local w, h = tonumber(arrow.w) or 16, tonumber(arrow.h) or 16
 	local count = state.trail and #state.trail or 0
 	for i = 1, count do
 		local a = state.trail[i]
-		local alpha = 255 - 150 * (i - 1) / math.max(1, count - 1)
-		local function p(turn, r) return a.x + math.cos(a.angle + turn) * r, a.y + math.sin(a.angle + turn) * r end
-		local x1, y1 = p(2.35, 9)
-		local x2, y2 = p(0, 4)
-		local x3, y3 = p(-2.35, 9)
-		ink(g, c.outline, alpha * 0.8)
-		g.setLineWidth(5)
-		g.line(x1, y1, x2, y2, x3, y3)
-		ink(g, c.accent, alpha)
-		g.setLineWidth(2)
-		g.line(x1, y1, x2, y2, x3, y3)
+		g.setColor(255, 255, 255, 255 - 150 * (i - 1) / math.max(1, count - 1))
+		g.draw(arrow.texture, arrow.quad, a.x, a.y, a.angle + math.rad(135), 1, 1, w / 2, h / 2)
 	end
 end
 
@@ -865,7 +864,7 @@ local function drawWorld()
 		end
 		g.setShader()
 		g.setBlendMode('alpha', 'alphamultiply')
-		drawArrows(g)
+		world_layer.overlay(g, function() drawArrows(g) end)
 	end)
 	pcall(g.setLineWidth, width)
 	pcall(g.setColor, 255, 255, 255, 255)

@@ -356,7 +356,25 @@ démarche et son geste d'attaque.
 - **Nids à spores** : au plus 5 par carte, contre un mur, entourés d'un nuage pâle. Dedans, le filtre
   s'use vite : sortez-en ou détruisez le nid. Six balles, le
   feu ou une explosion les détruisent (`config.nests`).
+- **Air chargé** : près des amas, le filtre s'use jusqu'à 3,5 fois plus vite (`config.fungusAir`).
+- **Mycélium** : marcher debout ou courir sur un tapis de filaments alerte les infectés proches ;
+  accroupi ou très lent, on passe (`config.mycelium`).
+- **Morts au mur** : quelques-uns tressaillent puis se détachent à votre approche ; on peut leur tirer
+  dessus pendant ce temps (`config.wallWake`, désactivé pendant SOURDINE).
+- **Cadavres** : ils se colonisent en quelques minutes ; marcher dessus lève des spores (`config.corpseRot`).
+- **Feu** : un Molotov ou une grenade détruit colonies, tapis et nids, assainit l'air et attire les
+  infectés (`config.colonyFire`).
+- **Vieux infectés** : grands chapeaux, aveugles, rares. Immobile ou accroupi, ils vous ignorent ; ils
+  entendent la course, les tirs et les portes (`config.elders`).
+- **Lueur** : de petites touffes vert-bleu au pied des murs servent de repères dans le noir
+  (`config.fungusGlow`).
 - **Lumières** : froide dehors (`config.zoneMood` ; lueur rouge et faisceaux, coupés par défaut).
+
+### La planque et Steve
+
+À la sortie de la planque de SOURDINE, la toiture apparaît et Steve avance jusqu'au bord. Il tire de
+lui-même sur les infectés proches de vous, debout puis à terre (`config.sniperAuto`). Pas de zombie ni
+de champignon près de la planque.
 
 ### Toutes les maps
 
@@ -430,11 +448,17 @@ dans votre dos. Chaque zombie au contact vous ralentit un moment.
 
 Les zombies endormis ne bloquent pas la fin d'une vague : ils restent sur place.
 
+### La visière
+
+La morsure se lit sur le verre (buée, griffes, mâchoire), tout comme l'infection (veines, avec le
+mutator Infection) et la batterie des lunettes (six états, voyant au bord et sons).
+
 ### Portes et barricades
 
 Avec Zombie, une porte fermée retient les zombies en chasse : ils la frappent avec les bras
 jusqu'à ce qu'elle cède, tournés vers elle. Ils n'ouvrent jamais une porte ; un battant qui les bloque est brisé et
-traversé. En mission, les portes verrouillées, à clé, à carte, coulissantes, de garage ou
+traversé. Ils choisissent la porte sur leur chemin et renoncent si un passage plus court s'ouvre.
+En mission, les portes verrouillées, à clé, à carte, coulissantes, de garage ou
 indestructibles ne cèdent pas. Devant une porte fermée, la touche **Interagir** du jeu y cloue une
 planche, trois par porte. Vous récupérez les planches si vous rouvrez la porte vous-même.
 

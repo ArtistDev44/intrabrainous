@@ -55,6 +55,32 @@ function steve_look.frame(name)
 	return images and images[name] or nil
 end
 
+-- Bout du canon dans les images « player_m4_* » : rangée 0, colonne 12 (milieu : 12,5), la même
+-- dans les images d'attente, de tir et de marche.
+steve_look.MUZZLE_COLUMN = 12.5
+
+--- L'image du torse à la position `s` = { pose, t, k, firing, unarmed } au temps `t`.
+function steve_look.torso(s, t)
+	if s.pose == 'monte' then
+		return 'player_climb_wall_' .. (1 + math.min(30, math.floor((s.k or 0) * 31)))
+	elseif s.pose == 'marche' then
+		return 'player_m4_walk_' .. (1 + math.floor((s.t or 0) * 14) % 15)
+	elseif s.unarmed then
+		return 'player_gestures_unarmed_1'
+	elseif s.firing then
+		return 'player_m4_shoot_1'
+	end
+	return 'player_m4_idle_breathe_' .. (1 + math.floor(t * 6) % 12)
+end
+
+--- Bouche du canon, depuis le point de Steve : @return devant, à droite (px monde).
+-- Même pivot que le dessin (scripts/sourdine_world.lua) : sous les épaules.
+function steve_look.barrel(s, t)
+	local q = quadLoader and quadLoader.allQuads and quadLoader.allQuads[steve_look.torso(s, t)]
+	local w, h = q and tonumber(q.w) or 20, q and tonumber(q.h) or 36
+	return h > 24 and h - 10 or h / 2, steve_look.MUZZLE_COLUMN - w / 2
+end
+
 --- Résolution changée, essais : les images sont repeintes au prochain dessin.
 function steve_look.forget() images = nil end
 

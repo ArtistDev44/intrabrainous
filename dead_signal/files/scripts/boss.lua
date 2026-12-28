@@ -18,8 +18,9 @@ local hud = require('scripts/hud')
 local audio_director = require('scripts/audio_director')
 local zombie_types = require('scripts/zombie_types')
 local boss_loot = require('scripts/boss_loot')
+local world_layer = require('scripts/world_layer')
 
-boss.PRIORITY_OFFSET = 0.35
+boss.PRIORITY_OFFSET = -0.38 -- avant la composition du jeu (scripts/world_layer.lua)
 
 local function dlog(msg) log.write('[boss] ' .. tostring(msg)) end
 local function tr(key, default) return _T and _T(key, default) or default end
@@ -422,23 +423,41 @@ end
 
 -- --- Dessin --------------------------------------------------------------
 
-local function drawBossFrame(g, b)
+local cloudImage
+--- Nuage de spores en grains (kit.cloud), peint au premier besoin.
+local function sporeCloud()
+	if cloudImage == nil then
+		local ok, image = pcall(function() return require('scripts/fungus_kit').cloud(love, 64, 11, 0.22) end)
+		cloudImage = ok and image or false
+	end
+	return cloudImage
+end
+
+--- signal : les seuls traits qui doivent rester lisibles dans le noir (visée, onde, santé).
+-- part : 'ground' (visées et ondes), 'air' (nuage et santé), nil : tout.
+local function drawBossFrame(g, b, signal, part)
 	local npc = b.z.actor
 	local x, y = try(npc, 'getCenter')
 	if not x then return end
 	local p = b.def.params
-	if b.def.behavior == 'spores' and b.cloudOff <= 0 then
+	if part ~= 'ground' and not signal and b.def.behavior == 'spores' and b.cloudOff <= 0 then
 		for i = 1, 9 do
 			local a = i * 0.698 + (b.clock or 0) * (i % 2 == 0 and 0.5 or -0.4)
 			local r = p.radius * (0.35 + 0.05 * (i % 4))
-			g.setColor(150, 160, 70, 34)
-			g.circle('fill', x + math.cos(a) * r, y + math.sin(a) * r, p.radius * 0.42, 18)
+			local grain = sporeCloud()
+			g.setColor(186, 194, 96, 190)
+			if grain then
+				local s = p.radius * 0.84 / 64
+				g.draw(grain, x + math.cos(a) * r, y + math.sin(a) * r, i + a * 0.3, s, s, 32, 32)
+			end
 		end
 		g.setColor(200, 205, 110, 90)
 		g.setLineWidth(1)
 		g.circle('line', x, y, p.radius, 40)
 	end
-	if b.phase == 'aim' then
+	if part == 'air' then
+		-- rien au sol ici
+	elseif b.phase == 'aim' then
 		g.setColor(255, 60, 40, 150)
 		g.setLineWidth(10 * (1 - math.max(0, b.t) / p.telegraph) + 2)
 		g.line(x, y, b.tx, b.ty)
@@ -453,17 +472,20 @@ local function drawBossFrame(g, b)
 		g.circle('line', x, y, p.radius, 48)
 		g.circle('line', x, y, p.radius * math.max(0, b.t) / p.inhale, 48)
 	end
-	if b.wave then
+	if b.wave and part ~= 'air' then
 		g.setColor(255, 225, 170, math.floor(220 * b.wave.t / 0.5))
 		g.setLineWidth(4)
 		g.circle('line', b.wave.x, b.wave.y, (p.radius or 55) * (1 - b.wave.t / 0.6), 48)
 	end
+	if part == 'ground' then return end
 	-- barre de santé, dorée tant que la faille est ouverte
 	local health = try(npc, 'getHealth') or 0
 	local open = b.phase == 'stun' or b.phase == 'stuck' or b.phase == 'exhausted'
 		or b.phase == 'swell' or b.broken or (b.def.behavior == 'spores' and b.cloudOff > 0)
-	g.setColor(0, 0, 0, 180)
-	g.rectangle('fill', x - 25, y - 42, 50, 6)
+	if not signal then
+		g.setColor(0, 0, 0, 180)
+		g.rectangle('fill', x - 25, y - 42, 50, 6)
+	end
 	g.setColor(open and 255 or 200, open and 200 or 40, 40, 235)
 	g.rectangle('fill', x - 24, y - 41, 48 * math.max(0, math.min(1, health / b.maxHealth)), 4)
 end
@@ -471,23 +493,28 @@ end
 local function ensureDrawer(state)
 	if state.drawer or state.drawFailed then return end
 	if not (priorityRenderer and priorityRenderer.add) then return end
-	local drawer = { draw = function()
+	local function paint(part)
 		if state.drawFailed or #state.active == 0 then return end
 		local g = love.graphics
 		local ok, err = pcall(function()
 			local width = g.getLineWidth()
 			local shader = g.getShader and g.getShader()
 			if g.setShader then g.setShader() end
-			for _, b in ipairs(state.active) do drawBossFrame(g, b) end
+			for _, b in ipairs(state.active) do
+				drawBossFrame(g, b, false, part)
+				world_layer.emissive(g, function(pen) drawBossFrame(pen, b, true, part) end, part == 'ground')
+			end
 			if g.setShader then g.setShader(shader) end
 			g.setLineWidth(width)
 			g.setColor(255, 255, 255, 255) -- pas de getColor : il rend 0-1, setColor lit 0-255
 		end)
 		if not ok then state.drawFailed = true dlog('dessin abandonné : ' .. tostring(err)) end
-	end }
+	end
 	local base = game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 100
-	if pcall(priorityRenderer.add, priorityRenderer, drawer, base + boss.PRIORITY_OFFSET) then
-		state.drawer = drawer
+	local ok, objects = pcall(world_layer.attach, priorityRenderer, {
+		{ base + boss.PRIORITY_OFFSET, 'air' }, { world_layer.GROUND, 'ground' } }, paint)
+	if ok then
+		state.drawer, state.drawers = objects[1], objects
 	else
 		state.drawFailed = true
 	end
@@ -500,7 +527,7 @@ function boss.reset(owner)
 	local state = owner.boss
 	if not state then return end
 	if state.drawer and priorityRenderer and priorityRenderer.remove then
-		pcall(priorityRenderer.remove, priorityRenderer, state.drawer)
+		world_layer.detach(priorityRenderer, state.drawers)
 	end
 	owner.boss = nil
 end

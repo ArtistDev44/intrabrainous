@@ -300,8 +300,7 @@ local function attach()
 			dlog('dessin impossible : ' .. tostring(err))
 		end
 	end }
-	local base = tonumber(game and game.MAIN_FRAMEBUFFER_PRIORITY) or 1000000
-	priorityRenderer:add(renderObject, base - 0.5) -- sans effet s'il y est déjà
+	priorityRenderer:add(renderObject, require('scripts/world_layer').GROUND) -- des fûts au sol
 	attached = true
 end
 

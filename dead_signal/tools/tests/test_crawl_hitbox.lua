@@ -84,7 +84,9 @@ T.test('zones à la mesure de l image : chute, au sol, plongeon, amputé debout'
 	T.assertEqual(ends('pose_down_7'), '26/26')
 	T.assertEqual(ends('pose_dive_1'), '23/17')
 	T.assertEqual(ends('pose_maim_9'), '15/15')
-	T.assertEqual(ends('pose_maim_28'), '21/15')
+	T.assertEqual(ends('pose_maim_28'), '22/16')
+	T.assertEqual(ends('pose_slump_1'), '14/24')
+	T.assertEqual(ends('ko'), '26/26')
 end)
 
 T.test('surlignage : le contour reprend l image montrée, pas celle du jeu', function()
@@ -105,6 +107,33 @@ T.test('surlignage : le contour reprend l image montrée, pas celle du jeu', fun
 	avatar:rawDrawSectionNoColor(1, 0, 100, 100)
 	T.assertEqual(table.concat(drawn, ' '), 'couché 1.5 5 6 20')
 	T.assertEqual(anim.curFrame, 'debout')
+end)
+
+T.test('immobile : le corps est reposé quand une zone bouge (boîte de Box2D), pas sinon', function()
+	local npc = zombie('crawl')
+	local moved, angle = 0, 0
+	npc.body.getPosition = function() return 3, 4 end
+	npc.body.setPosition = function() moved = moved + 1 end
+	npc.getViewAngleRad = function() return angle end
+	crawl_hitbox.update(0.02, { { actor = npc } }, physics)
+	crawl_hitbox.update(0.02, { { actor = npc } }, physics)
+	T.assertEqual(moved, 1)
+	angle = math.pi / 2
+	crawl_hitbox.update(0.02, { { actor = npc } }, physics)
+	T.assertEqual(moved, 2)
+end)
+
+T.test('assommé qui va se relever : touchable sur toute sa longueur, plus une fois mort', function()
+	local body = zombie(nil)
+	body.unconscious = true
+	local from = #fixtures
+	crawl_hitbox.update(0.02, {}, physics, { { npc = body } })
+	T.assertEqual(crawl_hitbox.count(body), 2)
+	T.assertEqual(fixtures[from + 1].shape.x, 16)
+	T.assertEqual(fixtures[from + 2].shape.x, -16)
+	body.dead = true
+	crawl_hitbox.update(0.02, {}, physics, { { npc = body } })
+	T.assertEqual(crawl_hitbox.count(body), 0)
 end)
 
 os.exit(T.run() and 0 or 1)

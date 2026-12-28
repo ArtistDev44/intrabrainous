@@ -90,6 +90,13 @@ local PILES = {
 	},
 }
 
+-- polypores de chaque amas : { x, haut, demi-largeur, profondeur }
+local SHELVES = {
+	{ { 13, 2, 5, 4 }, { 35, 2, 6, 4 }, { 36, 19, 4, 3 } },
+	{ { 25, 2, 6, 4 }, { 38, 4, 4, 3 }, { 10, 6, 4, 3 } },
+	{ { 34, 2, 6, 4 }, { 21, 1, 5, 3 }, { 9, 19, 4, 3 } },
+}
+
 --- Peint une image. put(x, y, couleur, alpha).
 -- @param kind 'idle' | 'burst' | 'husk' ; frame 1..art.FRAMES[kind]
 function art.paint(variant, kind, frame, put)
@@ -116,7 +123,8 @@ function art.paint(variant, kind, frame, put)
 			local d = 9
 			for _, l in ipairs(lobes) do d = min(d, ((x - l[1]) / l[3]) ^ 2 + ((y - l[2]) / l[4]) ^ 2) end
 			d = d + roll(0, 100) / 260
-			if d < 0.85 then set(x, y, c.hole, 135)
+			if d < 0.85 then
+				if roll(1, 3) > 1 then set(x, y, roll(1, 4) == 1 and c.shadow or c.hole, 160) end
 			elseif d < 1.35 and roll(1, 3) == 1 then set(x, y, c.shadow, 130) end
 		end
 	end
@@ -212,11 +220,18 @@ function art.paint(variant, kind, frame, put)
 		end
 	end
 
-	-- chapeaux : morts, un sur deux tombe
+	-- polypores en console contre le mur et chapeaux bombés : morts, un sur deux tombe
+	local tones = kit.tones(min(variant, 2))
+	if husk then tones.glint, tones.pale, tones.light = c.pale, c.pale, c.cap end
+	for k, key in ipairs({ 'shadow', 'rim', 'cap', 'thread' }) do
+		if husk then tones[key] = c[key] end
+	end
+	if husk then tones.mid = c.rim end
+	for i, s in ipairs(SHELVES[variant]) do
+		if not husk or i % 2 == 1 then kit.shelf(set, tones, s[1], s[2], s[3], s[4], i * 2 + variant) end
+	end
 	for i, cap in ipairs(pile.caps) do
-		if not husk or i % 2 == 1 then
-			kit.stamp(cap[1], cap[2], cap[3], function(a, b, key) set(a, b, c[key]) end)
-		end
+		if not husk or i % 2 == 1 then kit.dome(set, tones, cap[2], cap[3], cap[1] == 'mid' and 3 or 2) end
 	end
 
 	-- sacs à spores : des poches bosselées qui gonflent avec la respiration, puis crèvent

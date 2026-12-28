@@ -5,6 +5,10 @@ package.loaded['scripts/audio_director'] = { playAt = function() end }
 local anim = require('scripts/zombie_anim')
 local data = require('scripts/zombie_painter_data')
 anim.random = function() return 0 end -- tirage du bond toujours gagné, sauf mention
+-- distances courtes des essais ci-dessous ; celles du jeu sont essayées à la fin
+local real = {}
+for _, key in ipairs({ 'lungeFrom', 'lungeRange', 'lungeMax', 'minTravel' }) do real[key] = anim.cfg[key] end
+anim.cfg.lungeFrom, anim.cfg.lungeRange, anim.cfg.lungeMax, anim.cfg.minTravel = 36, 72, 56, 0
 
 local VARIANT = 'ds_zombie_normal'
 local quads = {}
@@ -146,8 +150,9 @@ T.test('bond : s\'écarter l\'esquive ; à terre ensuite, il ne frappe pas', fun
 	local npc = zombie()
 	local o = near(npc)
 	npc:performMelee()
-	o.px = 30 -- hors du couloir figé
-	run(o, 0.75 + anim.cfg.leap - 0.18)
+	run(o, anim.stateOf(npc).windup - anim.cfg.lock / 2) -- la visée est figée
+	o.px = 30 -- un pas de côté
+	run(o, anim.cfg.lock + anim.cfg.leap)
 	T.assertEqual(npc.strikes, 0, 'esquivé')
 	T.assertNear(npc.x, 0, 0.01) -- il n'a pas suivi le joueur
 	T.assertNear(npc.y, 34 - anim.cfg.lungeStop, 0.01) -- 34 px, moins lungeStop
@@ -605,6 +610,31 @@ T.test('balle reçue debout : recul en trois images, puis la démarche', functio
 	T.assertEqual(draw()[1], 'pose_hit_3')
 	run(o, 0.2)
 	T.assertTrue(draw()[1]:find('pose_gait'), draw()[1])
+end)
+
+T.test('bond aux distances du jeu : il parcourt du chemin et suit le joueur qui recule', function()
+	local saved = {}
+	for key, value in pairs(real) do saved[key], anim.cfg[key] = anim.cfg[key], value end
+	anim.reset({ quads = quads })
+	local npc = zombie()
+	local o = near(npc, 'normal', 0, 34) -- au contact : coup sur place, pas de bond
+	npc:performMelee()
+	T.assertTrue(not anim.stateOf(npc).lunger)
+	anim.reset({ quads = quads })
+	npc = zombie()
+	o = near(npc, 'normal', 0, 70)
+	npc:performMelee()
+	T.assertTrue(anim.stateOf(npc).lunger)
+	o.py = 110 -- le joueur recule pendant l'élan
+	local last, moved = 0, 0
+	for _ = 1, 40 do
+		run(o, 0.05)
+		if npc.y - last > 0.5 then moved = moved + 1 end
+		last = npc.y
+	end
+	T.assertNear(npc.y, 110 - anim.cfg.lungeStop, 0.01)
+	T.assertTrue(moved >= 4, 'un mouvement continu : ' .. moved)
+	for key, value in pairs(saved) do anim.cfg[key] = value end
 end)
 
 T.run()

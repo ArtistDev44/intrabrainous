@@ -21,6 +21,7 @@
 -- crachats et explosions venus d'ailleurs ne font rien au joueur (un coup déjà lancé au
 -- moment de la prise compris), ni au zombie accroché ; seules la morsure et les armes du
 -- joueur (ses tourelles) comptent.
+local world_layer = require('scripts/world_layer')
 local config = require('scripts/config')
 local log = require('scripts/log')
 local horde_ai = require('scripts/horde_ai')
@@ -626,6 +627,7 @@ local function drawFx()
 		pixel_ring.draw(g, px, py, radius, 1, 1)
 		g.setColor(214, 48, 38, 255)
 		pixel_ring.draw(g, px, py, radius, 1 - gone / window, 1)
+		world_layer.emissive(g, function(pen) pixel_ring.draw(pen, px, py, radius, 1 - gone / window, 1) end)
 	end
 	if s.phase == 'grab' then
 		if s.drops then

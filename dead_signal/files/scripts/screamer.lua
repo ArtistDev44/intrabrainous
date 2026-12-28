@@ -48,10 +48,11 @@
 local screamer = {}
 
 local log = require('scripts/log')
+local world_layer = require('scripts/world_layer')
 
 screamer.CATEGORY = 'screamer'
 screamer.BASE_PRIORITY = 1000000
-screamer.PRIORITY_OFFSET = 0.3    -- après la vision nocturne, l'acide et la mèche
+screamer.DEPTH = require('scripts/world_layer').GROUND -- ses ondes courent au sol
 
 screamer.DEFAULTS = {
 	viewRange = 420,         -- px : distance maximale pour se mettre à crier
@@ -416,6 +417,9 @@ function screamer.new(cfg, deps)
 						g.setBlendMode('alpha', 'alphamultiply')
 					end
 					if entry.windup then drawInhale(g, entry) else drawScream(g, entry) end
+					world_layer.emissive(g, function(pen)
+						if entry.windup then drawInhale(pen, entry) else drawScream(pen, entry) end
+					end, true)
 				end
 			end
 		end)
@@ -447,10 +451,7 @@ function screamer.new(cfg, deps)
 			return false
 		end
 		local object = { draw = function() api:drawFrame() end }
-		local gameAPI = deps.game or game
-		local base = gameAPI and tonumber(gameAPI.MAIN_FRAMEBUFFER_PRIORITY)
-			or screamer.BASE_PRIORITY
-		local ok, err = pcall(renderer.add, renderer, object, base + screamer.PRIORITY_OFFSET)
+		local ok, err = pcall(renderer.add, renderer, object, screamer.DEPTH)
 		if not ok then
 			report('priorityRenderer:add a échoué : ' .. tostring(err))
 			return false

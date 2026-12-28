@@ -189,13 +189,13 @@ T.test('cracheur : tire, blesse le joueur et joue ses sons', function()
 	T.assertEqual(sounds[3], 'ds_fung_thud')
 end)
 
-T.test('cracheur : dessiné après la vision nocturne, sous les nuages et le noir', function()
+T.test('cracheur : dessiné avant la composition du jeu (lumière, vision nocturne)', function()
 	reset()
 	run(0.1)
 	local priority = nil
-	for _, value in pairs(renderer.objects) do priority = value end
-	T.assertEqual(renderer.count, 1)
-	T.assertTrue(priority > 1000000 and priority < 1000000 + 8, tostring(priority))
+	for _, value in pairs(renderer.objects) do priority = math.max(priority or 0, value) end
+	T.assertEqual(renderer.count, 2) -- le sol et l'air
+	T.assertTrue(priority > 999999 and priority < 1000000, tostring(priority))
 end)
 
 T.test('cracheur : occupé pendant la visée seulement, jamais pour un autre zombie', function()
@@ -256,14 +256,14 @@ T.test('fin de partie : noir et crachats retirés, sans doublon à la suivante',
 	reset()
 	controller:updateDarkness(0.1)
 	run(0.1)
-	T.assertEqual(renderer.count, 1)
+	T.assertEqual(renderer.count, 2)
 	controller:teardownMode()
 	T.assertEqual(renderer.count, 0)
 	T.assertEqual(dark.restores, 1)
 	T.assertEqual(controller.spitter, nil)
 	controller.currentWorldObj = {}
 	run(0.1)
-	T.assertEqual(renderer.count, 1)
+	T.assertEqual(renderer.count, 2)
 end)
 
 T.test('réglages livrés : noir, nuages et vision nocturne actifs, debug coupé', function()

@@ -34,9 +34,14 @@ ORIGINAL 87ba4d65df09afc27a55b290e8ddb5604d74f1de9bc074a01a912da3086036d8 files/
 ORIGINAL 8c7dee44622f3a459c4154185c43f2a7a49887aea92c6bb45e4445f278570215 files/sounds/player/ds_mask_crack_light_3.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 0e1f1b4a51f4df1f88345229129497047809d953a18b57b714e151d65457053a files/sounds/player/ds_mask_crack_severe_1.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 5d97d50027c1de26ff07ede9049f23e28a1a7eb3f85048a59f207cccd23d1062 files/sounds/player/ds_mask_crack_severe_2.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL c177f204936300bdf3fd240a49defee8299d6153bac856319bc5e8b012886c1f files/sounds/player/ds_mask_creak_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL b426aedfa6efa394cc175b0a00779142b437122604ff0bc3c79af30fd1b0cc3d files/sounds/player/ds_mask_creak_2.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 7d19ad956c11fb55d86fa6deb509d9d262388f5bdc6619022706c441ee13058a files/sounds/player/ds_mask_creak_3.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL 750ac37e9337f2af16a646e6dd0d265f3348d560500e9afde5498424c5c3e6ba files/sounds/player/ds_mask_gasp_1.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL d87e34e5738f8fc6b2ae61a0a24fc4664bffd6eb4953e5d7633dcd93ca3630a7 files/sounds/player/ds_mask_gasp_2.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL b784b2d2a6c68764ab88cfa822eaec879bcdbc0f08a2d16717563494092b3e01 files/sounds/player/ds_mask_gasp_3.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL a1d23d33733da08b0025874a45f7d0130b5e76915bb275ca7d96d5f411863111 files/sounds/player/ds_mask_heart_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 1e0cc6f874e86f72f9e6c4cb6530c1ebdca0f6f2a3b7f5a8081da05c9a2ad110 files/sounds/player/ds_mask_heart_2.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL 26f97eed9709c789b2b4504c37f290733c21f8466ff4f3f9fa5e2d539a43b12f files/sounds/player/ds_mask_in_calme_1.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL bea02bd44217d6f58c9a830cbee93d1a88e9811c5e2cbe8118bdb9a5e21545f0 files/sounds/player/ds_mask_in_calme_2.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL a747e9fb801c3dad7c584acae38053b7e91ca96ceae0e88796caefa796c294bb files/sounds/player/ds_mask_in_calme_3.ogg | tools/generate_gasmask_audio.py, synthèse
@@ -46,6 +51,22 @@ ORIGINAL 28628ef15ed5dff97405d74906887f9b2a3a0b57875ac5ce736f29514266932b files/
 ORIGINAL 02b4ca9c02f5cf5eea0946949af521a2b798e3201603d23638bfadd8218c7d3b files/sounds/player/ds_mask_in_siffle_1.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 700a1784dff3482e5ea87c16533c25501ee0c4f4ad6963ae4df20277cd4c8bc3 files/sounds/player/ds_mask_in_siffle_2.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL d99e5325ba41d89188b7d83634eb10f8ee95c8752a7a0e136921d5434671673d files/sounds/player/ds_mask_in_siffle_3.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL 536065f2065181971fe71cb4235bcf7a338dff05ce194e609687e96204cf7632 files/sounds/player/ds_mask_nvg_beep_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 4f4443e651a40f8e8b1a683907ec97469a88b6eaaa82d6fd7aeea29deea27f1a files/sounds/player/ds_mask_nvg_beep_2.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL c33ed0791b65dc8cc7cb9867f5add155800c8a3cb452119c165ae12e37e2a415 files/sounds/player/ds_mask_nvg_charge_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 300ddef1f520be245e40f5aaf470084790a5f4c49f5b482aaa0f1c861b59f4d5 files/sounds/player/ds_mask_nvg_charge_2.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 4527f0a050fa5efaca6b54655bf366ec11498a124735ac09632ae2ae9194447d files/sounds/player/ds_mask_nvg_drop_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 43215f4c45e5f3712af6c3e1f083ebb6207917412de03b1d063e2e43c79cef0a files/sounds/player/ds_mask_nvg_drop_2.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 6ea8121189528341107839fe818675959af137223d05bfbc032697c83e520309 files/sounds/player/ds_mask_nvg_full_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 07f7806fdff26b348e9e98dbc35f9f0dde8f70f21a3e3836d4dedd2575cfac79 files/sounds/player/ds_mask_nvg_full_2.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 8eab84a2c4f3603a7188b9e41d7014ba5aef1ac67ccdd522894328aa077185dd files/sounds/player/ds_mask_nvg_off_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL ee1404d4eb81b5236927aa24e72bdf404a8620a32d21227155d4c4c685a646b0 files/sounds/player/ds_mask_nvg_off_2.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 24b00f3cded869fee4150e52216453d22e2570555d41668ab6e9e5dd85f0977f files/sounds/player/ds_mask_nvg_on_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 36614f5b132e541bb6eda61d73382d45feffe9c4b9305ef5e80e4d1058f4eb33 files/sounds/player/ds_mask_nvg_on_2.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL c98d3479d83ec3ec11fdc1edf0907c3844261e9f7ff81546d9d3db328e7c2eb1 files/sounds/player/ds_mask_nvg_tick_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL cd27246c39adc0fc5f754443ad15609a138b6ec54145e059fcb8f21132853611 files/sounds/player/ds_mask_nvg_tick_2.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 3348d679f526db5717afa2b8760ea2384c3bfcf690965d60db59674d2f09b3ba files/sounds/player/ds_mask_nvg_whine_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 1e63b31065e1695530d0ffd10533c61840197250d9efa11343923786141e4b3a files/sounds/player/ds_mask_nvg_whine_2.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL e0e0bb8bc2954f120c7b9a6872f2287f0400845ad66dcd3f1584d772774fb582 files/sounds/player/ds_mask_out_calme_1.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 25a9a92a810248e1656c8d28e49f5211cf028ff783047656c5dfebb7be64c2d5 files/sounds/player/ds_mask_out_calme_2.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 82a2286869bb77189fc5de89cd3982d654616e7383958e6daa7ded0799629ce1 files/sounds/player/ds_mask_out_calme_3.ogg | tools/generate_gasmask_audio.py, synthèse
@@ -55,6 +76,8 @@ ORIGINAL 40d357bade07403f5e5d65b964d7f4ac06f28a2baecc7648f7842c6981749eee files/
 ORIGINAL 4d5232a3a0448a1869fab0f62991e32ed599088e4c1ede1bc94c16a24feb99a8 files/sounds/player/ds_mask_out_siffle_1.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 11c29b8a1cfdd8223c0d9a41135d9758834afb58b64f0737d8975ed0ce0bb30d files/sounds/player/ds_mask_out_siffle_2.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 72446aa280e00c09cc13140a323532252752d57fa61a45f930b5f2b41b0a7b2d files/sounds/player/ds_mask_out_siffle_3.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL c12b3600db63146dfaba100a6341249cd1395cd489b87f07b11f667933df5b42 files/sounds/player/ds_mask_scrape_1.ogg | tools/generate_visor_audio.py, synthèse
+ORIGINAL 09369284087db1b120377c72e3322c8d545bb2a7cb3fd4c7cee7e2a6a69d1888 files/sounds/player/ds_mask_scrape_2.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL 2d0bf84ba00d36bd8666ded40ff665ef4ec00d6e4c25f76a695053c1f4dd380b files/sounds/player/ds_mask_shatter.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL a1724f15482d73b31d98753172423c76837c63ec0682414797ab7ff2d2847ef8 files/sounds/player/ds_pickup_ammo.ogg | tools/generate_audio.py
 ORIGINAL 54e24279805bd382def983434ff1dd6306554d3c6ea71328bcca87ff87edd2f9 files/sounds/player/ds_player_death.ogg | tools/generate_audio.py
@@ -116,6 +139,9 @@ ORIGINAL 7c6ae37b10a398bfad0581d5f9d4d6039a80910cb7d167530ff399515c3d9fb9 files/
 ORIGINAL ffbab16df5f31daa027df4adf9f9378a51391eeffe39a3773ac09d9f696c3b4d files/sounds/zombies/ds_death_normal.ogg | tools/generate_audio.py
 ORIGINAL 62555f3088910bc4a80870c08e389b211028030cb6252b28b766050307c317a3 files/sounds/zombies/ds_death_sprinter.ogg | tools/generate_audio.py
 ORIGINAL 410d8bc5f3baa61d27ffd44ae8d41dd333f4258881e5a493bd32cda82679c475 files/sounds/zombies/ds_death_tank.ogg | tools/generate_audio.py
+ORIGINAL 6e11a4a0a38d103fd832be019018b8f2877fcbe41c8d872fd5c0b05af5a2f6e3 files/sounds/zombies/ds_elder_listen.ogg | tools/generate_elder_audio.py, synthèse
+ORIGINAL 287b673ceb2fb4cf5e1e3223d5202e6d63f6ea13df2c77adf2751efe015a835d files/sounds/zombies/ds_elder_lunge.ogg | tools/generate_elder_audio.py, synthèse
+ORIGINAL 6b5d5de8748a6bf41158a8130e8f6b6affffe810ba92b1c6d4d19e2f2100f610 files/sounds/zombies/ds_elder_voice.ogg | tools/generate_elder_audio.py, synthèse
 ORIGINAL 9b46b3bc96cdd5c76f73f3f8940b898468101986682d7b9437a4793adca026a6 files/sounds/zombies/ds_exploder_burst.ogg | tools/generate_exploder_audio.py
 ORIGINAL 98993a9d1b494ff011f0cf22ca565d8a56ea6239283e6d3cdef9706a71489e4c files/sounds/zombies/ds_exploder_fuse.ogg | tools/generate_exploder_audio.py
 CC0 5ca3950ccfdd07e94bded4dae8ee42e958641405bfc4d3ed0eb4172b456e1093 files/sounds/zombies/ds_external_bellow_tank.ogg | voir LICENSES.md, Voix externes
@@ -170,6 +196,10 @@ ORIGINAL d8b7a848143a17b940360b035a22ba65cc857cf08e7b501c75759d0911aeb94b files/
 ORIGINAL 27e9b6ab0aca51461009733bd609a7b0cb44549d80a303cb6a3ca5173e31f5b1 files/sounds/zombies/ds_impact_normal.ogg | tools/generate_audio.py
 ORIGINAL e86f4e028048537c495816b4fe4630454cd2eeadd10a77cf7f464eff1866f4f9 files/sounds/zombies/ds_impact_sprinter.ogg | tools/generate_audio.py
 ORIGINAL d112a35b93879da8c714f8ccc9c563f5278c4194a098187e276943f0dcb6fd93 files/sounds/zombies/ds_impact_tank.ogg | tools/generate_audio.py
+ORIGINAL 59bde5fc8eb58ece57409f861f9490f9a08dc01bbe20bfc658d4d3a75125698c files/sounds/zombies/ds_myc_alert.ogg | tools/generate_mycelium_audio.py, synthèse
+ORIGINAL 9a97ded3fe5e5fc97e24aba3ae3314447b3cc572321697f81da732b0c379af41 files/sounds/zombies/ds_myc_squelch_1.ogg | tools/generate_mycelium_audio.py, synthèse
+ORIGINAL 68f345be487c8f770499b609a036a823eccd14bc5107607c9b94ce77432f0fe2 files/sounds/zombies/ds_myc_squelch_2.ogg | tools/generate_mycelium_audio.py, synthèse
+ORIGINAL f062e8045dc4cdd361c3055fc35ffed5b8fabfab4a0ce5ce5ec8cd6e2878388c files/sounds/zombies/ds_myc_squelch_3.ogg | tools/generate_mycelium_audio.py, synthèse
 ORIGINAL 12ec7b4da1334f002ceb48bb7f24aae3797bed698e5ec7e6cddfea6d4afa776b files/sounds/zombies/ds_run_sprinter.ogg | tools/generate_audio.py
 ORIGINAL 0d00693fe6f2866a320dd0f79b3ffe836865d082bd7c6f63a71a1c94597a591f files/sounds/zombies/ds_screamer_inhale.ogg | tools/generate_audio.py
 ORIGINAL 861645c232a5359f00519c4d2c0aeaf8bb5334394647864ebdfcba4d35d72478 files/sounds/zombies/ds_screamer_scream.ogg | tools/generate_audio.py
@@ -216,6 +246,8 @@ ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/
 ORIGINAL c912df08f4c3e5ce74956520be4c8e6fdcc778aa5a14078eff1b088a85bb58ac files/textures/zombies/ds_zombie_boss_goule.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
 ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_boss_sonneur.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
 ORIGINAL 0e2c1f34f279dfd54e64aeab218f3661c3db612907adf5e54a0b18a33bb711ab files/textures/zombies/ds_zombie_boss_sonneur.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_elder.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 577f73789a9deb13f724f83dd31c250c4ef011147a5496223b264357d57e4cd4 files/textures/zombies/ds_zombie_elder.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
 ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_exploder.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
 ORIGINAL b34312142fe67e8034c309283f3c6e5610fb846ae3429f549df93ce9809396ff files/textures/zombies/ds_zombie_exploder.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
 ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_exploder_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua

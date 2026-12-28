@@ -141,8 +141,8 @@ T.assertEqual(#owner.zombies, 0)
 
 -- la zone de tir suit l'image
 local front, back = crawl_hitbox.extents('pose_slump_1')
-T.assertEqual(front, 19)
-T.assertEqual(back, 15)
+T.assertEqual(front, 14)
+T.assertEqual(back, 24)
 front, back = crawl_hitbox.extents('pose_slump_5')
-T.assertEqual(front, 12)
+T.assertEqual(front, 10)
 print('test_slumber : OK')

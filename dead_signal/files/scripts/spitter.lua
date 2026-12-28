@@ -61,21 +61,22 @@
 --   CONDUIT  état:getPreventFireAOE() vaut true dans player_vent (src 59) et false
 --     ailleurs (states/state src 41) ; le feu épargne ainsi un joueur en conduit.
 --   RENDU  main_renderer (src 8) : camera:set(), priorityRenderer:draw(),
---     camera:unset() => coordonnées MONDE. Le tampon principal est affiché à la
---     priorité game.MAIN_FRAMEBUFFER_PRIORITY (1000000 ; render, dump 28), après
---     exposition et vision nocturne. Le crachat est dessiné juste APRÈS (+0.2,
---     balles vanilla : +0.1) : il reste lisible sous vision nocturne et
---     reste sous les nuages (+8) et le noir (+9). priorityRenderer:draw parcourt une borne FIGÉE (src 66) :
+--     camera:unset() => coordonnées MONDE. Le tampon principal est composé à la
+--     priorité game.MAIN_FRAMEBUFFER_PRIORITY (lumière, vision nocturne, exposition).
+--     Le crachat est dessiné juste AVANT ; le projectile, la visée et le liseré du
+--     tapis sont aussi marqués lumineux (scripts/world_layer.lua) pour rester
+--     lisibles dans le noir. priorityRenderer:draw parcourt une borne FIGÉE (src 66) :
 --     ne jamais ajouter ni retirer d'objet pendant un dessin.
 local config = require('scripts/config')
 local spitter = {}
 
 local log = require('scripts/log')
 local kit = require('scripts/fungus_kit')
+local world_layer = require('scripts/world_layer')
 
 spitter.CATEGORY = 'spitter'
 spitter.BASE_PRIORITY = 1000000   -- si game.MAIN_FRAMEBUFFER_PRIORITY est illisible
-spitter.PRIORITY_OFFSET = 0.2
+spitter.PRIORITY_OFFSET = -0.43 -- avant la composition : lumière et vision nocturne du jeu
 
 spitter.DEFAULTS = {
 	-- déclenchement
@@ -108,7 +109,7 @@ spitter.DEFAULTS = {
 	regrowTime = 1.8,        -- s, en trois stades
 }
 
--- Couleurs 0-255, dessinées après la vision nocturne. La matière fongique vient de
+-- Couleurs 0-255, éclairées par le jeu comme le décor. La matière fongique vient de
 -- scripts/fungus_kit.lua ; le reste est le sang vert des zombies et la lueur des spores.
 spitter.COLORS = {
 	ichor = { 78, 146, 32 },
@@ -201,10 +202,8 @@ function spitter.new(cfg, deps)
 
 	--- Retire l'objet de rendu (sans effet s'il est absent). Jamais pendant un dessin.
 	local function detach()
-		if state.object then
-			pcall(state.renderer.remove, state.renderer, state.object)
-		end
-		state.object, state.renderer, state.applied = nil, nil, false
+		world_layer.detach(state.renderer, state.objects)
+		state.object, state.objects, state.renderer, state.applied = nil, nil, nil, false
 	end
 
 	-- -----------------------------------------------------------------------
@@ -571,6 +570,53 @@ function spitter.new(cfg, deps)
 		g.rectangle('fill', floor(x + 0.5), floor(y + 0.5), 1, 1)
 	end
 
+	-- Images de la matière (nuage en grains, tapis en relief), peintes au premier besoin ; sans
+	-- love.image (essais), les formes simples restent.
+	local BED = 56
+	local images
+	local function matter(g)
+		if images == nil then
+			images = false
+			pcall(function()
+				local api = deps.love or love
+				if not (g.draw and api.image) then return end
+				local beds = {}
+				for variant = 1, 2 do
+					beds[variant] = kit.image(api, BED, BED, function(set)
+						local mid, seed = (BED - 1) / 2, variant * 131
+						local function roll(a, b)
+							seed = (seed * 48271 + 11) % 2147483647
+							return a + seed % (b - a + 1)
+						end
+						local tones = kit.tones(variant)
+						for i = 1, 22 do -- filaments rayonnants
+							local turn = i * 2 * math.pi / 22
+							for d = 8, BED / 2 - 1 do
+								local wobble = turn + sin(d * 0.7 + i) * 0.14
+								set(mid + cos(wobble) * d + 1, mid + sin(wobble) * d + 1, tones.deep, 170)
+								set(mid + cos(wobble) * d, mid + sin(wobble) * d, tones.thread)
+							end
+						end
+						kit.bed(set, tones, BED, BED, function(x, y)
+							local turn = math.atan2(y - mid, x - mid)
+							local r = BED * (0.38 + 0.05 * sin(turn * 5 + variant) + 0.03 * sin(turn * 11))
+							return ((x - mid) ^ 2 + (y - mid) ^ 2) / (r * r)
+						end, roll)
+					end)
+				end
+				images = { cloud = kit.cloud(api, 32, 5, 0.34), beds = beds }
+			end)
+		end
+		return images or nil
+	end
+
+	local function cloud(g, color, alpha, x, y, radius, turn)
+		local m = matter(g)
+		if not m then return disc(g, color, alpha, x, y, radius) end
+		g.setColor(color[1], color[2], color[3], 255 * math.min(1, alpha * 2.2))
+		g.draw(m.cloud, x, y, turn or 0, radius / 14, radius / 14, 16, 16)
+	end
+
 	--- Un chapeau de la famille fongique, au pixel du monde.
 	local function cap(g, shape, x, y, alpha, variant)
 		x, y = floor(x + 0.5), floor(y + 0.5)
@@ -632,7 +678,7 @@ function spitter.new(cfg, deps)
 		if entry.kind == 'bunch' then
 			local x, y = cx + entry.dirX * 6, cy + entry.dirY * 6
 			g.setBlendMode('add', 'alphamultiply')
-			disc(g, c.spore, 0.10 + 0.14 * progress, x, y, 7 + 9 * progress)
+			cloud(g, c.spore, 0.2 + 0.25 * progress, x, y, 7 + 9 * progress, state.time)
 			g.setBlendMode('alpha', 'alphamultiply')
 			if progress > 0.3 then cluster(g, x, y, state.time * 1.5, 0.4 + 0.6 * progress, 1) end
 			for i = 1, 8 do -- spores aspirées vers la grappe
@@ -704,7 +750,7 @@ function spitter.new(cfg, deps)
 				local a = s.angle + i * GOLDEN * 2 * math.pi
 				local d = (i == 1 and 0 or 5 + (i * GOLDEN) % 1 * 11) * spread
 				local x, y = s.x + cos(a) * d, s.y + sin(a) * d
-				disc(g, i % 3 == 0 and kit.color('rim') or c.spore, 0.42 * fade, x, y, 4 + 6 * spread)
+				cloud(g, i % 3 == 0 and kit.color('cap') or c.spore, 0.42 * fade, x, y, 4 + 6 * spread, i)
 			end
 			for i = 1, 14 do
 				local a = s.angle - i * GOLDEN * 2 * math.pi
@@ -734,20 +780,27 @@ function spitter.new(cfg, deps)
 		local fade = math.min(1, (cfg.carpetTime - carpet.age) / 0.5)
 		if fade <= 0 then return end
 		local variant = carpet.spent and 2 or 1
-		disc(g, c.rim, 0.45 * fade, carpet.x, carpet.y, r * grow)
-		disc(g, kit.color('shadow'), 0.55 * fade, carpet.x, carpet.y, r * grow * 0.8)
-		for i = 1, 16 do -- filaments
-			local a = i * 2 * math.pi / 16
-			for d = 2, floor(r * grow), 2 do
-				local wobble = a + sin(d * 0.7 + i) * 0.14
-				pixel(g, kit.color('thread', variant), fade, carpet.x + cos(wobble) * d,
-					carpet.y + sin(wobble) * d)
+		local m = matter(g)
+		if m then
+			local s = r * grow / (BED * 0.43)
+			g.setColor(255, 255, 255, 255 * fade)
+			g.draw(m.beds[variant], carpet.x, carpet.y, 0, s, s, BED / 2, BED / 2)
+		else
+			disc(g, c.rim, 0.45 * fade, carpet.x, carpet.y, r * grow)
+			disc(g, kit.color('shadow'), 0.55 * fade, carpet.x, carpet.y, r * grow * 0.8)
+			for i = 1, 16 do -- filaments
+				local a = i * 2 * math.pi / 16
+				for d = 2, floor(r * grow), 2 do
+					local wobble = a + sin(d * 0.7 + i) * 0.14
+					pixel(g, kit.color('thread', variant), fade, carpet.x + cos(wobble) * d,
+						carpet.y + sin(wobble) * d)
+				end
 			end
-		end
-		for i = 1, 11 do
-			local a, d = i * GOLDEN * 2 * math.pi, math.sqrt((i - 0.5) / 11) * (r - 3) * grow
-			cap(g, i % 4 == 1 and 'mid' or 'bud', carpet.x + cos(a) * d, carpet.y + sin(a) * d,
-				fade, variant)
+			for i = 1, 11 do
+				local a, d = i * GOLDEN * 2 * math.pi, math.sqrt((i - 0.5) / 11) * (r - 3) * grow
+				cap(g, i % 4 == 1 and 'mid' or 'bud', carpet.x + cos(a) * d, carpet.y + sin(a) * d,
+					fade, variant)
+			end
 		end
 		if not carpet.spent then
 			local beat = 0.6 + 0.4 * sin(state.time * 9)
@@ -772,9 +825,33 @@ function spitter.new(cfg, deps)
 		end
 	end
 
+	--- Dans le noir : la visée figée, le projectile et le liseré d'un tapis qui blesse.
+	local function drawSignals(g, part)
+		if part ~= 'ground' then world_layer.emissive(g, function(pen)
+			for _, entry in pairs(state.spitters) do
+				if entry.windup and entry.windup <= cfg.aimLock then pen.circle('fill', entry.x, entry.y, 2, 12) end
+			end
+			for _, shot in ipairs(state.projectiles) do pen.circle('fill', shot.x, shot.y, 4, 14) end
+		end) end
+		if part ~= 'air' then world_layer.emissive(g, function(pen)
+			for _, carpet in ipairs(state.carpets) do
+				if not carpet.spent and carpet.age < cfg.carpetTime then
+					local r = cfg.hitRadius * math.min(1, carpet.age / math.max(0.01, cfg.carpetDelay))
+					for i = 1, 64 do
+						local a = i * 2 * math.pi / 64 + state.time * 0.6
+						if i % 8 < 5 then
+							pen.rectangle('fill', floor(carpet.x + cos(a) * r + 0.5), floor(carpet.y + sin(a) * r + 0.5), 1, 1)
+						end
+					end
+				end
+			end
+		end, true) end
+	end
+
 	--- Dessin d'une image, appelé par priorityRenderer. Ne modifie jamais la
 	-- liste de rendu : une erreur désactive le dessin, update() fera le retrait.
-	function api:drawFrame()
+	--- part : 'ground' (tapis, bras retombés), 'air' (visée, tirs, nuages), nil : tout.
+	function api:drawFrame(part)
 		if not state.applied or state.failed then return false end
 		if #state.projectiles == 0 and #state.splashes == 0 and #state.carpets == 0
 			and next(state.spitters) == nil then return false end
@@ -785,12 +862,19 @@ function spitter.new(cfg, deps)
 			if g.getBlendMode then blend, alphaMode = g.getBlendMode() end
 			g.setShader()
 			g.setBlendMode('alpha', 'alphamultiply')
-			for _, carpet in ipairs(state.carpets) do drawCarpet(g, carpet) end
-			for _, s in ipairs(state.splashes) do drawSplash(g, s) end
-			for _, entry in pairs(state.spitters) do
-				if entry.windup then drawWindup(g, entry) end
+			if part ~= 'air' then
+				for _, carpet in ipairs(state.carpets) do drawCarpet(g, carpet) end
 			end
-			for _, shot in ipairs(state.projectiles) do drawProjectile(g, shot) end
+			for _, s in ipairs(state.splashes) do
+				if not part or (s.kind == 'bunch') == (part == 'air') then drawSplash(g, s) end
+			end
+			if part ~= 'ground' then
+				for _, entry in pairs(state.spitters) do
+					if entry.windup then drawWindup(g, entry) end
+				end
+				for _, shot in ipairs(state.projectiles) do drawProjectile(g, shot) end
+			end
+			drawSignals(g, part)
 		end)
 		-- Blanc opaque : état posé par priorityRenderer:draw avant ses objets.
 		-- getColor est inutilisable ici : il rend 0-1 alors que setColor lit 0-255
@@ -820,16 +904,18 @@ function spitter.new(cfg, deps)
 			report('priorityRenderer absent')
 			return false
 		end
-		local object = { draw = function() api:drawFrame() end }
 		local gameAPI = deps.game or game
 		local base = gameAPI and tonumber(gameAPI.MAIN_FRAMEBUFFER_PRIORITY)
 			or spitter.BASE_PRIORITY
-		local ok, err = pcall(renderer.add, renderer, object, base + spitter.PRIORITY_OFFSET)
+		local ok, objects = pcall(world_layer.attach, renderer, {
+			{ base + spitter.PRIORITY_OFFSET, 'air' }, { world_layer.GROUND, 'ground' } },
+			function(part) api:drawFrame(part) end)
+		local err = objects
 		if not ok then
 			report('priorityRenderer:add a échoué : ' .. tostring(err))
 			return false
 		end
-		state.renderer, state.object, state.applied = renderer, object, true
+		state.renderer, state.objects, state.object, state.applied = renderer, objects, objects[1], true
 		return true
 	end
 

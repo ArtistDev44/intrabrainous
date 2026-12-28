@@ -211,7 +211,7 @@ T.test('la visière se dessine : textures, fissures, mots, silhouettes, flèche'
 	T.assertTrue((calls.draw or 0) >= 3, 'bords troués, air toxique et fêlures')
 	calls = {}
 	view.drawGround(g, model(1))
-	T.assertTrue(calls.rectangle > 40 and calls.ellipse == 2) -- le masque en pixels, et son ombre
+	T.assertTrue(calls.rectangle > 40 and calls.ellipse == 1) -- le masque en pixels, et son ombre
 end)
 
 T.test('l\'image passe par une toile et revient à l\'écran ; tout est rendu à l\'arrêt', function()
@@ -228,7 +228,7 @@ T.test('l\'image passe par une toile et revient à l\'écran ; tout est rendu à
 	game.mainFrameBuffer:draw()
 	T.assertEqual(table.concat(canvasSet, ','), 'mrt,mine,screen')
 	T.assertEqual(g.setCanvas, set)
-	T.assertEqual(calls.send, 9) -- aberration (3), verre brisé (3), flou, teinte, noir relevé
+	T.assertEqual(calls.send, 12) -- aberration (3), verre brisé (3), flou, teinte, noir relevé, pli, tube, rémanence
 	canvasSet = {}
 	view.set(model(1))
 	view.set({ exposure = 0, flash = 0 })

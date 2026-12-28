@@ -182,4 +182,84 @@ T.test('sans invite à l\'écran (d\'origine) : la touche achève quand même', 
 	T.assertTrue(stomp.getTarget() == npc and stomp.press())
 end)
 
+--- Le joueur du jeu : finishOffEnemy entre dans l'état qui tient la cible 0,8 s.
+local function gesturing(npc)
+	player.state = { id = 'player_main_state' }
+	player.finishOffEnemy = function(self, target)
+		self.state = { id = 'player_finishing_enemy_off', target = target }
+	end
+end
+
+T.test('achever : le geste du jeu, le zombie reste couché jusqu au bout, puis meurt', function()
+	local z, npc = zombie(20)
+	local owner = world(z)
+	downed.drop(npc, 0.3)
+	step(owner)
+	gesturing(npc)
+	T.assertTrue(press())
+	T.assertEqual(player.state.id, 'player_finishing_enemy_off')
+	step(owner, 0.8)
+	T.assertFalse(npc.dead == true, 'pas avant la fin du geste')
+	T.assertTrue(downed.isDown(npc), 'il ne se relève pas pendant le geste')
+	local blood = npc.blood
+	npc:die() -- onFinish du jeu : die(joueur, joueur, true)
+	step(owner)
+	T.assertTrue(npc.blood > blood, 'le coup porte à la mort')
+end)
+
+T.test('achever interrompu : le zombie reprend son corps et peut encore se relever', function()
+	local z, npc = zombie(20)
+	local owner = world(z)
+	local dynamic = 0
+	function npc:makeDynamic() dynamic = dynamic + 1 end
+	downed.drop(npc, 1)
+	step(owner)
+	gesturing(npc)
+	T.assertTrue(press())
+	player.state = { id = 'player_main_state' }
+	step(owner)
+	T.assertEqual(dynamic, 1)
+	T.assertEqual(npc.__dsStomped, nil)
+	step(owner, 4)
+	T.assertFalse(downed.isDown(npc))
+end)
+
+T.test('à terre : taser, balle en caoutchouc et brûlure le tuent ; l aveuglante ne fait rien', function()
+	local function fresh()
+		local z, npc = zombie(20)
+		npc.flashed = 0
+		function npc:onHitRubberBullet() self.rubber = true end
+		function npc:onFlashbanged() self.flashed = self.flashed + 1 end
+		function npc:getState() return self.state end
+		local owner = world(z)
+		downed.drop(npc)
+		step(owner)
+		return owner, npc
+	end
+	local owner, npc = fresh()
+	npc:onFlashbanged()
+	T.assertEqual(npc.flashed, 0)
+	npc:onHitRubberBullet()
+	T.assertTrue(npc.dead)
+	for _, id in ipairs({ 'goon_tazed', 'goon_hit_by_object', 'goon_burning' }) do
+		owner, npc = fresh()
+		npc.state = { id = id }
+		step(owner)
+		T.assertTrue(npc.dead, id)
+	end
+end)
+
+T.test('assommé qui va se relever : la mêlée l attrape ; achevé, il reçoit la pose de cadavre', function()
+	local z, npc = zombie(20)
+	world(z)
+	local body = { getMeleePosition = function() return 0, 0 end, getViewAngle = function() return 0 end,
+		meleeRange = 33, meleeAng = 0.6 }
+	local found = zombie_anim.meleeCatch({ zombies = {}, rising = { bodies = { { npc = npc } } } }, body)
+	T.assertTrue(found == npc)
+	npc.dead = true
+	T.assertTrue(downed.corpse(npc))
+	T.assertTrue(npc.__dsDown ~= nil)
+	T.assertFalse(downed.corpse(npc), 'une seule fois')
+end)
+
 os.exit(T.run() and 0 or 1)

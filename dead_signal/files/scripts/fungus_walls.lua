@@ -7,6 +7,8 @@
 -- ramasser ou d'un objectif, et seulement là où la pièce reste large devant. La part posée au
 -- sol passe sous les personnages ; celle qui monte sur le mur aussi (ils sont à ~20).
 local art = require('scripts/fungus_art')
+local kit = require('scripts/fungus_kit')
+local breath = require('scripts/fungus_breath')
 
 local walls = {}
 
@@ -319,7 +321,7 @@ local function sheet(engine)
 		for design, tints in pairs(designs) do
 			for tint, r in pairs(tints) do
 				art.paint(family, design, tint, function(x, y, c, a)
-					data:setPixel(r[1] + x, r[2] + y, c[1], c[2], c[3], a)
+					kit.put(data, r[1] + x, r[2] + y, c[1], c[2], c[3], a)
 				end)
 			end
 		end
@@ -350,11 +352,12 @@ function walls.bake(list, deps)
 			quads[quadKey] = quads[quadKey] or g.newQuad(rect[1] + p[1], rect[2] + p[2], p[3], p[4], tw, th)
 			local layer = sectors[p[5]]
 			layer[k] = layer[k] or {}
-			layer[k][#layer[k] + 1] = { quads[quadKey], d.x, d.y, d.angle, 1, 1, ox - p[1], art.WALL - p[2] }
+			layer[k][#layer[k] + 1] = { quads[quadKey], d.x, d.y, d.angle, 1, 1, ox - p[1], art.WALL - p[2],
+				still = d.family == 'body', owner = d }
 		end
 		if d.family == 'body' then
 			local a = d.angle
-			bodies[#bodies + 1] = { x = d.x - math.sin(a) * 12, y = d.y + math.cos(a) * 12,
+			bodies[#bodies + 1] = { owner = d, x = d.x - math.sin(a) * 12, y = d.y + math.cos(a) * 12,
 				phase = (#bodies * 0.37) % 1 }
 		end
 	end
@@ -376,7 +379,15 @@ function walls.bake(list, deps)
 		local batches = {}
 		for k, entries in pairs(sectors[n]) do
 			local batch = g.newSpriteBatch(texture, #entries, 'static')
-			for _, e in ipairs(entries) do batch:add(e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8]) end
+			for _, e in ipairs(entries) do
+				if batch.setColor then
+					if e.still then batch:setColor(1, 1, 254 / 255, 1) else batch:setColor(1, 1, 1, 1) end
+				end
+				local id = batch:add(e[1], e[2], e[3], e[4], e[5], e[6], e[7], e[8])
+				e.owner.sprites = e.owner.sprites or {} -- pour fungus_field.remove
+				-- lot, rang, image, puis x, y, angle et origine (scripts/colony_fire.lua)
+				e.owner.sprites[#e.owner.sprites + 1] = { batch, id, e[1], e[2], e[3], e[4], e[7], e[8] }
+			end
 			batches[k] = batch
 		end
 		local layer = { batches = batches, priority = n == 1 and walls.FLOOR_PRIORITY or walls.WALL_PRIORITY,
@@ -392,6 +403,7 @@ function walls.bake(list, deps)
 			g.setColor(255, 255, 255, 255)
 			local x, y, w, h = view()
 			local drawn = 0
+			local live = breath.use(engine, texture, deps.time and deps.time())
 			if x then
 				-- une image dépasse de son ancrage de 80 px au plus
 				for j = floor((y - 80) / S), floor((y + h + 80) / S) do
@@ -404,11 +416,12 @@ function walls.bake(list, deps)
 				for _, batch in pairs(batches) do g.draw(batch, 0, 0) drawn = drawn + 1 end
 			end
 			layer.drawn = drawn
+			if live then g.setShader() end
 			-- spores qui montent lentement autour des morts, à l'écran seulement
 			if n == 2 and x then
 				local t = clock()
 				for _, b in ipairs(bodies) do
-					if b.x > x - 30 and b.x < x + w + 30 and b.y > y - 30 and b.y < y + h + 30 then
+					if not b.owner.removed and b.x > x - 30 and b.x < x + w + 30 and b.y > y - 30 and b.y < y + h + 30 then
 						for i = 1, 4 do
 							local age = (t * 0.11 + i * 0.27 + b.phase) % 1
 							g.setColor(SPORE[1], SPORE[2], SPORE[3], 170 * math.sin(age * math.pi))

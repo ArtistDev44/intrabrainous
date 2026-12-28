@@ -12,6 +12,7 @@
 -- API du jeu (_reference/api_dump/) : camera:getViewBox / set / unset / isSet,
 -- priorityRenderer:add / remove (comme scripts/darkness.lua et scripts/turrets.lua) ; les lignes
 -- à l'écran passent par scripts/hud_overlay.lua ; le reste par les modules du mod.
+local world_layer = require('scripts/world_layer')
 local config = require('scripts/config')
 local darkness = require('scripts/darkness')
 local global_mode = require('scripts/global_mode')
@@ -29,8 +30,8 @@ local places = require('scripts/places')
 
 local far_days = {}
 
-far_days.TINT_OFFSET = 5.45   -- sur les tourelles (+5.4), sous le noir (+5.5)
-far_days.MARK_OFFSET = 5.65   -- sur le noir : le repère de l'objectif se voit de loin
+far_days.TINT_OFFSET = -0.15  -- avant la composition du jeu : la teinte ne perce pas la vision nocturne
+far_days.MARK_OFFSET = 30.65  -- sur le noir et la visière : le repère de l'objectif, entier
 far_days.PIXELS_PER_METER = 32
 far_days.KINDS = { 'generator', 'radio', 'beacon' }
 far_days.DIRECTIONS = {
@@ -515,7 +516,15 @@ function far_days.drawWorld(marks)
 		end
 		g.setShader()
 		g.setBlendMode('alpha', 'alphamultiply')
-		if marks then drawMark(g) else drawTint(g) end
+		if not marks then return drawTint(g) end
+		-- le repère passe sur le noir, donc sur tout : le joueur dedans, il reste au sol
+		local o = state.objective
+		local close = o and world_layer.near(o.x, o.y, cfg().radius + 16)
+		if marks == 'floor' then
+			if close then drawMark(g) end
+		elseif not close then
+			world_layer.overlay(g, function() drawMark(g) end)
+		end
 	end)
 	pcall(g.setBlendMode, 'alpha', 'alphamultiply')
 	pcall(g.setColor, 255, 255, 255, 255)
@@ -577,9 +586,11 @@ local function attachDrawing()
 		state.objects = state.objects or {
 			{ draw = function() far_days.drawWorld(false) end },
 			{ draw = function() far_days.drawWorld(true) end },
+			{ draw = function() far_days.drawWorld('floor') end },
 		}
 		priorityRenderer:add(state.objects[1], priority + far_days.TINT_OFFSET)
 		priorityRenderer:add(state.objects[2], priority + far_days.MARK_OFFSET)
+		priorityRenderer:add(state.objects[3], world_layer.GROUND)
 		state.attached = true
 	end)
 	if not ok then dlog('affichage : ' .. tostring(err)) end

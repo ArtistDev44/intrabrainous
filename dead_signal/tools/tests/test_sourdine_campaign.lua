@@ -552,24 +552,46 @@ T.test('fin de chapitre : le bilan dans la fenêtre du jeu, puis la suite', func
 	bonus.open = nil
 end)
 
-T.test('Steve monte sur le toit : on le voit marcher, puis de dehors seulement', function()
+T.test('Steve monte sur le toit : on le voit marcher ; la toiture n apparaît que dehors', function()
 	local owner = fresh()
 	complete(owner)
 	local plan = campaign.CHAPITRES[1].toit
-	local walked, climbed = false, false
+	local walked, climbed, roofed = false, false, false
+	go(owner, 600, 1250, 0.1)
 	for _ = 1, 400 do
 		tick(owner, 0.1)
 		local m = WORLD_VIEW.model.steve
 		walked = walked or (m and m.pose == 'marche') or false
 		climbed = climbed or (m and m.pose == 'monte') or false
+		roofed = roofed or WORLD_VIEW.model.roof ~= nil
 	end
 	T.assertTrue(walked and climbed, 'trajet invisible')
+	T.assertFalse(roofed, 'pas de toit vu de la planque')
+	T.assertEqual(WORLD_VIEW.model.steve, nil, 'monté : plus rien à voir de dedans')
 	T.assertTrue(owner.sniperSupport)
-	T.assertEqual(owner.sniperPerch, plan.poste)
-	go(owner, 1100, 1100, 0.3) -- dehors
-	T.assertEqual(WORLD_VIEW.model.steve.pose, 'toit')
-	go(owner, 600, 1250, 0.3) -- dans la planque
+	T.assertEqual(owner.sniperPerch, plan.bord)
+	T.assertEqual(owner.sniperBody, false)
+	go(owner, 870, 1096, 0.2) -- la porte franchie : la toiture arrive en fondu, Steve s'avance
+	local roof = WORLD_VIEW.model.roof
+	T.assertTrue(roof.alpha > 0 and roof.alpha < 1, 'fondu')
+	T.assertEqual(roof.steve.pose, 'marche')
+	local from = roof.steve.x
+	go(owner, 1100, 1100, 0.5)
+	T.assertTrue(WORLD_VIEW.model.roof.steve.x > from, 'il avance vers le bord')
+	go(owner, 1100, 1100, 3)
+	roof = WORLD_VIEW.model.roof
+	T.assertEqual(roof.alpha, 1)
+	T.assertEqual(roof.steve.pose, 'toit')
+	T.assertTrue(math.abs(roof.steve.x - plan.bord.x) < 1 and math.abs(roof.steve.y - plan.bord.y) < 1)
+	T.assertTrue(owner.sniperBody == roof.steve)
+	go(owner, 600, 1250, 1) -- rentré : tout s'efface
+	T.assertEqual(WORLD_VIEW.model.roof, nil)
 	T.assertEqual(WORLD_VIEW.model.steve, nil)
+	T.assertEqual(owner.sniperBody, false)
+	go(owner, 870, 1096, 0.1) -- ressorti : il refait les derniers pas, pas tout le toit
+	local again = WORLD_VIEW.model.roof.steve
+	T.assertEqual(again.pose, 'marche')
+	T.assertTrue(plan.bord.x - again.x < 30)
 end)
 
 T.test('chapitre 3, le retour : une reprise rend au moins deux minutes, et Steve le dit', function()

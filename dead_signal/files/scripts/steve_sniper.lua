@@ -16,7 +16,17 @@
 -- voit (tuile roofObstructed, ou owner.sniperRoofs pour un bâtiment sans tuiles de toit) : Steve
 -- tire par-dessus. Joueur à l'intérieur : les murs qu'il voit comptent tous, sauf le toit de Steve.
 -- La ligne est vérifiée sur les LINE_RANGE derniers px avant la cible : ce qui tient à l'écran.
--- Ligne coupée : ni laser ni tir, la marque reste et l'ordre attend qu'elle se dégage.
+-- Ligne coupée : pas de tir, le laser s'arrête au mur, la marque reste et l'ordre attend.
+--
+-- Autonomie (config.sniperAuto), depuis le toit : dès qu'un combat est engagé, il choisit seul
+-- ses cibles (debout et proches d'abord, puis à terre, jamais un cadavre ni un faux mort couché),
+-- glisse le long du bord (owner.sniperRail), pose son laser, tire, recharge. Il ne dépense pas
+-- d'ordre, ne réveille pas les dormeurs, et se tait hors combat. L'ordre (K) garde la priorité :
+-- la salve sur les marques ; les marques de Sean orientent aussi le fusil hors combat.
+--
+-- Visée : un seul laser, du bout du canon (scripts/steve_look.lua) vers sa cible, au repos vers
+-- le viseur du joueur ; le corps tourne à vitesse bornée et le faisceau est toujours dans l'axe
+-- du canon, arrêté au premier mur.
 --
 -- Fenêtre : owner.sniperWindow (px monde) est dessinée et le laser en part (Steve reste invisible) ;
 -- owner.sniperCover = { tirs = n } : il couvre de lui-même, sans dépenser d'ordre.
@@ -28,11 +38,14 @@
 -- API du jeu : inputService passe d'abord au plus profond (engine/input_service) ; main.lua
 -- keypressed transmet le code de position (scancode). camera:mousePosition() (engine/camera, 553)
 -- rend le curseur en px monde.
+local world_layer = require('scripts/world_layer')
 local log = require('scripts/log')
 local game_ui = require('scripts/game_ui')
 local mod_keys = require('scripts/mod_keys')
 local bonus_window = require('scripts/bonus_window')
 local key_prompts = require('scripts/key_prompts')
+local config = require('scripts/config')
+local steve_look = require('scripts/steve_look')
 
 local steve_sniper = {}
 
@@ -50,14 +63,18 @@ steve_sniper.ROOF = { x = -900, y = -700 } -- d'où vient le trait, par rapport 
 steve_sniper.INPUT_DEPTH = 389    -- juste avant les tourelles
 steve_sniper.DRAW_OFFSET = 5.7    -- sur le noir, comme le repérage des tourelles
 steve_sniper.LASER_DEPTH = 71     -- radiosity.RENDER_DEPTH + 1 : la passe du laser des armes
--- game/weapons/weapon_attachments/laser_pointer.lua : aimLineColor
-steve_sniper.LASER_COLOR = { 0, 255, 165 }
+-- la teinte du pointeur laser du jeu, atténuée : un fil, pas un faisceau
+steve_sniper.LASER_COLOR = { 70, 235, 165 }
+steve_sniper.LASER_WIDTH = 0.6    -- px monde
+steve_sniper.LASER_ALPHA = 150
 steve_sniper.HINT_RANGE = 600     -- px : la consigne vient au premier infecté à cette distance
 steve_sniper.LINE_RANGE = 640     -- px de ligne de tir vérifiés avant la cible
 steve_sniper.LINE_STEP = 8
 steve_sniper.ROOF_EDGE = 3        -- pas ignorés au bord d'un toit : sa façade
-steve_sniper.LEAD = 120           -- px : le laser balaie devant le joueur
-steve_sniper.SWEEP = 28           -- px de part et d'autre
+steve_sniper.LEAD = 120           -- px : à la manette, point visé dans l'axe du stick
+steve_sniper.TURN = 6.5           -- rad/s : Steve pivote, il ne saute pas
+steve_sniper.EXTEND = 2200        -- px/s : le faisceau s'allonge ou se raccourcit
+steve_sniper.MIN_AIM = 36         -- px : plus près que le canon, pas de faisceau
 steve_sniper.PAD_CALL = 'back'    -- donner l'ordre
 steve_sniper.PAD_CONE = 35        -- degrés de part et d'autre du stick droit
 steve_sniper.STICK = 0.35         -- en deçà, le stick est au repos
@@ -70,7 +87,6 @@ steve_sniper.LINES = { 'order', 'boss', 'reload', 'empty', 'lost', 'blocked' } -
 local state = nil
 local kept = nil -- ordres et consigne : gardés tant que le monde est le même
 local reported = {}
-local lineClass = nil -- la classe des lignes de visée du jeu (game/visual/aim_line)
 
 local function fail(what, err)
 	local msg = what .. ' ERREUR : ' .. tostring(err)
@@ -217,7 +233,16 @@ end
 local function alive(npc)
 	if not npc or npc.IN_DEATH_QUEUE or npc._isValid == false then return false end
 	if call(npc, 'isDead') then return false end
+	-- à terre (scripts/downed.lua) : il est vivant et s'abat ; un faux mort qui n'a pas bougé
+	-- reste un « cadavre » pour Steve, et celui que Sean est en train d'achever est à Sean
+	local st = npc.__dsDown
+	if st and (st.finisher or st.feign and not st.rising) then return false end
 	return not call(npc, 'isUnconscious')
+end
+
+--- À terre ou rampant : moins menaçant qu'un infecté debout.
+local function grounded(npc)
+	return npc.__dsDown ~= nil or npc.__dsMaim == 'crawl' or npc.__dsMaim == 'head'
 end
 
 --- La manette est-elle en main ? (le jeu bascule au premier bouton ou mouvement)
@@ -261,15 +286,17 @@ local function ready()
 	return id ~= 'player_viewing_camera' and id ~= 'player_dummy' and id ~= 'player_game_over'
 end
 
---- L'entrée de `owner.zombies` sous le point, la plus proche, ou nil.
+--- L'entrée de `owner.zombies` sous le point, ou nil : la plus proche, debout avant à terre.
 local function pick(x, y)
-	local best, bestDistance = nil, steve_sniper.PICK_RADIUS ^ 2
+	local best, bestScore = nil, nil
+	local radius = steve_sniper.PICK_RADIUS ^ 2
 	for _, z in ipairs(state.owner.zombies or {}) do
 		if alive(z.actor) then
 			local zx, zy = call(z.actor, 'getCenter')
 			if zx then
 				local d = (zx - x) ^ 2 + (zy - y) ^ 2
-				if d <= bestDistance then best, bestDistance = z, d end
+				local score = d + (grounded(z.actor) and radius or 0)
+				if d <= radius and (not bestScore or score < bestScore) then best, bestScore = z, score end
 			end
 		end
 	end
@@ -287,14 +314,15 @@ local function padTarget()
 	end)
 	local length = math.sqrt(sx * sx + sy * sy)
 	if length < steve_sniper.STICK then return nil end
-	local best, score = nil, math.cos(math.rad(steve_sniper.PAD_CONE))
+	local best, score, cone = nil, nil, math.cos(math.rad(steve_sniper.PAD_CONE))
 	for _, z in ipairs(state.owner.zombies or {}) do
 		local x, y = call(z.actor, 'getCenter')
 		if x and alive(z.actor) then
 			local d = math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
 			if d <= steve_sniper.HINT_RANGE then
 				local c = ((x - px) * sx + (y - py) * sy) / math.max(1, d * length)
-				if c >= score and playerSees(x, y) then best, score = z, c end
+				local rank = c - (grounded(z.actor) and 1 or 0)
+				if c >= cone and (not score or rank > score) and playerSees(x, y) then best, score = z, rank end
 			end
 		end
 	end
@@ -477,7 +505,8 @@ local function shoot(targets)
 		local x, y = call(npc, 'getCenter')
 		if x then
 			points[#points + 1] = { x = x, y = y }
-			local from = state.owner.sniperFrom -- Steve sur son toit (campagne), sinon hors champ
+			-- le bout du canon de Steve sur son toit (campagne), sinon hors champ
+			local from = state.muzzle or state.owner.sniperFrom
 			state.tracers[#state.tracers + 1] = { x = x, y = y, time = steve_sniper.TRACER_TIME,
 				fx = from and from.x or x + steve_sniper.ROOF.x, fy = from and from.y or y + steve_sniper.ROOF.y }
 		end
@@ -531,10 +560,8 @@ end
 --- elle attend pendant un ordre du joueur.
 local function cover(dt)
 	local plan = state.owner.sniperWindow and state.owner.sniperCover
-	if not plan then
-		state.aiming = nil
-		return
-	end
+	if not plan then return end
+	if state.aiming and state.aiming.auto then return end
 	if state.coverPlan ~= plan then
 		state.coverPlan, state.coverLeft, state.coverWait = plan, plan.tirs or 4, 1
 		chime('mode')
@@ -571,6 +598,105 @@ local function cover(dt)
 	end
 end
 
+--- Combat engagé : un infecté réveillé que Sean voit, à portée. Retombe après `quiet` s.
+local function engaged(dt, px, py)
+	local cfg = config.sniperAuto
+	state.combat = math.max(0, (state.combat or 0) - dt)
+	for _, z in ipairs(state.owner.zombies or {}) do
+		if alive(z.actor) and not state.owner:isDormantZombie(z) then
+			local x, y = call(z.actor, 'getCenter')
+			if x and (x - px) ^ 2 + (y - py) ^ 2 <= cfg.engage ^ 2 and playerSees(x, y) then
+				state.combat = cfg.quiet
+				break
+			end
+		end
+	end
+	if state.combat <= 0 then state.saidReload = nil end
+	return state.combat > 0
+end
+
+--- Un coup sur ce point réveillerait-il un dormeur ? Steve s'en garde de lui-même.
+local function wouldWake(x, y)
+	local limit = steve_sniper.NOISE_RADIUS ^ 2
+	for _, z in ipairs(state.owner.zombies or {}) do
+		if alive(z.actor) and state.owner:isDormantZombie(z) then
+			local zx, zy = call(z.actor, 'getCenter')
+			if zx and (zx - x) ^ 2 + (zy - y) ^ 2 <= limit then return true end
+		end
+	end
+	return false
+end
+
+--- La cible que Steve se choisit : debout avant à terre, puis la plus proche de Sean ; celle que
+-- Sean a dans son viseur en dernier (il ne lui vole pas son tir).
+local function autoPick(px, py)
+	local cfg = config.sniperAuto
+	local best, bestScore = nil, nil
+	for _, z in ipairs(state.owner.zombies or {}) do
+		local x, y = call(z.actor, 'getCenter')
+		if x and alive(z.actor) and not z.actor.__dsBoss and not state.owner:isDormantZombie(z) then
+			local d = math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
+			local score = d + (grounded(z.actor) and 100000 or 0) + (z == state.hover and 10000 or 0)
+			if d <= cfg.engage and (not bestScore or score < bestScore)
+				and not hidden(x, y) and playerSees(x, y) and not wouldWake(x, y) then
+				best, bestScore = z, score
+			end
+		end
+	end
+	return best
+end
+
+--- Steve se débrouille : chargeur, cadence, pose du laser, tir.
+local function autonomy(dt)
+	local cfg = config.sniperAuto
+	local body = state.owner.sniperBody
+	local auto = state.aiming and state.aiming.auto
+	if not (cfg and cfg.enabled and state.owner.sniperPerch and body and body.pose ~= 'monte') or state.owner.sniperWindow then
+		if auto then state.aiming = nil end
+		return
+	end
+	if state.reload then
+		state.reload = state.reload - dt
+		if state.reload <= 0 then state.reload, state.mag = nil, cfg.magazine end
+	end
+	state.gap = math.max(0, (state.gap or 0) - dt)
+	local px, py = call(playerActorOf(), 'getCenter')
+	if not (px and ready()) or not engaged(dt, px, py) or state.pending then
+		if auto then state.aiming = nil end
+		return
+	end
+	if state.reload or state.gap > 0 then
+		state.aiming = nil
+		return
+	end
+	local aiming = state.aiming
+	if aiming then
+		local npc = aiming.z.actor
+		if not alive(npc) or state.owner:isDormantZombie(aiming.z) or hidden(npc:getCenter()) then
+			aiming, state.aiming = nil, nil
+		end
+	end
+	if not aiming then
+		local z = autoPick(px, py)
+		if z then state.aiming = { z = z, time = cfg.aim, auto = true } end
+		return
+	end
+	-- le délai ne court que le laser posé sur elle, Steve à l'arrêt
+	if not state.onTarget then return end
+	aiming.time = aiming.time - dt
+	if aiming.time > 0 then return end
+	state.aiming = nil
+	shoot({ aiming.z })
+	state.mag, state.gap = state.mag - 1, cfg.gap
+	if state.mag <= 0 then
+		state.reload = cfg.reload
+		if not state.saidReload then
+			state.saidReload = true
+			say('reload')
+		end
+	end
+end
+
 --- La fenêtre éclairée d'où Steve tire (lui reste invisible), et l'éclair au coup de feu.
 local function window(g, at_)
 	g.setColor(70, 50, 38, 255)
@@ -598,72 +724,38 @@ local function corners(g, x, y, r, open)
 	end
 end
 
---- Les lignes de visée du jeu (game/visual/aim_line), qu'un mod ne peut pas require : leur
---- classe est reprise sur la ligne du joueur (player.aimLineRenderer.line).
-local function gameLines()
-	if state.lines then return state.lines end
-	pcall(function()
-		local renderer = playerActorOf().aimLineRenderer
-		local own = renderer.line or renderer.laserLightLine
-		lineClass = lineClass or getmetatable(own).__index
-		state.lines = { core = lineClass.new(renderer.line and renderer.line.thickness or 1.5),
-			glow = lineClass.new(6) }
-	end)
-	return state.lines
-end
-
---- Un laser, dessiné comme celui des armes (aim_line_renderer : halo additif laserLightLine,
---- puis la ligne sous le shader laserNoise, et le point), dans la couleur du pointeur laser.
-local function beam(g, from, x, y)
-	local c = steve_sniper.LASER_COLOR
-	local lines = gameLines()
-	if not lines then
-		g.setLineWidth(1)
-		g.setColor(c[1], c[2], c[3], 200)
-		g.line(from.x, from.y, x, y)
-		return
-	end
+--- Un fil net et atténué du canon au point visé, dans la passe des lasers du jeu (la vision
+-- nocturne le teinte avec la scène, les textes restent au-dessus).
+local function beam(g, x0, y0, x1, y1)
+	local c, width = steve_sniper.LASER_COLOR, steve_sniper.LASER_WIDTH
 	g.setBlendMode('add', 'alphamultiply')
-	lines.glow:setCoords(from.x, from.y, x, y, color(c[1], c[2], c[3], 60))
-	lines.glow:draw(0, 0)
-	g.setColor(c[1], c[2], c[3], 90)
-	g.circle('fill', x, y, 4)
+	g.setLineWidth(width * 3)
+	g.setColor(c[1], c[2], c[3], 28)
+	g.line(x0, y0, x1, y1)
+	g.setLineWidth(width)
+	g.setColor(c[1], c[2], c[3], steve_sniper.LASER_ALPHA)
+	g.line(x0, y0, x1, y1)
+	g.setColor(c[1], c[2], c[3], 230)
+	g.rectangle('fill', x1 - 1, y1 - 1, 2, 2)
 	g.setBlendMode('alpha', 'alphamultiply')
-	if g.setShader and shaders and shaders.laserNoise then g.setShader(shaders.laserNoise.shader) end
-	lines.core:setCoords(from.x, from.y, x, y, color(c[1], c[2], c[3], 200))
-	lines.core:draw(0, 0)
-	g.setColor(c[1], c[2], c[3], 255)
-	g.rectangle('fill', x - 1, y - 1, 2, 2)
-	if g.setShader then g.setShader() end
 end
 
---- Les lasers, dans la passe de ceux du jeu : jamais à travers un mur.
+--- Le laser : jamais à travers un mur.
 function steve_sniper.drawLaser()
-	if not state then return end
+	if not (state and state.beam) then return end
 	local g = love.graphics
 	local width = g.getLineWidth()
 	local shader = g.getShader and g.getShader()
 	if g.setShader then g.setShader() end
-	local from = state.from
-	local at_ = state.owner.sniperWindow
-	local perch = state.owner.sniperPerch -- poste fixe : ni fenêtre dessinée ni autre origine
-	if at_ and state.aiming then
-		local x, y = call(state.aiming.z.actor, 'getCenter')
-		if x then beam(g, perch or at_, x, y) end
-	elseif from and state.dot and #state.marks == 0 then
-		beam(g, from, state.dot.x, state.dot.y)
-	end
-	for _, z in ipairs(state.marks) do
-		local x, y = call(z.actor, 'getCenter')
-		if x and from and state.clear[z] then beam(g, from, x, y) end
-	end
+	local b = state.beam
+	beam(g, b.x0, b.y0, b.x1, b.y1)
 	if g.setShader then g.setShader(shader) end
 	g.setLineWidth(width)
 	g.setColor(255, 255, 255, 255) -- pas de getColor : il rend 0-1, setColor lit 0-255
 end
 
---- Dans le monde, sur le noir : la fenêtre, les coins des cibles et les traits de tir.
-function steve_sniper.draw()
+--- La fenêtre, les coins des cibles et les traits de tir.
+local function paint()
 	if not state then return end
 	local g = love.graphics
 	local width = g.getLineWidth()
@@ -671,9 +763,10 @@ function steve_sniper.draw()
 	if g.setShader then g.setShader() end
 	local at_ = state.owner.sniperWindow
 	if at_ and not state.owner.sniperPerch then window(g, at_) end
-	if at_ and state.aiming then
+	if state.aiming then
 		local x, y = call(state.aiming.z.actor, 'getCenter')
-		if x then corners(g, x, y, 13 + 8 * math.max(0, state.aiming.time) / steve_sniper.COVER_AIM, true) end
+		local total = state.aiming.auto and config.sniperAuto.aim or steve_sniper.COVER_AIM
+		if x then corners(g, x, y, 13 + 8 * math.max(0, state.aiming.time) / total, true) end
 	end
 	for _, z in ipairs(state.marks) do
 		local x, y = call(z.actor, 'getCenter')
@@ -691,6 +784,12 @@ function steve_sniper.draw()
 	if g.setShader then g.setShader(shader) end
 	g.setLineWidth(width)
 	g.setColor(255, 255, 255, 255)
+end
+
+--- Dans le monde, sur le noir : aux couleurs de la vision nocturne quand elle est allumée.
+function steve_sniper.draw()
+	if not state then return end
+	world_layer.overlay(love.graphics, paint)
 end
 
 --- L'invite « abattre », près de la première cible marquée.
@@ -712,41 +811,147 @@ local function prompts()
 	if state.prompts then pcall(state.prompts.show, state.prompts, list) end
 end
 
---- Où va le laser au repos, et quelles cibles marquées sont à découvert.
-local function aim(dt)
-	state.time = state.time + dt
-	state.from = nil
-	state.clear = {}
-	local player = playerActorOf()
-	local px, py = call(player, 'getCenter')
-	if not px or state.owner.playerDead or state.owner.sheltered
-		or (state.orders <= 0 and not state.pending) then
-		state.dot = nil
+--- Écart d'angle ramené entre -pi et pi.
+local function wrapped(a) return (a + math.pi) % (2 * math.pi) - math.pi end
+
+--- Angle du corps pour que l'axe du canon, `side` px à droite du pivot, passe par (tx, ty).
+function steve_sniper.barrelAngle(x, y, tx, ty, side)
+	local dx, dy = tx - x, ty - y
+	local d = math.sqrt(dx * dx + dy * dy)
+	if d < 1 then return 0 end
+	return math.atan2(dy, dx) - math.asin(math.max(-1, math.min(1, side / d)))
+end
+
+--- Le point le plus loin vers (x, y) qu'aucun mur ne cache depuis (ox, oy).
+function steve_sniper.reach(ox, oy, x, y)
+	if lineOfFire(ox, oy, x, y) then return x, y end
+	local low, high = 0, 1
+	for _ = 1, 7 do
+		local k = (low + high) / 2
+		if lineOfFire(ox, oy, ox + (x - ox) * k, oy + (y - oy) * k) then low = k else high = k end
+	end
+	return ox + (x - ox) * low, oy + (y - oy) * low
+end
+
+--- Steve glisse le long du bord vers ce qu'il vise, et revient à son poste au calme.
+local function post(dt, focusY)
+	local owner = state.owner
+	local body, perch = owner.sniperBody, owner.sniperPerch
+	if not (body and perch) then
+		state.post = nil
 		return
 	end
+	if body.pose == 'marche' and not state.post then return end -- il arrive encore
+	local rail = owner.sniperRail
+	local at_ = state.post or { x = body.x, y = body.y }
+	state.post = at_
+	local goal = perch.y
+	if rail and focusY and (state.combat or 0) > 0 then
+		goal = math.max(rail.y0, math.min(rail.y1, focusY))
+		if math.abs(goal - at_.y) < config.sniperAuto.slack and not state.moving then goal = at_.y end
+	end
+	local step = config.sniperAuto.walk * dt
+	local dy = goal - at_.y
+	state.moving = math.abs(dy) > 0.5
+	at_.x, at_.y = perch.x, math.abs(dy) <= step and goal or at_.y + (dy > 0 and step or -step)
+	body.x, body.y = at_.x, at_.y
+	if state.moving then
+		body.pose, body.t, body.legs = 'marche', state.time, dy > 0 and math.pi / 2 or -math.pi / 2
+	else
+		body.pose = 'toit'
+	end
+	owner.sniperFrom = at_
+end
+
+--- Où le joueur vise : le viseur à la souris, l'axe du stick droit à la manette.
+local function reticle(px, py)
+	if not padUI() then
+		local x, y
+		pcall(function() x, y = camera:mousePosition() end)
+		if x then return x, y end
+	end
+	local sx, sy = 0, 0
+	pcall(function()
+		sx = joystickHandler:getAxisValue(joystickHandler:getActionKey('camx')) or 0
+		sy = joystickHandler:getAxisValue(joystickHandler:getActionKey('camy')) or 0
+	end)
+	local length = math.sqrt(sx * sx + sy * sy)
+	if length >= steve_sniper.STICK then
+		state.stick = { sx / length, sy / length }
+	end
+	local d = state.stick or { 0, -1 }
+	return px + d[1] * steve_sniper.LEAD, py + d[2] * steve_sniper.LEAD
+end
+
+--- La cible marquée que le fusil suit : debout et à découvert d'abord.
+local function primary()
+	local best, score = nil, nil
+	for i, z in ipairs(state.marks) do
+		local s = (state.clear[z] and 0 or 100) + (grounded(z.actor) and 10 or 0) + i
+		if not score or s < score then best, score = z, s end
+	end
+	return best
+end
+
+--- Corps, canon et laser vers la cible (tir en cours, marque), sinon vers le viseur.
+local function aim(dt)
+	state.time = state.time + dt
+	state.clear, state.beam, state.muzzle, state.onTarget = {}, nil, nil, false
+	local owner = state.owner
+	local px, py = call(playerActorOf(), 'getCenter')
+	if not px or owner.playerDead or owner.sheltered then return end
 	for _, z in ipairs(state.marks) do
 		local x, y = call(z.actor, 'getCenter')
 		state.clear[z] = x ~= nil and hidden(x, y) == nil
 	end
-	local cx, cy
-	if not padUI() then pcall(function() cx, cy = camera:mousePosition() end) end
-	-- devant le joueur, du côté où il regarde, en balayant
-	local dx, dy = (cx or px) - px, (cy or py - 1) - py
-	local d = math.sqrt(dx * dx + dy * dy)
-	if d < 1 then dx, dy, d = 0, -1, 1 end
-	dx, dy = dx / d, dy / d
-	local side = math.sin(state.time * 1.4) * steve_sniper.SWEEP
-	local gx = px + dx * steve_sniper.LEAD - dy * side
-	local gy = py + dy * steve_sniper.LEAD + dx * side
-	local k = math.min(1, dt * 8)
-	local dot = state.dot or { x = gx, y = gy }
-	state.dot = { x = dot.x + (gx - dot.x) * k, y = dot.y + (gy - dot.y) * k }
-	local from = state.owner.sniperFrom or { x = px + steve_sniper.ROOF.x, y = py + steve_sniper.ROOF.y }
-	-- joueur à l'intérieur, ou mur devant le point : pas de balayage
-	if #state.marks > 0 or state.aiming
-		or (not steve_sniper.underRoof(px, py) and lineOfFire(from.x, from.y, state.dot.x, state.dot.y)) then
-		state.from = from
+	local focus = state.aiming and state.aiming.z or primary()
+	local tx, ty
+	if focus then tx, ty = call(focus.actor, 'getCenter') end
+	post(dt, ty)
+	for _, z in ipairs(state.marks) do -- depuis là où il est maintenant
+		local x, y = call(z.actor, 'getCenter')
+		state.clear[z] = x ~= nil and hidden(x, y) == nil
 	end
+	local body = owner.sniperBody
+	if body == false then return end -- toit pas à l'écran : ni Steve ni son laser
+	if not tx then
+		-- rien à viser : le viseur du joueur, tant que Steve a de quoi tirer
+		if (state.orders <= 0 and (state.combat or 0) <= 0) or steve_sniper.underRoof(px, py) then return end
+		tx, ty = reticle(px, py)
+	end
+	local from = owner.sniperFrom or { x = px + steve_sniper.ROOF.x, y = py + steve_sniper.ROOF.y }
+	if owner.sniperWindow and not owner.sniperPerch then from = owner.sniperWindow end
+	local forward, side = 0, 0
+	if body then
+		if body.pose == 'marche' and not state.post then -- son arrivée : le fusil suit la marche
+			state.angle, state.dist = body.angle, nil
+			return
+		end
+		from = body
+		forward, side = steve_look.barrel(body, love and love.timer and love.timer.getTime() or state.time)
+	end
+	local wanted = steve_sniper.barrelAngle(from.x, from.y, tx, ty, side)
+	local turn = steve_sniper.TURN * dt
+	local angle = state.angle or body and body.angle or wanted
+	local off = wrapped(wanted - angle)
+	angle = math.abs(off) <= turn and wanted or angle + (off > 0 and turn or -turn)
+	state.angle = angle
+	if body then body.angle = angle end
+	local d = math.sqrt((tx - from.x) ^ 2 + (ty - from.y) ^ 2)
+	local dist = math.min(state.dist or d, d + 500) -- au-delà de l'écran, rien à lisser
+	local grow = steve_sniper.EXTEND * dt
+	dist = math.abs(d - dist) <= grow and d or dist + (d > dist and grow or -grow)
+	state.dist = dist
+	state.onTarget = focus ~= nil and angle == wanted and dist == d and not state.moving
+	if d < steve_sniper.MIN_AIM then return end
+	local c, s = math.cos(angle), math.sin(angle)
+	local mx, my = from.x + c * forward - s * side, from.y + s * forward + c * side
+	local along = math.sqrt(math.max(0, dist * dist - side * side))
+	if along <= forward then return end
+	local ex, ey = from.x + c * along - s * side, from.y + s * along + c * side
+	ex, ey = steve_sniper.reach(mx, my, ex, ey)
+	state.muzzle = { x = mx, y = my }
+	state.beam = { x0 = mx, y0 = my, x1 = ex, y1 = ey }
 end
 
 --- La consigne, au premier infecté à portée.
@@ -802,7 +1007,8 @@ local function start(owner)
 	local same = kept and kept.world == owner.currentWorldObj and owner.currentWorldObj ~= nil and kept or nil
 	state = { owner = owner, world = owner.currentWorldObj, marks = {}, ordered = {}, clear = {}, tracers = {},
 		orders = same and same.orders or steve_sniper.ORDERS, introduced = same and same.introduced,
-		cooldown = 0, pending = nil, time = 0, aimTime = 0, held = {}, drawers = {} }
+		cooldown = 0, pending = nil, time = 0, aimTime = 0, held = {}, drawers = {},
+		mag = config.sniperAuto and config.sniperAuto.magazine or 0, gap = 0, combat = 0 }
 	pcall(function() state.prompts = key_prompts.new('sniper') end)
 	state.handler = {
 		handleKeyPress = function(_, key) return steve_sniper.keyPress(key) end,
@@ -831,7 +1037,6 @@ local function step(owner, dt)
 	attachDrawing()
 	if dt <= 0 then return end
 	introduce()
-	pcall(function() shaders.laserNoise:update(dt) end)
 	for i = #state.tracers, 1, -1 do
 		local t = state.tracers[i]
 		t.time = t.time - dt
@@ -848,6 +1053,7 @@ local function step(owner, dt)
 	state.cooldown = math.max(0, state.cooldown - dt)
 	prune()
 	if ready() then autoMark(dt) end
+	autonomy(dt)
 	aim(dt)
 	if state.pending then
 		state.pending = math.max(0, state.pending - dt)

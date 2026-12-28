@@ -16,6 +16,7 @@ local config = require('scripts/config')
 local log = require('scripts/log')
 local zombie_anim = require('scripts/zombie_anim')
 local pixel_ring = require('scripts/pixel_ring')
+local world_layer = require('scripts/world_layer')
 local bite = require('scripts/bite')
 local pace = require('scripts/pace')
 
@@ -356,6 +357,7 @@ local function drawFx()
 	if s.pressed then g.setColor(110, 214, 130, 255)
 	else g.setColor(214, 48, 38, 215 + 40 * math.abs(sin(s.t * 12))) end
 	pixel_ring.draw(g, x, y, cfg.circle, s.pressed and 1 or left, 1)
+	world_layer.emissive(g, function(pen) pixel_ring.draw(pen, x, y, cfg.circle, s.pressed and 1 or left, 1) end)
 	g.setColor(255, 255, 255, 255) -- pas de getColor : il rend 0-1, setColor lit 0-255
 end
 

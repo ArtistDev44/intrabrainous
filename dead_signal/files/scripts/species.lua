@@ -258,7 +258,7 @@ end
 local function controllable(owner, z)
 	local npc = z.actor
 	if not npc or z.dormant or z.senses or z.boss or npc.__dsBoss or z.besieger or z.sewer
-		or z.turretTarget or z.doorGoal or z.held or z.debugFrozen then return false end
+		or z.turretTarget or z.doorGoal or z.held or z.debugFrozen or z.elder then return false end
 	if npc.__dsDown or npc.__dsVaulting or npc.__dsNest or npc.dead == true then return false end
 	if horde_ai.isPhysicalState(horde_ai.stateID(npc)) then return false end
 	-- tir, mèche, cri en cours : à leur module

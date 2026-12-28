@@ -9,10 +9,16 @@
 --   game.mainFrameBuffer:draw (game/game.lua:1450-1542) copie l'image du monde à l'écran et
 --     finit par love.graphics.setCanvas() sans argument. Le temps de cet appel, ce retour à
 --     l'écran va dans une toile à nous, recopiée avec le décalage rouge / bleu sur les bords.
+--     Rien du verre ne se dessine là : le noir de la vision (+ 5,5) passerait par-dessus.
 --   love.graphics est la table du jeu ; couleurs en 0-255.
 local log = require('scripts/log')
+local view_cull = require('scripts/view_cull')
+local world_layer = require('scripts/world_layer')
+local ground_art = require('scripts/ground_art')
 local pixels = require('scripts/pixels')
 local visor_blood = require('scripts/visor_blood')
+local signs = require('scripts/visor_signs') -- morsure, infection, lunettes
+local visor_spores = require('scripts/visor_spores') -- grains des champignons sur le verre
 
 local view = {}
 
@@ -589,55 +595,90 @@ end
 -- ronds éteints, la cartouche à bande jaune de côté, les sangles défaites.
 -- Couleurs mates, contour sombre, une ombre au sol : un objet du décor, pas une icône.
 local MASK_PIXELS = {
-	'...ss.............',
-	'..s..s............',
-	'..s...ooooo.......',
-	'...s.ohhhhho......',
-	'....ohhrrrrro.....',
-	'....orlllrllldo...',
-	'....olGwLolGwLdo..',
-	'....olLLLolLLLdo..',
-	'....orlllrlllrdo..',
+	'..sss.............',
+	'.s...s............',
+	'.s....ooooo.......',
+	'..s..ohhhhho......',
+	'...sohhhrrrro.....',
+	'....ohrrlrrrrdo...',
+	'....olllolrlllo...',
+	'....olGwLollGGlo..',
+	'....olGGLollLLlo..',
+	'....orlllrlrlldo..',
 	'.....orrrmmrrddo..',
-	'....s.orrmmmdoooo.',
-	'...s...oddmmooaaao',
-	'..s.....ooooobyyyo',
-	'..s..........baaao',
-	'...ss.........ooo.',
+	'...s..orrmmmddoooo',
+	'..s...odddmmooahao',
+	'.s.....ooooobayyyo',
+	'.s...........obbao',
+	'..ss..........ooo.',
 }
 local MASK_COLORS = {
-	o = { 11, 13, 10 }, s = { 72, 60, 42 }, h = { 104, 112, 80 }, r = { 76, 84, 60 }, d = { 50, 56, 42 },
-	l = { 22, 26, 22 }, L = { 30, 54, 56 }, G = { 72, 112, 110 }, w = { 170, 206, 196 },
-	m = { 34, 38, 32 }, a = { 118, 116, 100 }, b = { 70, 70, 62 }, y = { 168, 138, 52 },
+	o = { 13, 15, 11 }, s = { 66, 56, 40 }, h = { 106, 110, 80 }, r = { 76, 82, 58 }, d = { 48, 53, 39 },
+	l = { 26, 30, 25 }, L = { 34, 52, 50 }, G = { 60, 90, 84 }, w = { 138, 158, 146 },
+	m = { 36, 39, 32 }, a = { 112, 108, 92 }, b = { 68, 66, 56 }, y = { 150, 122, 56 },
 }
 view.MASK_PIXELS = MASK_PIXELS
 
---- Un masque au sol, au pixel du monde. pulse (0..1) : de loin en loin un reflet traverse un
--- verre, assez pour le repérer dans le noir.
-function view.drawMask(g, x, y, pulse)
-	x, y = math.floor(x), math.floor(y)
-	g.setColor(0, 0, 0, 70)
-	g.ellipse('fill', x + 1, y + 2, 9, 7, 18)
-	g.setColor(0, 0, 0, 90)
-	g.ellipse('fill', x, y + 2, 6, 4, 14)
-	for row, line in ipairs(MASK_PIXELS) do
+-- Peint une fois en image : case par case, chaque pixel était un tracé à lui seul, soit des
+-- milliers par image de jeu pour tous les masques et filtres d'une carte.
+local arts = setmetatable({}, { __mode = 'k' }) -- [g] = { [pixels] = image ou false }
+
+--- (x, y) : coin haut gauche du dessin. Sans love.image (essais), case par case.
+local function drawArt(g, rows, colors, x, y)
+	local cache = arts[g]
+	if not cache then cache = {} arts[g] = cache end
+	local image = cache[rows]
+	if image == nil then
+		local ok, made = pcall(function()
+			local data = love.image.newImageData(#rows[1], #rows)
+			for row, line in ipairs(rows) do
+				for col = 1, #line do
+					local c = colors[line:sub(col, col)]
+					-- ImageData:setPixel lit 0-1 (seul setColor est en 0-255 dans le jeu) : au-delà
+					-- de 1, tout sortait blanc
+					if c then data:setPixel(col - 1, row - 1, c[1] / 255, c[2] / 255, c[3] / 255, 1) end
+				end
+			end
+			local image = g.newImage(data)
+			image:setFilter('nearest', 'nearest')
+			return image
+		end)
+		image = ok and made or false
+		cache[rows] = image
+	end
+	if image then
+		g.setColor(255, 255, 255, 255)
+		g.draw(image, x, y)
+		return
+	end
+	for row, line in ipairs(rows) do
 		for col = 1, #line do
-			local c = MASK_COLORS[line:sub(col, col)]
+			local c = colors[line:sub(col, col)]
 			if c then
 				g.setColor(c[1], c[2], c[3], 255)
-				g.rectangle('fill', x - 10 + col, y - 9 + row, 1, 1)
+				g.rectangle('fill', x + col - 1, y + row - 1, 1, 1)
 			end
 		end
 	end
-	if pulse > 0.9 then
-		local a = 255 * (pulse - 0.9) / 0.1
-		g.setColor(214, 238, 226, a)
-		g.rectangle('fill', x - 4, y - 4, 1, 1)
-		g.rectangle('fill', x - 3, y - 3, 1, 1)
-		g.setColor(214, 238, 226, a * 0.45)
-		g.rectangle('fill', x - 4, y - 3, 1, 1)
-		g.rectangle('fill', x - 3, y - 4, 1, 1)
-	end
+end
+
+--- Le reflet d'un verre ou de l'acier : un pixel, de loin en loin. Sans halo, et éclairé comme
+-- le reste : dans le noir il ne se voit pas.
+local function glint(g, x, y, pulse)
+	if pulse <= 0.9 then return end
+	local a = 255 * (pulse - 0.9) / 0.1
+	g.setColor(196, 206, 188, a)
+	g.rectangle('fill', x, y, 1, 1)
+	g.setColor(196, 206, 188, a * 0.45)
+	g.rectangle('fill', x + 1, y + 1, 1, 1)
+end
+
+--- Un masque tombé, au pixel du monde, dans la pose tirée de sa place.
+function view.drawMask(g, x, y, pulse)
+	x, y = math.floor(x), math.floor(y)
+	local angle, mirror = ground_art.pose(x, y, 0.6)
+	ground_art.draw(g, MASK_PIXELS, MASK_COLORS, x, y, angle, mirror)
+	glint(g, x - 2, y - 1, pulse)
 	g.setColor(255, 255, 255, 255)
 end
 
@@ -662,15 +703,69 @@ local function drawFigures(g, m)
 	end
 end
 
+-- Le repère vers un masque ou un filtre : un masque à gaz vu de face, debout, qui fait le tour
+-- de Sean du côté visé ; deux points d'os devant lui disent le sens.
+local POINTER_PIXELS = {
+	'....ooooooo....',
+	'..oohhhhhhhoo..',
+	'.ohhhrrrrrhhho.',
+	'.orooorrroooro.',
+	'orowGGorowGGoro',
+	'oroGGLoroGGLoro',
+	'.orooommmooorro',
+	'..odrommmordo..',
+	'...oooaaaooo...',
+	'...obyyyyybo...',
+	'...obaaaaabo...',
+	'....ooooooo....',
+}
+POINTER_PIXELS[7] = '.orooommmoooro.'
+do -- un liseré clair d'un pixel tout autour : lisible dans le noir
+	local function solid(x, y)
+		local c = (POINTER_PIXELS[y] or ''):sub(x, x)
+		return x >= 1 and c ~= '' and c ~= '.'
+	end
+	local rows = {}
+	for y = 0, #POINTER_PIXELS + 1 do
+		local row = {}
+		for x = 0, #POINTER_PIXELS[1] + 1 do
+			local c = solid(x, y) and POINTER_PIXELS[y]:sub(x, x)
+			if not c then
+				c = (solid(x - 1, y) or solid(x + 1, y) or solid(x, y - 1) or solid(x, y + 1)) and 'k' or '.'
+			end
+			row[#row + 1] = c
+		end
+		rows[#rows + 1] = table.concat(row)
+	end
+	POINTER_PIXELS = rows
+end
+local POINTER_COLORS = {
+	k = { 222, 214, 190 }, o = { 11, 13, 10 }, h = { 142, 140, 124 }, r = { 100, 100, 90 },
+	d = { 66, 66, 60 }, w = { 236, 248, 246 }, G = { 126, 176, 190 }, L = { 62, 100, 116 },
+	m = { 38, 40, 36 }, a = { 160, 156, 138 }, b = { 100, 96, 82 }, y = { 222, 170, 52 },
+}
+view.POINTER_PIXELS = POINTER_PIXELS
+view.POINTER_RADIUS = 52
+
 local function drawArrow(g, m)
 	local a = m.arrow
 	if not a or a.distance < 60 then return end
 	local angle = math.atan2(a.y - m.py, a.x - m.px)
 	local c, s = math.cos(angle), math.sin(angle)
-	local r = 52
-	local x, y = m.px + c * r, m.py + s * r
-	g.setColor(128, 214, 140, 190 + 60 * math.sin(m.time * 5))
-	g.polygon('fill', x + c * 8, y + s * 8, x - c * 4 - s * 5, y - s * 4 + c * 5, x - c * 4 + s * 5, y - s * 4 - c * 5)
+	local x = math.floor(m.px + c * view.POINTER_RADIUS + 0.5)
+	local y = math.floor(m.py + s * view.POINTER_RADIUS + 0.5)
+	drawArt(g, POINTER_PIXELS, POINTER_COLORS, x - 8, y - 7)
+	local step = m.reduced and 0 or (math.sin(m.time * 5) + 1)
+	for i, size in ipairs({ 3, 2 }) do
+		local d = 9 + i * 4 + step
+		local px = math.floor(x + c * d - size / 2 + 0.5)
+		local py = math.floor(y + s * d - size / 2 + 0.5)
+		g.setColor(11, 13, 10, 230)
+		g.rectangle('fill', px - 1, py - 1, size + 2, size + 2)
+		g.setColor(222, 214, 190, 255)
+		g.rectangle('fill', px, py, size, size)
+	end
+	g.setColor(255, 255, 255, 255)
 end
 
 local function drawVisor(g, m, w, h)
@@ -866,6 +961,86 @@ local function drawTitle(g, m, w, h)
 	outlined(g, line, math.floor((w - small:getWidth(line)) / 2), y + big:getHeight() + 12, { 188, 190, 180 }, alpha)
 end
 
+--- Les lunettes et le verre sont devant les yeux : lumière verte (ambre quand elles faiblissent)
+-- sur ce qui est posé sur le verre.
+view.TINT_GLSL = [[
+	extern vec3 u_light;
+
+	#ifdef PIXEL
+		vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)
+		{
+			vec4 c = Texel(tex, uv) * color;
+			float light = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+			// assez pour s'accorder à la vision nocturne, pas assez pour que le sang rouge verdisse
+			return vec4(mix(c.rgb, c.rgb * u_light + light * u_light * 0.25, 0.55), c.a);
+		}
+	#endif
+]]
+
+--- Le tube des lunettes, par-dessus le noir du jeu : grain, champ resserré et son liseré.
+view.TUBE_GLSL = [[
+	extern vec4 u_tube; // rayon du champ, virage à l'ambre, grain, temps
+
+	#ifdef PIXEL
+		vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)
+		{
+			vec2 at = screen / love_ScreenSize.xy;
+			vec2 q = at * 2.0 - vec2(1.0);
+			float far = length(q);
+			// les deux mots en bas au centre restent lisibles
+			float keep = smoothstep(1.0, 1.4, pow(q.x / 0.22, 2.0) + pow((q.y - 0.95) / 0.12, 2.0));
+			float tick = floor(u_tube.w * 14.0);
+			vec2 cell = mod(floor(screen / 3.0) + vec2(tick * 17.0, tick * 31.0), 289.0);
+			float speck = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+			float amount = abs(speck) * u_tube.z * (0.3 + 0.7 * smoothstep(0.35, 1.1, far));
+			vec3 tone = mix(vec3(0.6, 1.0, 0.65), vec3(1.0, 0.82, 0.45), u_tube.y);
+			vec3 rgb = speck > 0.0 ? tone * 0.8 : vec3(0.0);
+			float alpha = amount;
+			float outside = 0.95 * smoothstep(u_tube.x - 0.1, u_tube.x + 0.02, far) * keep;
+			rgb = mix(rgb, vec3(0.0), outside);
+			alpha = max(alpha, outside);
+			// le liseré du tube : on voit où finit le champ, même dans le noir
+			float ring = max(0.0, 1.0 - abs(far - (u_tube.x - 0.08)) / 0.035) * keep;
+			vec3 glow = mix(vec3(0.16, 0.6, 0.24), vec3(0.85, 0.52, 0.08), u_tube.y);
+			rgb = mix(rgb, glow, ring);
+			alpha = max(alpha, ring * 0.24);
+			return vec4(rgb, alpha);
+		}
+	#endif
+]]
+
+local overlays = {} -- shaders posés par-dessus le noir ; false : refusé par la carte
+
+local function overlay(g, name, source)
+	if overlays[name] == nil then
+		local ok, made = pcall(g.newShader, source)
+		overlays[name] = ok and made or false
+		if not ok then fail(name, made) end
+	end
+	return overlays[name] or nil
+end
+
+--- La lumière des lunettes sur le verre ; nil : éteintes.
+local function goggleLight()
+	local field, tint = signs.tube()
+	if field <= 0 then
+		local ok, on = pcall(function() return require('scripts/lighting').nvgActive() end)
+		if not (ok and on) then return nil end
+		tint = 0
+	end
+	return { 0.62 + 0.38 * tint, 1 - 0.16 * tint, 0.68 - 0.24 * tint }, field
+end
+
+local function lit(g, light, draw)
+	local tint = light and g.newShader and overlay(g, 'teinte', view.TINT_GLSL)
+	if not tint then return draw() end
+	tint:send('u_light', light)
+	g.setShader(tint)
+	local ok, err = pcall(draw)
+	g.setShader()
+	if not ok then error(err, 0) end
+end
+
 --- Tout ce qui est posé sur le verre ou devant lui, après la déformation de l'image :
 -- sang vert, sang rouge, fêlures, carton d'entrée. Coordonnées de l'écran.
 function view.drawScreen(g, m)
@@ -874,74 +1049,95 @@ function view.drawScreen(g, m)
 	g.push()
 	g.origin()
 	local w, h = g.getWidth(), g.getHeight()
-	if m.integrity > 0 then visor_blood.draw(g, m.blood, w, h, m.time, m.reduced) end
-	drawRed(g, m, w, h) -- la vie : avec ou sans masque
-	drawCracks(g, m, w, h)
+	lit(g, goggleLight(), function()
+		if m.integrity > 0 then
+			visor_spores.draw(g, m.spores, w, h, m.reduced)
+			visor_blood.draw(g, m.blood, w, h, m.time, m.reduced)
+		end
+		drawRed(g, m, w, h) -- la vie : avec ou sans masque
+		signs.draw(g, m.signs, w, h) -- souffle et traces des infectés, veines
+		drawCracks(g, m, w, h)
+	end)
+	signs.drawDiode(g, w, h) -- la diode des lunettes, avec ou sans masque
 	drawTitle(g, m, w, h)
 	g.pop()
 	g.setColor(255, 255, 255, 255)
 	if previousFont then g.setFont(previousFont) end
 end
 
---- La couche du dessus, caméra posée : silhouettes et flèche dans le monde, verre à l'écran.
+local function drawTube(g, m, w, h)
+	local field, tint, _, grain = signs.tube()
+	local shade = field > 0 and g.newShader and overlay(g, 'tube', view.TUBE_GLSL)
+	if not shade then return end
+	shade:send('u_tube', { field, tint, grain, (m.signs and m.signs.reduced) and 0 or (m.time or 0) % 600 })
+	g.setShader(shade)
+	g.setColor(255, 255, 255, 255)
+	g.rectangle('fill', 0, 0, w, h)
+	g.setShader()
+end
+
+--- La couche du dessus, caméra posée : silhouettes et repère du masque dans le monde, puis à
+-- l'écran les lunettes, le verre et tout ce qui est posé dessus. base + 20 : après le noir
+-- (scripts/darkness.lua, + 5,5) et la vision nocturne ; les menus et textes du jeu restent au-dessus.
 function view.draw(g, m)
 	if not m or m.hidden then return end
 	drawFigures(g, m)
 	drawArrow(g, m)
 	g.push()
 	g.origin()
-	drawVisor(g, m, g.getWidth(), g.getHeight())
+	local w, h = g.getWidth(), g.getHeight()
+	drawTube(g, m, w, h)
+	lit(g, goggleLight(), function() drawVisor(g, m, w, h) end)
 	g.pop()
 	g.setColor(255, 255, 255, 255)
-	-- sans enveloppe de l'image (jeu différent, essais), le reste se dessine ici
-	if not hooked then view.drawScreen(g, m) end
+	view.drawScreen(g, m)
 end
 
--- La cartouche de rechange : la même que celle du masque, debout, vue d'un peu au-dessus :
--- couvercle d'acier percé, corps olive, bande jaune.
+-- La cartouche de rechange : la même que celle du masque, debout (couvercle d'acier percé, vu
+-- d'un peu au-dessus) ou couchée sur le flanc.
 local FILTER_PIXELS = {
-	'...oooooo...',
-	'.ooaaaaaaoo.',
-	'oaahahahaaao',
-	'oaaahahahabo',
-	'oaahahahaabo',
-	'obaaaaaaabbo',
-	'ordbbbbbbddo',
-	'orhrrrrrrddo',
-	'oyyyyyyyyqqo',
-	'orhrrrrrrddo',
-	'.oorrrrddoo.',
-	'...oooooo...',
+	'..ooooooo..',
+	'.oaaaaaaao.',
+	'oaahahahabo',
+	'oahahahahbo',
+	'obahahahbbo',
+	'oobbbbbbboo',
+	'ohrrrrrrrdo',
+	'ohyyyyyyqqo',
+	'ohrrrrrrddo',
+	'.orrrrrddo.',
+	'..ooooooo..',
+}
+local FILTER_LYING = {
+	'..oooooooooo..',
+	'.oaaohhhhhhho.',
+	'oahhaorryyrrro',
+	'oahahorryyrrdo',
+	'oahhborryyrrdo',
+	'obhhbordqqrddo',
+	'.obboddqqdddo.',
+	'..oooooooooo..',
 }
 local FILTER_COLORS = {
-	o = { 11, 13, 10 }, a = { 134, 132, 116 }, b = { 84, 84, 72 }, h = { 30, 32, 28 },
-	r = { 92, 100, 70 }, d = { 56, 62, 44 }, y = { 182, 150, 56 }, q = { 122, 98, 36 },
+	o = { 13, 15, 11 }, a = { 126, 122, 106 }, b = { 82, 80, 68 }, h = { 104, 108, 80 },
+	r = { 82, 88, 62 }, d = { 52, 57, 41 }, y = { 160, 132, 58 }, q = { 108, 88, 40 },
 }
+-- les trous du couvercle, plus sombres que l'acier : même lettre que le reflet du corps couché
+local LID_COLORS = {}
+for k, v in pairs(FILTER_COLORS) do LID_COLORS[k] = v end
+LID_COLORS.h = { 34, 35, 29 }
 view.FILTER_PIXELS = FILTER_PIXELS
 
 --- Un filtre au sol, au pixel du monde.
 function view.drawFilter(g, x, y, pulse)
 	x, y = math.floor(x), math.floor(y)
-	g.setColor(0, 0, 0, 70)
-	g.ellipse('fill', x + 1, y + 4, 8, 5, 18)
-	g.setColor(0, 0, 0, 90)
-	g.ellipse('fill', x, y + 4, 6, 3, 14)
-	for row, line in ipairs(FILTER_PIXELS) do
-		for col = 1, #line do
-			local c = FILTER_COLORS[line:sub(col, col)]
-			if c then
-				g.setColor(c[1], c[2], c[3], 255)
-				g.rectangle('fill', x - 7 + col, y - 7 + row, 1, 1)
-			end
-		end
+	local angle, mirror, roll = ground_art.pose(x, y, 1.3)
+	if roll < 0.55 then
+		ground_art.draw(g, FILTER_LYING, FILTER_COLORS, x, y, angle, mirror)
+	else
+		ground_art.draw(g, FILTER_PIXELS, LID_COLORS, x, y, angle * 0.12, mirror)
 	end
-	if pulse > 0.9 then
-		local a = 255 * (pulse - 0.9) / 0.1
-		g.setColor(214, 238, 226, a)
-		g.rectangle('fill', x - 3, y - 4, 2, 1)
-		g.setColor(214, 238, 226, a * 0.45)
-		g.rectangle('fill', x - 3, y - 3, 1, 1)
-	end
+	glint(g, x - 2, y - 3, pulse)
 	g.setColor(255, 255, 255, 255)
 end
 
@@ -949,8 +1145,14 @@ end
 function view.drawGround(g, m)
 	if not m then return end
 	local pulse = m.reduced and 0.5 or 0.5 + 0.5 * math.sin(m.time * 3)
-	for _, spot in ipairs(m.spots or {}) do view.drawMask(g, spot.x, spot.y, pulse) end
-	for _, spot in ipairs(m.filters or {}) do view.drawFilter(g, spot.x, spot.y, pulse) end
+	-- à l'écran seulement : le dessin tient dans 16 px autour de son point
+	local x0, y0, x1, y1 = view_cull.rect(32)
+	for _, spot in ipairs(m.spots or {}) do
+		if spot.x > x0 and spot.x < x1 and spot.y > y0 and spot.y < y1 then view.drawMask(g, spot.x, spot.y, pulse) end
+	end
+	for _, spot in ipairs(m.filters or {}) do
+		if spot.x > x0 and spot.x < x1 and spot.y > y0 and spot.y < y1 then view.drawFilter(g, spot.x, spot.y, pulse) end
+	end
 	g.setColor(255, 255, 255, 255)
 end
 
@@ -966,6 +1168,9 @@ view.SHADER_GLSL = [[
 	extern vec2 u_blur;
 	extern float u_grade;
 	extern float u_lift;
+	extern vec4 u_press; // le verre qui plie : point, force, largeur / hauteur
+	extern vec4 u_tube;  // lunettes : allumées (> 0), virage, traîne
+	extern Image u_ghost;
 
 	#ifdef PIXEL
 		vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)
@@ -979,6 +1184,10 @@ view.SHADER_GLSL = [[
 			float keep = smoothstep(1.0, 1.4, pow(q.x / 0.22, 2.0) + pow((q.y - 0.95) / 0.12, 2.0));
 			vec2 p = uv + vec2(sin(uv.y * 17.0 + u_time * 2.7), cos(uv.x * 13.0 + u_time * 2.1)) * u_wave * edge;
 			vec2 off = d * u_shift * edge * keep;
+			// un choc ou une mâchoire contre le verre : il s'enfonce, l'image gonfle en ce point
+			vec2 push = (uv - u_press.xy) * vec2(u_press.w, 1.0);
+			float bulge = u_press.z * max(0.0, 1.0 - dot(push, push) / 0.16);
+			p += (u_press.xy - uv) * bulge * bulge * 0.3;
 			// le verre brisé : chaque éclat montre l'image un peu à côté
 			vec3 piece = (Texel(u_glass, uv).rgb - vec3(128.0 / 255.0)) * u_glassOn * keep;
 			p += piece.rg * 2.0 * u_amp;
@@ -1011,6 +1220,13 @@ view.SHADER_GLSL = [[
 			c = mix(c, vec3(lum) * vec3(0.92, 1.0, 1.07), u_grade);
 			// le noir relevé : les infectés restent lisibles sous le masque
 			c = pow(c, vec3(1.0 / (1.0 + u_lift)));
+			c *= 1.0 + bulge * (1.0 - bulge) * 0.5;
+			if (u_tube.x > 0.0) {
+				// lunettes : la traîne et le virage à l'ambre (le champ et le grain sont posés après le noir)
+				c = mix(c, Texel(u_ghost, p).rgb, u_tube.z);
+				float light = dot(c, vec3(0.299, 0.587, 0.114));
+				c = mix(c, light * vec3(1.25, 0.88, 0.38), u_tube.y);
+			}
 			return vec4(c * (1.0 + piece.b * 0.35), 1.0);
 		}
 	#endif
@@ -1032,7 +1248,15 @@ local function composite(original, self, ...)
 	local strength, level = view.glass(model)
 	if failed.glass then strength = 0 end
 	local soft = view.blur(model)
-	if (shift <= 0 and strength <= 0 and soft <= 0) or failed.aberration then return original(self, ...) end
+	local field, tint, trail = 0, 0, 0
+	local pushX, pushY, push = 0.5, 0.5, 0
+	if model and not model.hidden then
+		field, tint, trail = signs.tube()
+		pushX, pushY, push = signs.press(model.signs)
+	end
+	if (shift <= 0 and strength <= 0 and soft <= 0 and field <= 0 and push <= 0) or failed.aberration then
+		return original(self, ...)
+	end
 	local g = love.graphics
 	local ready, err = pcall(function()
 		shader = shader or g.newShader(view.SHADER_GLSL)
@@ -1049,6 +1273,17 @@ local function composite(original, self, ...)
 	if strength > 0 then
 		local ok, image = pcall(glassFor, model.seed or 1, level)
 		if ok then glass = image else fail('glass', image) end
+	end
+	-- la traîne : une image gardée de côté, renouvelée dix fois par seconde
+	if trail > 0 then
+		if not canvas.other then
+			local ok, other = pcall(g.newCanvas, canvas.w, canvas.h)
+			if ok then canvas.other, canvas.swapAt = other, model.time end
+		elseif model.time - canvas.swapAt > 0.1 or model.time < canvas.swapAt then
+			canvas.object, canvas.other, canvas.swapAt, canvas.ghost = canvas.other, canvas.object, model.time, true
+		end
+	else
+		canvas.ghost = false
 	end
 	local set = g.setCanvas
 	local function redirect(target, ...)
@@ -1078,6 +1313,9 @@ local function composite(original, self, ...)
 			shader:send('u_glass', glass)
 			shader:send('u_amp', { px / canvas.w, px / canvas.h })
 		end
+		shader:send('u_press', { pushX, pushY, push, canvas.w / canvas.h })
+		shader:send('u_tube', { field, tint, canvas.ghost and trail or 0, 0 })
+		shader:send('u_ghost', canvas.ghost and canvas.other or canvas.object)
 		g.setShader(shader)
 		g.draw(canvas.object, 0, 0)
 		g.setShader()
@@ -1105,10 +1343,6 @@ local function hookFrame()
 	local h = { target = target, original = target.draw }
 	h.ours = function(self, ...)
 		composite(h.original, self, ...)
-		if model and not failed.screen then
-			local ok, err = pcall(view.drawScreen, love.graphics, model)
-			if not ok then fail('screen', err) end
-		end
 	end
 	target.draw = h.ours
 	hooked = h
@@ -1144,10 +1378,13 @@ function view.attach()
 			if not ok then fail(what, err) end
 		end }
 	end
-	if love.image then prepareRed() end
+	if love.image then
+		prepareRed()
+		signs.prepare()
+	end
 	local made = { layer(view.drawGround, 'masques au sol'), layer(view.draw, 'visière') }
 	local ok, err = pcall(function()
-		priorityRenderer:add(made[1], base + 0.35)
+		priorityRenderer:add(made[1], world_layer.FLOOR) -- décor : éclairé par le jeu
 		priorityRenderer:add(made[2], base + 20)
 	end)
 	if ok then drawers = made else fail('couches', err) end

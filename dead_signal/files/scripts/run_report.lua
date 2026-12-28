@@ -285,6 +285,9 @@ local function compose()
 		put('mem', string.format('type:%s; debut:%.0f; fin:%.0f; max:%.0f',
 			run.memory.kind, run.memory.first, run.memory.last, run.memory.max))
 	end
+	-- sonde détaillée, si elle tourne (config.perf.probe)
+	local perf = package.loaded['scripts/perf_probe']
+	for i, line in ipairs(perf and perf.lines or {}) do put('perf' .. i, line) end
 	for i, entry in ipairs(log.errors) do
 		put(string.format('e%02d', i), entry.count .. 'x ' .. entry.text:gsub('^%[DS%] ', ''))
 	end

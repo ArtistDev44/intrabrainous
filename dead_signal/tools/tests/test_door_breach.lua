@@ -224,4 +224,215 @@ T.test('secousse rendue : getDrawPosition revient à la classe', function()
 	T.assertEqual(door.getDrawPosition, own)
 end)
 
+-- --- L'assaut s'arrête avec le dernier qui frappe ------------------------------
+
+local function sturdy()
+	newEnv()
+	local door = newDoor({ openRotation = 0 }) -- s'ouvre à l'opposé, renforcée pour durer
+	door.unbreakable = true
+	local z = newZombie(door)
+	return door, z, door.getDrawPosition
+end
+
+local function struck(door, z)
+	local t = run(20, { z }, {}, function() return env.module:getState().strikes >= 4 end)
+	T.assertTrue(t ~= nil, 'il frappe')
+	z.actor.door = nil -- le jeu ne la redemande plus
+end
+
+local function quiet(door, z, own, members)
+	run(0.3, members or { z })
+	local strikes, bash = env.module:getState().strikes, env.sounds.door_bash
+	local impacts = env.sounds.door_body_impact
+	run(8, members or { z })
+	T.assertEqual(env.module:getState().strikes, strikes, 'plus aucun coup compté')
+	T.assertEqual(env.sounds.door_bash, bash, 'plus aucun son')
+	T.assertEqual(env.sounds.door_body_impact, impacts)
+	T.assertEqual(door.getDrawPosition, own, 'la porte est immobile')
+	T.assertTrue(not door.removed and env.sounds.door_break == nil)
+end
+
+for name, leave in pairs({
+	['parti'] = function(z) z.actor.x = 0 end,
+	['parti juste hors de portée'] = function(z) z.actor.x = 55 end,
+	['mort'] = function(z) z.actor.isDead = function() return true end end,
+	['assommé'] = function(z) z.actor.isUnconscious = function() return true end end,
+	['à terre'] = function(z) z.actor.__dsDown = {} end,
+	['rendormi'] = function(z) z.actor.__dsDormant = true end,
+}) do
+	T.test('assaut arrêté net : zombie ' .. name, function()
+		local door, z, own = sturdy()
+		struck(door, z)
+		leave(z)
+		quiet(door, z, own)
+	end)
+end
+
+T.test('assaut arrêté net : zombie retiré de la carte (sommeil lointain)', function()
+	local door, z, own = sturdy()
+	struck(door, z)
+	quiet(door, z, own, {})
+end)
+
+T.test('assaut arrêté net : le joueur ouvre la porte', function()
+	local door, z, own = sturdy()
+	struck(door, z)
+	door.opened = true
+	z.actor.x = 0
+	quiet(door, z, own)
+end)
+
+T.test('coup en l air : parti avant qu il porte, rien ne se passe', function()
+	local door, z, own = sturdy()
+	T.assertTrue(run(5, { z }, {}, function() return z.actor.melee == true end) ~= nil)
+	local strikes = env.module:getState().strikes
+	z.actor.x, z.actor.door = 0, nil
+	run(1, { z })
+	T.assertEqual(env.module:getState().strikes, strikes)
+end)
+
+T.test('un coup puis plus de demande du jeu : il frappe jusqu à la rupture', function()
+	newEnv()
+	local door = newDoor()
+	local z = newZombie(door)
+	T.assertTrue(run(20, { z }, {}, function() return env.module:getState().strikes >= 1 end) ~= nil)
+	z.actor.door = nil
+	run(1, { z })
+	z.actor.x = 55 -- recul, bousculade : il revient
+	run(3, { z })
+	T.assertTrue(z.doorGoal ~= nil and env.module:isHolding(z.actor), 'il reste engagé')
+	z.actor.x = z.doorGoal.x
+	T.assertTrue(run(40, { z }, {}, gone(door)) ~= nil, 'brisée')
+end)
+
+-- --- Quelle porte : le chemin ---------------------------------------------------
+
+local door_route = require('scripts/door_route')
+
+-- Grille 40 x 30 de 16 px ; mur vertical à la colonne 13 (x = 192..208).
+local function wall(holes)
+	local open = {}
+	for _, gy in ipairs(holes or {}) do open[gy] = true end
+	return { tile = 16, width = 40, height = 30,
+		state = function(gx, gy) return gx == 13 and not open[gy] and 2 or 0 end }
+end
+
+local function doorAt(y, fields) -- embrasure de trois cases autour de y
+	local door = newDoor({ x = 200, y = y, openRotation = 0 })
+	for k, v in pairs(fields or {}) do door[k] = v end
+	return door
+end
+
+T.test('chemin : la porte qui sépare, jamais la voisine inutile ; passage libre préféré', function()
+	-- deux portes voisines ; la cible est dans une pièce fermée derrière la seconde
+	local a, b = doorAt(120), doorAt(200)
+	local grid = wall({ 7, 8, 9, 12, 13, 14 })
+	local box = { tile = 16, width = 40, height = 30, state = function(gx, gy)
+		if gx > 13 and gy == 10 then return 2 end -- cloison entre les deux pièces
+		return grid.state(gx, gy)
+	end }
+	local list = { { door = a, cost = 100 }, { door = b, cost = 100 } }
+	local route = door_route.find(box, 150, 140, 300, 220, list)
+	T.assertTrue(route and route.door == b, 'la bonne porte, pas la plus proche')
+	-- un trou dans le mur tout près : il le prend
+	route = door_route.find(wall({ 7, 8, 9, 15, 16, 17 }), 180, 230, 300, 240,
+		{ { door = a, cost = 300 } })
+	T.assertTrue(route and route.door == nil)
+	T.assertTrue(route.waypoint.x > 180)
+	T.assertEqual(door_route.find(wall(), 150, 140, 300, 220, {}), false, 'aucun passage')
+	T.assertEqual(door_route.find(wall({ 7, 8, 9 }), 150, 120, 300, 120,
+		{ { door = a, cost = false } }), false, 'porte de mission : un mur')
+end)
+
+local function besiege(holes, sturdyDoor)
+	newEnv()
+	local shape = { holes = holes or { 7, 8, 9 } }
+	local grid = { tile = 16, width = 40, height = 30 }
+	grid.state = function(gx, gy) return wall(shape.holes).state(gx, gy) end
+	env.module = barricade.new(nil, {
+		log = function() end, grid = grid, clearLine = function() return false end,
+		sound = { playWorld = function() end },
+		priorityRenderer = { add = function() end, remove = function() end },
+		objectSelector = { doorController = {}, attemptInteract = function() return false end },
+		cutscene = { state = { getCutscene = function() end } },
+		game = { addHUDElement = function() end },
+	})
+	local door = doorAt(120)
+	door.unbreakable = sturdyDoor
+	local z = newZombie(door, 'normal', 184)
+	z.actor.y = 120
+	local ctx = { doors = { door }, player = { getCenter = function() return 300, 120 end } }
+	T.assertTrue(run(20, { z }, ctx, function() return env.module:getState().strikes >= 1 end) ~= nil)
+	z.actor.door = nil
+	return door, z, ctx, shape
+end
+
+T.test('pendant l assaut : un chemin plus court s ouvre, il le prend', function()
+	local door, z, ctx, shape = besiege(nil, true)
+	shape.holes = { 7, 8, 9, 10, 11, 12, 13 } -- la porte voisine vient de tomber
+	run(4, { z }, ctx)
+	local strikes = env.module:getState().strikes
+	run(3, { z }, ctx)
+	T.assertEqual(env.module:getState().strikes, strikes, 'il a lâché la porte')
+	T.assertFalse(env.module:isHolding(z.actor))
+end)
+
+T.test('pendant l assaut : le détour est plus long, il frappe jusqu à la rupture', function()
+	local door, z, ctx, shape = besiege()
+	shape.holes = { 7, 8, 9, 29 }
+	T.assertTrue(run(90, { z }, ctx, function() return door.opened or door.removed end) ~= nil,
+		'elle cède')
+end)
+
+T.test('la porte touchée ne mène pas à la cible : il ne la frappe pas', function()
+	local door, z, ctx = besiege()
+	local other = newZombie(door, 'normal', 184)
+	other.actor.y = 120
+	-- sa cible est de son côté du mur
+	ctx.player = { getCenter = function() return 100, 300 end }
+	run(3, { other }, ctx)
+	T.assertFalse(env.module:isHolding(other.actor))
+	T.assertTrue(other.doorGoal == nil or other.doorGoal.x < 192)
+end)
+
+-- --- L'image de la porte ---------------------------------------------------------
+
+T.test('découpe : les morceaux couvrent l image une fois, moignons compris', function()
+	for roll = 0, 20 do
+		local seen, stumps = {}, 0
+		for _, p in ipairs(door_breach.pieces(48, 8, roll)) do
+			if p.stump then stumps = stumps + 1 end
+			for _, r in ipairs(p.rows) do
+				for u = r[1], r[1] + r[3] - 1 do
+					local key = u .. ':' .. r[2]
+					T.assertFalse(seen[key] == true, 'pixel pris deux fois ' .. key)
+					seen[key] = true
+				end
+			end
+		end
+		local n = 0
+		for _ in pairs(seen) do n = n + 1 end
+		T.assertEqual(n, 48 * 8)
+		T.assertEqual(stumps, 2)
+	end
+end)
+
+T.test('porte du jeu : image abîmée en cours d assaut, débris du jeu, morceaux de son image', function()
+	local frame = { getViewport = function() return 0, 0, 48, 8 end }
+	quadLoader = { allQuads = { Door_wood_1 = { texture = {}, quad = frame },
+		Door_wood_1_broken = { texture = {}, quad = frame } } }
+	newEnv()
+	local gibs, damaged = 0, false
+	local door = newDoor({ quad = 'Door_wood_1', BREAK_MAP = { Door_wood_1 = 'Door_wood_1_broken' } })
+	function door:setQuad(q) self.quad = q damaged = q == 'Door_wood_1_broken' end
+	function door:makeGibs() gibs = gibs + 1 end
+	local t = run(40, { newZombie(door) }, {}, gone(door))
+	local debris = door_breach.getState().debris
+	quadLoader = nil
+	T.assertTrue(t ~= nil)
+	T.assertTrue(damaged, 'image abîmée')
+	T.assertEqual(gibs, 1)
+	T.assertTrue(#debris >= 6 and debris[1].rows ~= nil and debris[1].name == 'Door_wood_1')
+end)
+
 T.run()

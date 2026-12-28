@@ -33,6 +33,8 @@ local scavenge = require('scripts/scavenge')
 local view = require('scripts/gasmask_view')
 local visor_blood = require('scripts/visor_blood')
 local gasmask_audio = require('scripts/gasmask_audio')
+local signs = require('scripts/visor_signs')
+local visor_spores = require('scripts/visor_spores') -- l'air des colonies de champignons
 
 local gasmask = {}
 
@@ -102,11 +104,14 @@ function Mask:clog()
 	return clamp((low - self.filter) / low, 0, 1)
 end
 
---- Le filtre s'encrasse sous un masque porté, plus vite en courant ou verre fêlé.
+--- Le filtre s'encrasse sous un masque porté, plus vite en courant, verre fêlé ou près des
+-- colonies (self.haze, scripts/visor_spores.lua).
 function Mask:foul(dt, running)
 	local f = self:filterConfig()
 	if not f or not self:protecting() then return end
 	local rate = (running and (f.runFactor or 2) or 1) * (1 + ((f.crackFactor or 1.6) - 1) * (1 - self.integrity))
+	local wear = (config.fungusAir or {}).wear or 3.5
+	rate = rate * (1 + (wear - 1) * (self.haze or 0))
 	self.filter = math.max(0, self.filter - rate * dt / (f.life or 360))
 end
 
@@ -145,6 +150,7 @@ end
 function Mask:equip()
 	self.worn, self.integrity, self.grace = true, 1, self.cfg.grace or 20
 	self:refilter() -- un masque de rechange vient avec son filtre
+	self.spores = nil -- et un verre sans grains
 end
 
 --- Part de la santé maximale perdue par seconde.
@@ -210,9 +216,10 @@ end
 -- @param avoid emplacements déjà pris (facultatif), tenus à c.maskGap
 function gasmask.plan(c, points, anchors, start, avoid)
 	local cell = c.anchorRadius or 80
-	local buckets = {}
+	local buckets = {} -- clés en nombres : une clé en texte par case coûtait une demi-seconde
+	local function key(x, y) return y * 65536 + x end
 	for _, a in ipairs(anchors or {}) do
-		local k = math.floor(a.x / cell) .. ':' .. math.floor(a.y / cell)
+		local k = key(math.floor(a.x / cell), math.floor(a.y / cell))
 		buckets[k] = buckets[k] or {}
 		table.insert(buckets[k], a)
 	end
@@ -220,36 +227,47 @@ function gasmask.plan(c, points, anchors, start, avoid)
 		local cx, cy = math.floor(p.x / cell), math.floor(p.y / cell)
 		for dx = -1, 1 do
 			for dy = -1, 1 do
-				for _, a in ipairs(buckets[(cx + dx) .. ':' .. (cy + dy)] or {}) do
-					local d = dist(p, a)
+				local near = buckets[key(cx + dx, cy + dy)]
+				for i = 1, near and #near or 0 do
+					local d = dist(p, near[i])
 					if d >= 20 and d <= cell then return true end
 				end
 			end
 		end
 		return false
 	end
-	local ordered = {}
-	for i, p in ipairs(points) do ordered[i] = p end
-	table.sort(ordered, function(a, b)
+	local spots, max = {}, c.max or 40
+	-- Un point refusé le reste (les places ne font que s'ajouter) : on écarte d'abord, on ne
+	-- trie que le reste.
+	local function free(p, gap)
+		if start and dist(p, start) < (c.startGap or 180) then return false end
+		for i = 1, #spots do
+			if dist(p, spots[i]) < gap then return false end
+		end
+		for i = 1, avoid and #avoid or 0 do
+			if dist(p, avoid[i]) < (c.maskGap or 48) then return false end
+		end
+		return true
+	end
+	local function nearest(a, b)
 		if (a.d or 0) ~= (b.d or 0) then return (a.d or 0) < (b.d or 0) end
 		if a.x ~= b.x then return a.x < b.x end
 		return a.y < b.y
-	end)
-	local spots, max = {}, c.max or 40
-	local function take(p, gap)
-		if #spots >= max or (start and dist(p, start) < (c.startGap or 180)) then return end
-		for _, s in ipairs(spots) do
-			if dist(p, s) < gap then return end
-		end
-		for _, s in ipairs(avoid or {}) do
-			if dist(p, s) < (c.maskGap or 48) then return end
-		end
-		spots[#spots + 1] = { x = p.x, y = p.y }
 	end
-	for _, p in ipairs(ordered) do
-		if beside(p) then take(p, c.spacing or 650) end
+	local function fill(gap, wanted)
+		local list = {}
+		for i = 1, #points do
+			local p = points[i]
+			if free(p, gap) and (not wanted or wanted(p)) then list[#list + 1] = p end
+		end
+		table.sort(list, nearest)
+		for _, p in ipairs(list) do
+			if #spots >= max then return end
+			if free(p, gap) then spots[#spots + 1] = { x = p.x, y = p.y } end
+		end
 	end
-	for _, p in ipairs(ordered) do take(p, c.gap or 1000) end
+	fill(c.spacing or 650, beside)
+	if #spots < max then fill(c.gap or 1000) end
 	return spots
 end
 
@@ -464,11 +482,12 @@ function gasmask.ensureNearby(owner)
 	if not px then return false end
 	local none = not mask:protecting()
 	if not none and mask.integrity >= (safety.below or 0.5) then return false end
+	-- Un masque de secours à la fois, sauf quand on n'en a plus du tout. Demandé d'abord : le
+	-- parcours des cases atteignables, toutes les 2 s, ne servait alors à rien.
+	if not none and run.cooldown > 0 then return false end
 	local radius = safety.radius or 900
 	local points = reachable(px, py, radius) or {}
 	if within(run.spots, points, px, py, radius) then return false end
-	-- Un masque de secours à la fois, sauf quand on n'en a plus du tout.
-	if not none and run.cooldown > 0 then return false end
 	local spot = rescueSpot(owner, safety, points, px, py)
 	addSpot(run.spots, spot.x, spot.y)
 	run.cooldown = safety.every or 30
@@ -484,10 +503,10 @@ function gasmask.ensureFilter(owner)
 	local safety = f.safety or {}
 	local px, py = owner:getPlayerPos()
 	if not px or mask.filter >= (safety.below or 0.4) then return false end
+	if mask.filter > 0 and run.filterCooldown > 0 then return false end
 	local radius = safety.radius or 900
 	local points = reachable(px, py, radius) or {}
 	if within(run.filters, points, px, py, radius) then return false end
-	if mask.filter > 0 and run.filterCooldown > 0 then return false end
 	local spot = rescueSpot(owner, safety, points, px, py)
 	addSpot(run.filters, spot.x, spot.y)
 	run.filterCooldown = safety.every or 30
@@ -742,6 +761,7 @@ local function step(owner, dt)
 
 	if not frozen then
 		if not run.delay then pickUp(owner, player, px, py) end
+		visor_spores.update(mask, dt, px, py) -- avant : l'usure du filtre en dépend
 		mask:breathe(dt, sprinting(player, px, py))
 		if mask.air < 0.35 and not run.winded and not mask:saturated() then
 			run.winded = true
@@ -767,6 +787,8 @@ local function step(owner, dt)
 		tremble(owner, dt)
 	end
 
+	-- morsure et infection sur le verre ; la peur presse le souffle
+	local seen = signs.update(dt, { owner = owner, px = px, py = py, frozen = frozen, reduced = reducedMotion(), mask = mask })
 	gasmask_audio.update(dt, mask, player, px, py, frozen) -- verre et respiration
 
 	local stage = mask:stage()
@@ -802,13 +824,14 @@ local function step(owner, dt)
 		if i then arrow = { x = run.filters[i].x, y = run.filters[i].y, distance = d } end
 	end
 	view.set({
-		hidden = frozen, time = run.clock, reduced = reducedMotion(), px = px, py = py,
+		hidden = frozen, signs = seen, time = run.clock, reduced = reducedMotion(), px = px, py = py,
 		air = mask:protecting() and mask.air or 0, blood = run.splats,
 		integrity = mask:level(), exposure = mask:exposure(), grace = mask.grace,
 		choking = not mask:protecting() and mask.grace <= 0,
 		health = clamp((tonumber(try(player, 'getHealth')) or value) / max, 0, 1),
 		flash = run.flash, hitAt = run.hitAt, impacts = run.impacts or 0, seed = run.seed,
 		spots = run.spots, filters = run.filters, clog = mask:clog(), figures = run.figures, arrow = arrow, cfg = c,
+		spores = mask.spores,
 	})
 	view.attach()
 end
@@ -856,6 +879,7 @@ function gasmask.stop()
 	unhook()
 	showHud()
 	view.stop()
+	signs.stop()
 	gasmask_audio.stop()
 	run = nil
 end

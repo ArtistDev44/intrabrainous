@@ -6,16 +6,20 @@
 -- retirée (door:remove, comme goon.bashDoor au troisième enfoncement : pas, vue, balles et
 -- chemins libres), ses morceaux volent puis restent au sol.
 --
--- AVANT : le battant tremble (door:getDrawPosition, door.lua:1382, enveloppé le temps de la
--- secousse), se fend par trois paliers et crache des éclats à chaque coup. L'élan et le recul
--- du corps sont ceux du martelage (scripts/zombie_anim.lua).
+-- AVANT : à chaque coup le battant cède d'un coup sec puis rebondit (door:getDrawPosition,
+-- door.lua:1382, enveloppé le temps de la secousse), se fend par trois paliers (aux deux derniers
+-- avec l'image « abîmée » du jeu, door.BREAK_MAP) et crache des éclats.
 --
--- IMAGES : les morceaux sont ceux de ds_doors (tools/generate_broken_doors.py) ; fissures,
--- éclats et poussière sont tracés ici. Rien n'est tiré des images du jeu.
+-- IMAGES : tout vient de l'image de CETTE porte, découpée à l'exécution dans l'atlas du jeu
+-- (aucune image copiée) : moignons au cadre, planches aux bouts arrachés, éclats. Les portes en
+-- bois lancent en plus les débris du jeu (door:makeGibs). Sans image (tests), ceux de ds_doors.
+-- Restes au sol sous les personnages, fissures et vols au niveau des portes : tout est dans
+-- l'image que le jeu éclaire ensuite (lumières, champ de vision, noir).
 --
 -- SAUVEGARDE : les portes brisées sont notées dans la sauvegarde du jeu (clé KEY, comme
 -- scripts/base_save.lua) et retirées à nouveau au chargement.
 local log = require('scripts/log')
+local view_cull = require('scripts/view_cull')
 local broken_doors = require('scripts/broken_doors')
 
 local door_breach = {}
@@ -24,7 +28,8 @@ door_breach.KEY = 'ds_breached_doors'
 door_breach.FLIGHT = 0.42        -- s : vol des morceaux
 door_breach.DUST = 1.3           -- s : la poussière retombe
 door_breach.DEBRIS_PRIORITY = 2.6 -- sur les sols, sous les murs et personnages
-door_breach.FX_OFFSET = 5.45     -- au-dessus des planches, sous le noir (+5.5)
+door_breach.FX_PRIORITY = 30.5   -- juste au-dessus des portes (door.depth 30), sous les torses (45,4)
+door_breach.QUAKE_RANGE = 320    -- px : au-delà, l'écran ne bouge plus
 
 -- trait, ombre, corps, reflet, cassure (tools/generate_broken_doors.py)
 local TONES = {
@@ -110,6 +115,79 @@ local function material(door)
 end
 
 -- ---------------------------------------------------------------------------
+-- L'image de la porte
+-- ---------------------------------------------------------------------------
+
+--- Cadre de l'image `name` dans son atlas : texture, x, y, w, h ; nil si le jeu ne l'a pas.
+local function art(name)
+	local ok, texture, x, y, w, h = pcall(function()
+		local q = quadLoader.allQuads[name]
+		return q.texture, q.quad:getViewport()
+	end)
+	if ok and texture and w then return texture, x, y, w, h end
+end
+
+local cache = {}
+
+--- Morceau (u, v, len, high) de l'image `name` : un Quad, gardé.
+local function slice(name, u, v, len, high)
+	-- clé en nombre : une clé en texte par ligne et par image faisait des centaines d'allocations
+	local byName = cache[name]
+	if not byName then byName = {} cache[name] = byName end
+	local key = ((u * 4096 + v) * 4096 + len) * 64 + high
+	local known = byName[key]
+	if known == nil then
+		local texture, x, y = art(name)
+		if not texture then return nil end
+		known = { texture, love.graphics.newQuad(x + u, y + v, len, high, texture:getDimensions()) }
+		byName[key] = known
+	end
+	return known[1], known[2]
+end
+
+--- Découpe le battant : deux moignons qui restent au cadre, des planches aux bouts arrachés.
+-- Chaque ligne de l'image est coupée à un endroit différent : une cassure en dents de scie.
+-- @return liste de { rows = { {u, v, len} }, u = centre, v = centre, stump = bool }
+function door_breach.pieces(w, h, roll)
+	local function jag(cut, v)
+		if cut <= 0 or cut >= w then return math.max(0, math.min(w, cut)) end
+		local n = (roll + cut * 31 + v * 17 + cut * v * 7) % 7
+		return math.max(0, math.min(w, cut + n - 3))
+	end
+	local cuts = { 0, math.floor(w * 0.11), math.floor(w * 0.37) + roll % 3,
+		math.floor(w * 0.62) - roll % 4, math.floor(w * 0.88), w }
+	local mid = math.floor(h / 2)
+	local out = {}
+	local function piece(i, v0, v1, stump)
+		local p, lo, hi = { rows = {}, stump = stump }, w, 0
+		for v = v0, v1 - 1 do
+			local u0, u1 = jag(cuts[i], v), jag(cuts[i + 1], v)
+			if u1 > u0 then
+				p.rows[#p.rows + 1] = { u0, v, u1 - u0 }
+				lo, hi = math.min(lo, u0), math.max(hi, u1)
+			end
+		end
+		if #p.rows == 0 then return end
+		p.u, p.v = (lo + hi) / 2, (v0 + v1) / 2
+		out[#out + 1] = p
+	end
+	piece(1, 0, h, true)
+	piece(2, 0, h)
+	piece(3, 0, mid) -- la planche du milieu se fend en long
+	piece(3, mid, h)
+	piece(4, 0, h)
+	piece(5, 0, h, true)
+	return out
+end
+
+local function drawRows(g, name, rows, cu, cv)
+	for _, r in ipairs(rows) do
+		local texture, quad = slice(name, r[1], r[2], r[3], 1)
+		if texture then g.draw(texture, quad, r[1] - cu, r[2] - cv) end
+	end
+end
+
+-- ---------------------------------------------------------------------------
 -- Secousse et dégâts
 -- ---------------------------------------------------------------------------
 
@@ -122,6 +200,9 @@ local function unshake(door)
 		if door.body and door.queueSpriteUpdate then pcall(door.queueSpriteUpdate, door) end
 	end
 end
+
+--- Plus personne ne frappe : la porte s'immobilise (les fissures restent).
+function door_breach.calm(door) unshake(door) end
 
 --- Le battant tremble `seconds`, de `power` px, dans le sens du coup (nx, ny).
 function door_breach.shake(door, nx, ny, power, seconds)
@@ -140,28 +221,45 @@ function door_breach.shake(door, nx, ny, power, seconds)
 	s.nx, s.ny, s.power, s.length, s.ends = nx, ny, power, seconds, state.time + seconds
 end
 
-local function puff(x, y, nx, ny, count, speed)
+local DUST_TONES = { wood = { 148, 128, 104 }, office = { 132, 134, 140 }, metal = { 128, 140, 142 } }
+
+local function puff(x, y, nx, ny, count, speed, mat)
 	for _ = 1, count do
 		local a = math.atan2(ny, nx) + (rand() - 0.5) * 2.2
 		local v = speed * (0.3 + rand() * 0.7)
-		state.dust[#state.dust + 1] = { x = x + (rand() - 0.5) * 20, y = y + (rand() - 0.5) * 8,
-			vx = math.cos(a) * v, vy = math.sin(a) * v, born = state.time,
-			life = door_breach.DUST * (0.5 + rand() * 0.5), size = 3 + rand() * 4 }
+		state.dust[#state.dust + 1] = { x = x + (rand() - 0.5) * 24, y = y + (rand() - 0.5) * 10,
+			vx = math.cos(a) * v, vy = math.sin(a) * v, born = state.time, material = mat,
+			life = door_breach.DUST * (0.5 + rand() * 0.5), size = 2 + rand() * 2 }
 	end
 end
 
-local function chips(x, y, nx, ny, count, speed, mat)
+--- Éclats arrachés au battant : de petits morceaux de son image.
+local function chips(x, y, nx, ny, count, speed, mat, name)
+	local _, _, _, w, h = art(name)
 	for _ = 1, count do
 		local a = math.atan2(ny, nx) + (rand() - 0.5) * 1.8
-		-- partis de l'autre face, le long du battant (±20 px)
 		local along = (rand() - 0.5) * 40
+		local length = 2 + rand(0, 3)
 		state.chips[#state.chips + 1] = { x = x - ny * along + nx * 5, y = y + nx * along + ny * 5,
 			dx = math.cos(a) * speed * (0.3 + rand()), dy = math.sin(a) * speed * (0.3 + rand()),
 			born = state.time, angle = rand() * 6.3, spin = (rand() - 0.5) * 16,
-			length = 2 + rand(0, 3), tone = 3 + rand(0, 2), material = mat }
+			length = length, tone = 3 + rand(0, 2), material = mat, name = name,
+			u = w and rand(2, math.max(2, w - 8)), v = h and rand(1, math.max(1, h - 3)) }
 	end
-	-- les plus anciens éclats disparaissent
 	while #state.chips > 220 do table.remove(state.chips, 1) end
+end
+
+--- Aux deux derniers paliers, le battant prend l'image abîmée que le jeu a pour lui.
+local function bruise(door)
+	local map = door.BREAK_MAP
+	local damaged = map and map[door.quad]
+	if not damaged or type(door.setQuad) ~= 'function' or not art(damaged) then return end
+	local ok, err = pcall(function()
+		door.__dsIntactQuad = door.quad
+		door:setQuad(damaged)
+		if door.queueSpriteUpdate then door:queueSpriteUpdate() end
+	end)
+	if not ok then dlog('image abîmée : ' .. tostring(err)) end
 end
 
 --- Un coup porte. `ratio` = résistance restante (1 intacte), (nx, ny) vers l'autre côté.
@@ -172,14 +270,15 @@ function door_breach.hit(door, ratio, nx, ny, heavy)
 	local stage = math.max(0, math.min(3, math.floor((1 - ratio) * 4)))
 	local split = stage > crack.stage
 	crack.stage = math.max(crack.stage, stage)
-	door_breach.shake(door, nx, ny, heavy and 3.5 or 1.8, heavy and 0.34 or 0.18)
+	if split and stage >= 2 and not door.__dsIntactQuad then bruise(door) end
+	door_breach.shake(door, nx, ny, heavy and 4 or 2.2, heavy and 0.36 or 0.22)
 	-- les éclats sautent de l'autre côté, la poussière tombe du cadre des deux
 	local mat = material(door)
 	if split or heavy then
-		chips(door.x, door.y, nx, ny, split and 5 or 3, 16, mat)
-		puff(door.x, door.y, -nx, -ny, 5, 16)
+		chips(door.x, door.y, nx, ny, split and 6 or 3, 16, mat, door.__dsIntactQuad or door.quad)
+		puff(door.x, door.y, -nx, -ny, 4, 14, mat)
 	else
-		puff(door.x, door.y, -nx, -ny, 2, 10)
+		puff(door.x, door.y, -nx, -ny, 2, 9, mat)
 	end
 	return split
 end
@@ -197,13 +296,36 @@ end
 --- Morceaux qui partent de la porte (x, y, angle) vers `side` (normale du panneau).
 local function scatter(entry, fly)
 	local roll = broken_doors.hash(tostring(entry.id) .. ':' .. math.floor(entry.x) .. ':' .. math.floor(entry.y))
+	local ux, uy = math.cos(entry.angle), math.sin(entry.angle)
+	local nx, ny = -uy * entry.side, ux * entry.side
+	local _, _, _, w, h = art(entry.quad)
+	if w then
+		for i, p in ipairs(door_breach.pieces(w, h, roll)) do
+			local along = p.u - w / 2
+			local s = { name = entry.quad, rows = p.rows, cu = p.u, cv = p.v, stump = p.stump,
+				fromX = entry.x + ux * along - uy * (p.v - h / 2),
+				fromY = entry.y + uy * along + ux * (p.v - h / 2), angle = entry.angle }
+			if p.stump then
+				s.x, s.y, s.spin, s.born = s.fromX, s.fromY, 0, -100
+			else
+				local far = 12 + (roll + i * 37) % 26
+				local drift = ((roll + i * 53) % 21) - 10
+				s.x = s.fromX + nx * far + ux * drift
+				s.y = s.fromY + ny * far + uy * drift
+				s.angle = entry.angle + (((roll + i * 29) % 25) - 12) / 10
+				s.spin = (i % 2 == 0 and 1 or -1) * (1.2 + (roll + i) % 3 * 0.6)
+				s.born = fly and state.time or -100
+			end
+			state.debris[#state.debris + 1] = s
+		end
+		return
+	end
 	local sprites = broken_doors.sprites({ { x = entry.x, y = entry.y, angle = entry.angle,
 		side = entry.side, material = entry.material, variant = 2 + roll % 2, roll = roll } })
 	for i, s in ipairs(sprites) do
 		local jamb = s.name:find('_jamb', 1, true) ~= nil
 		s.born = fly and not jamb and state.time or -100
-		s.fromX, s.fromY = entry.x + ((i % 3) - 1) * 12 * math.cos(entry.angle),
-			entry.y + ((i % 3) - 1) * 12 * math.sin(entry.angle)
+		s.fromX, s.fromY = entry.x + ((i % 3) - 1) * 12 * ux, entry.y + ((i % 3) - 1) * 12 * uy
 		s.spin = (i % 2 == 0 and 1 or -1) * (1.4 + (roll + i) % 3 * 0.5)
 		state.debris[#state.debris + 1] = s
 	end
@@ -229,14 +351,16 @@ end
 function door_breach.smash(door, side)
 	if type(door.remove) ~= 'function' or not door.body then return false end
 	local entry = { id = door.id, x = door.x, y = door.y, angle = door.body:getAngle(),
-		side = side, material = material(door) }
+		side = side, material = material(door), quad = door.__dsIntactQuad or door.quad }
+	-- les débris du jeu lui-même (door.makeGibs, 445) : en bois, comme eux
+	if entry.material == 'wood' and door.makeGibs then pcall(door.makeGibs, door) end
 	if not remove(door) then return false end
 	if type(entry.id) == 'string' then state.broken[entry.id] = entry end
 	scatter(entry, true)
 	local nx, ny = -math.sin(entry.angle) * side, math.cos(entry.angle) * side
-	chips(entry.x, entry.y, nx, ny, 18, 36, entry.material)
-	puff(entry.x, entry.y, nx, ny, 26, 55)
-	puff(entry.x, entry.y, -nx, -ny, 8, 20)
+	chips(entry.x, entry.y, nx, ny, 22, 38, entry.material, entry.quad)
+	puff(entry.x, entry.y, nx, ny, 16, 46, entry.material)
+	puff(entry.x, entry.y, -nx, -ny, 5, 18, entry.material)
 	return true
 end
 
@@ -251,8 +375,9 @@ function door_breach.update(dt)
 		if now >= s.ends or not door.body or (door.isValid and door:isValid() == false) then
 			unshake(door)
 		else
-			local fade = (s.ends - now) / s.length
-			local wave = math.sin((s.ends - now) * 75) * s.power * fade
+			-- cède d'un coup dans le sens du choc, rebondit, s'amortit
+			local t = s.length - (s.ends - now)
+			local wave = s.power * math.exp(-t * 13) * math.cos(t * 42)
 			s.x, s.y = math.floor(s.nx * wave + 0.5), math.floor(s.ny * wave + 0.5)
 			if door.queueSpriteUpdate then pcall(door.queueSpriteUpdate, door) end
 		end
@@ -267,37 +392,68 @@ local function ease(t) return 1 - (1 - t) * (1 - t) end
 
 local function color(g, c, alpha) g.setColor(c[1], c[2], c[3], alpha or 255) end
 
---- Éclats en vol (flying) ou retombés : en vol par-dessus les personnages, ensuite au sol.
+local function progress(born)
+	return math.max(0, math.min(1, (state.time - born) / door_breach.FLIGHT))
+end
+
+--- Éclats en vol (flying) ou retombés : en vol au niveau des portes, ensuite au sol.
 local function drawChips(g, flying)
+	local x0, y0, x1, y1 = view_cull.rect(96) -- un éclat vole à moins de 64 px de son départ
 	for _, c in ipairs(state.chips) do
-		local t = math.max(0, math.min(1, (state.time - c.born) / door_breach.FLIGHT))
-		if (t < 1) == flying then
+		local t = progress(c.born)
+		if (t < 1) == flying and c.x > x0 and c.x < x1 and c.y > y0 and c.y < y1 then
 			local k = ease(t)
-			local tones = TONES[c.material]
 			g.push()
 			g.translate(math.floor(c.x + c.dx * k), math.floor(c.y + c.dy * k))
 			g.rotate(c.angle + c.spin * k)
-			color(g, tones[1]) g.rectangle('fill', -c.length / 2, 0, c.length, 2)
-			color(g, tones[c.tone]) g.rectangle('fill', -c.length / 2, -1, c.length, 1)
+			local texture, quad
+			if c.u then texture, quad = slice(c.name, c.u, c.v, c.length, 2) end
+			if texture then
+				g.setColor(255, 255, 255, 255)
+				g.draw(texture, quad, -c.length / 2, -1)
+			else
+				local tones = TONES[c.material]
+				color(g, tones[1]) g.rectangle('fill', -c.length / 2, 0, c.length, 2)
+				color(g, tones[c.tone]) g.rectangle('fill', -c.length / 2, -1, c.length, 1)
+			end
 			g.pop()
 		end
 	end
 end
 
---- Restes au sol (et leur vol). Sous les personnages.
-function door_breach.drawDebris(g, quads)
-	g.setColor(255, 255, 255, 255)
+local function drawPieces(g, quads, flying)
+	-- les restes s'accumulent avec les portes brisées : ceux de l'écran seulement (un morceau
+	-- s'arrête à moins de 64 px de sa porte)
+	local x0, y0, x1, y1 = view_cull.rect(128)
 	for _, s in ipairs(state.debris) do
-		local q = quads[s.name]
-		if q and q.quad and q.texture then
-			local t = math.max(0, math.min(1, (state.time - s.born) / door_breach.FLIGHT))
+		local t = progress(s.born)
+		if (t < 1) == flying and s.x > x0 and s.x < x1 and s.y > y0 and s.y < y1 then
 			local k = ease(t)
-			local _, _, w, h = q.quad:getViewport()
-			local lift = 1 + 0.35 * math.sin(t * math.pi) -- il passe en l'air : plus grand
-			g.draw(q.texture, q.quad, s.fromX + (s.x - s.fromX) * k, s.fromY + (s.y - s.fromY) * k,
-				s.angle + s.spin * (1 - k), lift, lift * s.flip, s.ox or w / 2, h / 2)
+			local lift = 1 + 0.3 * math.sin(t * math.pi) -- il passe en l'air : plus grand
+			local x, y = s.fromX + (s.x - s.fromX) * k, s.fromY + (s.y - s.fromY) * k
+			local angle = s.angle + s.spin * (1 - k)
+			g.setColor(255, 255, 255, 255)
+			if s.rows then
+				g.push()
+				g.translate(x, y)
+				g.rotate(angle)
+				g.scale(lift, lift)
+				drawRows(g, s.name, s.rows, s.cu, s.cv)
+				g.pop()
+			else
+				local q = quads and quads[s.name]
+				if q and q.quad and q.texture then
+					local _, _, w, h = q.quad:getViewport()
+					g.draw(q.texture, q.quad, x, y, angle, lift, lift * s.flip, s.ox or w / 2, h / 2)
+				end
+			end
 		end
 	end
+end
+
+--- Restes au sol. Sous les personnages.
+function door_breach.drawDebris(g, quads)
+	drawPieces(g, quads, false)
 	drawChips(g, false)
 	g.setColor(255, 255, 255, 255)
 end
@@ -308,51 +464,67 @@ local function drawCracks(g, door, stage)
 	g.push()
 	g.translate(math.floor(door.x + (s and s.x or 0) + 0.5), math.floor(door.y + (s and s.y or 0) + 0.5))
 	g.rotate(door.body:getAngle())
-	for level = 1, stage do
+	-- avec l'image abîmée du jeu, elle montre déjà le gros des dégâts : un seul jeu de traits
+	local metal = material(door) == 'metal' -- le métal se cabosse, il n'éclate pas
+	local worn = door.__dsIntactQuad ~= nil
+	for level = 1, worn and 1 or metal and math.min(stage, 2) or stage do
 		for _, line in ipairs(door_breach.CRACKS[level]) do
 			for i = 1, #line - 3, 2 do
 				local x1, y1, x2, y2 = line[i], line[i + 1], line[i + 2], line[i + 3]
 				local n = math.max(math.abs(x2 - x1), math.abs(y2 - y1), 1)
 				for j = 0, n do
 					local x = math.floor(x1 + (x2 - x1) * j / n + 0.5)
-					local y = math.floor(y1 + (y2 - y1) * j / n + 0.5)
+					local y = math.max(-3, math.min(2, math.floor(y1 + (y2 - y1) * j / n + 0.5)))
 					color(g, tones[1]) g.rectangle('fill', x, y, 1, 1)
-					color(g, tones[5]) g.rectangle('fill', x + 1, y, 1, 1)
+					if not (worn or metal) then color(g, tones[5], 90) g.rectangle('fill', x + 1, y, 1, 1) end
 				end
 			end
 		end
 	end
-	if stage >= 3 then -- un jour s'ouvre au milieu, bordé de bois à vif
-		color(g, tones[5]) g.rectangle('fill', -1, -2, 6, 5)
-		color(g, tones[1]) g.rectangle('fill', 0, -1, 4, 3)
+	if stage >= 3 and not metal then -- un jour s'ouvre au milieu, bordé de matière à vif
+		color(g, tones[5], 170) g.rectangle('fill', -1, -3, 5, 6)
+		color(g, tones[1]) g.rectangle('fill', 0, -3, 3, 2)
+		g.rectangle('fill', 1, -1, 3, 2)
+		g.rectangle('fill', 0, 1, 2, 2)
 	end
 	g.pop()
 end
 
---- Fissures, éclats et poussière, par-dessus les personnages.
-function door_breach.drawEffects(g)
+--- Fissures, morceaux en vol et poussière.
+function door_breach.drawEffects(g, quads)
 	local now = state.time
+	local x0, y0, x1, y1 = view_cull.rect(64)
 	for door, crack in pairs(state.cracks) do
-		if crack.stage > 0 and door.body and (not door.isValid or door:isValid()) then
+		if crack.stage > 0 and door.x > x0 and door.x < x1 and door.y > y0 and door.y < y1 and door.body and (not door.isValid or door:isValid()) then
 			drawCracks(g, door, crack.stage)
 		end
 	end
+	drawPieces(g, quads, true)
 	drawChips(g, true)
 	for _, d in ipairs(state.dust) do
 		local t = (now - d.born) / d.life
 		if t >= 0 and t < 1 then
 			local k = ease(t)
-			local size = math.floor(d.size * (0.7 + 1.1 * k))
+			local size = math.floor(d.size * (0.8 + 1.2 * k))
 			local x, y = math.floor(d.x + d.vx * k - size / 2), math.floor(d.y + d.vy * k - size / 2)
-			local alpha = 120 * (1 - t)
+			local c = DUST_TONES[d.material] or DUST_TONES.wood
+			color(g, c, 65 * (1 - t))
 			-- un pâté en croix, plutôt qu'un carré
-			g.setColor(150, 138, 122, alpha)
-			g.rectangle('fill', x + 2, y, size - 2, size + 2)
-			g.rectangle('fill', x, y + 2, 2, size - 2)
-			g.rectangle('fill', x + size, y + 2, 2, size - 2)
+			g.rectangle('fill', x + 1, y, size, size + 2)
+			g.rectangle('fill', x, y + 1, 1, size)
+			g.rectangle('fill', x + size + 1, y + 1, 1, size)
 		end
 	end
 	g.setColor(255, 255, 255, 255)
+end
+
+--- Petite secousse d'écran selon la distance au joueur (px, py) : scripts/feedback.lua.
+function door_breach.quake(x, y, px, py, force, time)
+	local feedback = package.loaded['scripts/feedback']
+	if not (feedback and feedback.jolt and px and x) then return end
+	local felt = feedback.forceAt(math.sqrt((x - px) ^ 2 + (y - py) ^ 2),
+		{ shakeRange = door_breach.QUAKE_RANGE, shakeForce = force })
+	if felt > 0.3 then feedback.jolt(felt, time) end
 end
 
 local objects, renderer, failed
@@ -382,8 +554,8 @@ function door_breach.draw()
 	objects = objects or {
 		{ guarded(function(g) door_breach.drawDebris(g, quadLoader.allQuads) end),
 			door_breach.DEBRIS_PRIORITY },
-		{ guarded(door_breach.drawEffects),
-			(game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 1000000) + door_breach.FX_OFFSET },
+		{ guarded(function(g) door_breach.drawEffects(g, quadLoader.allQuads) end),
+			door_breach.FX_PRIORITY },
 	}
 	for _, o in ipairs(objects) do
 		if type(target.activeRenderMap) ~= 'table' or target.activeRenderMap[o[1]] == nil then
@@ -409,7 +581,7 @@ function door_breach.restore()
 		for _, o in ipairs(objects) do pcall(renderer.remove, renderer, o[1]) end
 	end
 	objects, renderer, failed = nil, nil, nil
-	state = fresh()
+	state, cache = fresh(), {}
 end
 
 --- Une seule fois par lancement : hook.add empile sans remplacer.
@@ -420,7 +592,7 @@ function door_breach.install(mapOf)
 			local list = {}
 			for _, e in pairs(state.broken) do
 				list[#list + 1] = { id = e.id, x = e.x, y = e.y, angle = e.angle, side = e.side,
-					material = e.material }
+					material = e.material, quad = e.quad }
 			end
 			saveTable[door_breach.KEY] = #list > 0 and { map = mapOf(), doors = list } or nil
 		end)

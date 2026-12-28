@@ -2,6 +2,34 @@
 
 ## Non publié
 
+### La colonie vivante, les portes, le toit et les corrections de jeu
+
+**Champignons**
+- Relief et couleurs corrigés (ils sortaient en blanc) ; légère respiration sur les murs (option).
+- L'air est plus chargé près des amas : le filtre s'use jusqu'à 3,5 fois plus vite.
+- Mycélium qui écoute : marcher debout ou courir sur un tapis de filaments alerte les infectés.
+- De rares morts pris au mur se détachent et se lèvent ; les cadavres sont colonisés avec le temps.
+- Le feu (Molotov, grenade) détruit colonies, tapis et nids, et assainit l'air.
+- Vieux infectés aveugles, qui chassent au bruit.
+- Quelques touffes luisent dans le noir et servent de repères.
+
+**Jeu**
+- Plongeon : le zombie se jette vraiment sur le joueur.
+- Portes : bonne porte choisie, frappes poursuivies, abandon s'il existe un chemin plus court, animation
+  faite avec le dessin de la porte.
+- Zombies à terre : achèvement animé, zones de tir calées, corps sous le joueur, tous les moyens les tuent.
+- Sortie de la planque : la toiture apparaît, Steve avance jusqu'au bord ; laser fin partant du canon ;
+  Steve tire seul en combat ; aucun zombie ni champignon près de la planque.
+
+**Image**
+- Morsure, infection et batterie des lunettes se lisent sur la visière (sons dédiés).
+- Les éléments du mod passent sous l'ombre, la vision nocturne et le joueur ; visière et dialogues
+  au-dessus du noir.
+- Flèche verte remplacée (icône de masque ou flèche du jeu) ; taches et halos trop opaques adoucis.
+- Tenue du personnage reconnue avec IV1 Remaster.
+- Gains de fluidité sur ANTIDOTE.
+- À vérifier en jeu : tout ce qui précède, vérifié seulement hors du jeu.
+
 ### Visière-vie, lanceur, spores, portes et traque
 
 - Le sang rouge des bords indique la vie ; le verre du masque indique l'air : fêlures qui s'aggravent,

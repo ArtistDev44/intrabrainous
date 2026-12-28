@@ -14,6 +14,7 @@
 -- approcher sans bruit. Rien n'est sauvegardé par le mod ; l'état vit dans owner.feast.
 local antidote = require('scripts/antidote')
 local config = require('scripts/config')
+local view_cull = require('scripts/view_cull')
 local feast_art = require('scripts/feast_art')
 local global_mode = require('scripts/global_mode')
 local horde_ai = require('scripts/horde_ai')
@@ -142,7 +143,7 @@ end
 local function free(owner, z)
 	local npc = z.actor
 	return npc and not z.meal and EATERS[z.category] and owner:isDormantZombie(z) and alive(npc)
-		and not (z.held or z.besieger or z.fallen or z.boss or npc.__dsBoss or npc.__dsMaim)
+		and not (z.held or z.besieger or z.fallen or z.boss or z.elder or npc.__dsBoss or npc.__dsMaim)
 end
 
 --- Attire vers ce corps les infectés calmes du voisinage.
@@ -308,8 +309,11 @@ local function draw(owner, layer)
 	local shader = g.getShader and g.getShader()
 	if shader then g.setShader() end
 	local gore = settings.scale('amputations') > 0
+	local x0, y0, x1, y1 = view_cull.rect(128)
 	for _, meal in ipairs(state.meals) do
-		if meal.eaten then feast_art[layer](surface, feast.scene(meal, gore)) end
+		if meal.eaten and meal.x > x0 and meal.x < x1 and meal.y > y0 and meal.y < y1 then
+			feast_art[layer](surface, feast.scene(meal, gore))
+		end
 	end
 	if shader then g.setShader(shader) end
 	g.setColor(255, 255, 255, 255) -- pas de getColor : il rend 0-1, setColor lit 0-255

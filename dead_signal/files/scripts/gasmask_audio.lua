@@ -26,6 +26,10 @@ local VARIANTS = {
 	ds_mask_in_siffle = 3, ds_mask_out_siffle = 3,
 	ds_mask_gasp = 3, ds_mask_cough = 3,
 	ds_mask_crack_light = 3, ds_mask_crack_heavy = 2, ds_mask_crack_severe = 2,
+	-- morsure et lunettes (scripts/visor_signs.lua, tools/generate_visor_audio.py)
+	ds_mask_heart = 2, ds_mask_creak = 3, ds_mask_scrape = 2,
+	ds_mask_nvg_tick = 2, ds_mask_nvg_drop = 2, ds_mask_nvg_on = 2, ds_mask_nvg_off = 2,
+	ds_mask_nvg_whine = 2, ds_mask_nvg_charge = 2, ds_mask_nvg_beep = 2, ds_mask_nvg_full = 2,
 }
 gasmask_audio.VARIANTS = VARIANTS
 gasmask_audio.SHATTER = 'ds_mask_shatter'
@@ -171,6 +175,9 @@ local function breathe(mask)
 	local f = mask.cfg and mask.cfg.filter
 	local ease = f and f.enabled ~= false and gasmask_audio.filterEase(mask.filter, f.low) or 1
 	local s = gasmask_audio.strain(mask.integrity, math.min(mask.air or 1, ease), state.exertion)
+	s = math.max(s, mask.fright or 0) -- un infecté dans le cou : il halète
+	-- près des colonies de champignons, la respiration s'alourdit
+	s = math.max(s, ((config.fungusAir or {}).breath or 0.7) * (mask.haze or 0))
 	state.strain = s
 	local way = state.inhale and 'in' or 'out'
 	local period = gasmask_audio.period(s) * jitter(0.09)
@@ -212,6 +219,10 @@ local function step(dt, mask, player, px, py, frozen)
 	-- filtre neuf : une grande bouffée
 	if state.filter and (mask.filter or 1) > state.filter + 0.001 then state.wait, state.inhale = 0.25, true end
 	state.filter = mask.filter
+	-- la peur coupe le souffle calme : le suivant vient tout de suite
+	local fright = mask.fright or 0
+	if fright > 0.4 and (state.fright or 0) <= 0.4 then state.wait = math.min(state.wait, 0.15) end
+	state.fright = fright
 	state.wait = state.wait - dt
 	if state.wait <= 0 then breathe(mask) end
 end
@@ -228,11 +239,26 @@ function gasmask_audio.update(dt, mask, player, px, py, frozen)
 	end
 end
 
+--- Un son isolé de la visière ou des lunettes (scripts/visor_signs.lua). Un `slot` nommé
+-- remplace ce qui y jouait encore (sifflements).
+function gasmask_audio.cue(family, volume, pitch, slot)
+	if not VARIANTS[family] then return end
+	state = state or fresh()
+	if state.failed then return end
+	if slot then silence(slot) end
+	play(slot or 'cue', variant(family), volume, pitch)
+end
+
+function gasmask_audio.hush(slot)
+	if state and state.playing[slot] then silence(slot) end
+end
+
 --- Coupe tout : fin de partie, sortie du mode zombie.
 function gasmask_audio.stop()
 	if state then
-		silence('breath')
-		silence('glass')
+		for slot in pairs(state.playing) do
+			if slot ~= 'cue' then silence(slot) end
+		end
 	end
 	state = nil
 end

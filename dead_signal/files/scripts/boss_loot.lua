@@ -9,6 +9,8 @@
 -- API : objectSelector:attemptInteract et HUDKeyPrompt:setCommand, comme scripts/barricade.lua.
 local boss_loot = {}
 
+local world_layer = require('scripts/world_layer')
+local ground_art = require('scripts/ground_art')
 local config = require('scripts/config')
 local data = require('scripts/boss_data')
 local global_mode = require('scripts/global_mode')
@@ -242,21 +244,21 @@ local function ensureDrawer(state)
 			local shader = g.getShader and g.getShader()
 			if g.setShader then g.setShader() end
 			for _, e in ipairs(state.list) do
-				local pulse = 0.5 + 0.5 * math.sin(state.clock * 3)
-				g.setColor(255, 205, 90, 28 + 30 * pulse)
-				g.circle('fill', e.x, e.y, 16 + 3 * pulse, 24)
-				g.setColor(255, 225, 140, 230)
-				local y = e.y - 24 - 2 * pulse
-				g.polygon('fill', e.x, y - 5, e.x + 4, y, e.x, y + 5, e.x - 4, y)
-				g.setLineWidth(1)
-				g.circle('line', e.x, e.y, 18 + 3 * pulse, 32)
+				-- la besace tombée : un objet posé, sans halo ; un reflet sur sa boucle de loin en loin
+				local angle, mirror = ground_art.pose(e.x, e.y, 0.6)
+				ground_art.draw(g, ground_art.SATCHEL, ground_art.CANVAS, e.x, e.y, angle, mirror)
+				local pulse = math.sin(state.clock * 3)
+				if pulse > 0.8 then
+					g.setColor(222, 206, 140, 255 * (pulse - 0.8) / 0.2)
+					g.rectangle('fill', e.x - 1, e.y, 2, 1)
+				end
 			end
 			if g.setShader then g.setShader(shader) end
 			g.setLineWidth(width)
 			g.setColor(255, 255, 255, 255) -- pas de getColor : il rend 0-1, setColor lit 0-255
 		end)
 	end }
-	local depth = (game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 100) + 0.36
+	local depth = world_layer.FLOOR
 	if pcall(priorityRenderer.add, priorityRenderer, drawer, depth) then state.drawer = drawer end
 end
 

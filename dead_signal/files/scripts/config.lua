@@ -21,6 +21,10 @@ config.debug = false
 -- --- Compte rendu de partie (scripts/run_report.lua) -----------------------
 -- Les dernières parties sont résumées dans mod_settings.cfg, le fichier du jeu
 -- pour les préférences de mods. dead_signal/tools/rapport.py les affiche.
+-- Sonde de performance (scripts/perf_probe.lua) : true pour noter toutes les 10 s où passe le
+-- temps d'une image, au journal et dans mod_settings.cfg (dead_signal.r*_perf*).
+config.perf = { probe = false }
+
 config.report = {
 	enabled = true,
 	period = 60,               -- s entre deux écritures en jeu
@@ -625,7 +629,7 @@ config.audio = {
 	-- meleeSwingSound/ImpactSound custom restent nil : repli vanilla sûr après
 	-- le crash soundObj, les voix du mod restant jouées via audio_director.
 	voiceIntervals = { normal = 5.0, sprinter = 3.5, tank = 6.0, spitter = 4.5,
-		exploder = 4.0, screamer = 4.5 },
+		exploder = 4.0, screamer = 4.5, elder = 3.5 },
 	voiceJitter = 0.4,          -- intervalle tiré à +/- 40 %, jamais en choeur
 	voiceGap = 0.3,             -- s minimum entre deux grognements, tous zombies
 	calmVoiceFactor = 2,        -- un zombie calme grogne deux fois moins souvent
@@ -867,6 +871,32 @@ config.species = {
 	screamer = { flee = 180, back = 150, step = 1.2 },
 	exploder = { step = 0.6, burst = 1.15, dash = 240, group = 220 },
 	crawler = { near = 110, far = 420, wait = 5, pounce = 1.2, creep = 2.5, burst = 2.2 },
+}
+
+-- --- Les vieux infectés (scripts/elders.lua), mode zombie ---------------------------
+-- Très colonisés, presque aveugles, ils chassent au bruit. Couper partout :
+-- enabled = false. Le joueur a aussi son option au menu. Distances en px, durées en s.
+config.elders = {
+	enabled = true,
+	share = 12,              -- un infecté ordinaire sur 12...
+	max = 3,                 -- ...et jamais plus de 3 en vie
+	minWave = 2,             -- pas dans la première vague
+	minDistance = 350,       -- un arrivant plus proche reste ce qu'il est
+	calmStep = 0.6,          -- pas à tâtons
+	goStep = 1.2,            -- pas vers un bruit
+	walkSpeed = 12,          -- px/s : en deçà, le joueur est immobile (marche 30, course 90)
+	runSpeed = 60,
+	hearRun = 380, lungeRun = 120,   -- course : entendue de..., il se jette à moins de...
+	hearWalk = 100, lungeWalk = 55,  -- marche debout ; accroupi : rien
+	muffle = 0.5,            -- à travers un mur, part de la portée qui reste
+	touch = 22,              -- contact : même immobile
+	hearEvery = 0.2,
+	lose = 1.5,              -- s de silence : il a perdu le joueur
+	gun = 900, suppressed = 260, loud = 480, object = 320, -- tirs, portes et coups, objets
+	hurtReach = 250,         -- blessé, il cherche du côté du joueur s'il est à moins de...
+	walkFor = 2.2, halt = 1.1,       -- en route vers un bruit : marche, puis écoute
+	listen = { 1.6, 3.2 }, grope = { 1.2, 2.6 }, gropeRange = 70,
+	sweep = 70,              -- degrés de part et d'autre quand il écoute
 }
 
 -- --- La traque (scripts/hunt.lua) -----------------------------------------------
@@ -1269,12 +1299,100 @@ config.rising = {
 config.fungus = {
 	zombies = true, -- corps colonisés : trois allures par classe, une par individu
 	decor = true,   -- colonies au pied et sur la tranche des murs (scripts/fungus.lua)
+	breathe = true, -- elles respirent à peine (scripts/fungus_breath.lua) ; aussi dans les Options
 	density = 1.0,  -- 0 : presque rien ; 0.5 : discret ; 2 : envahi
 	colonies = true, -- grandes colonies sur les pans de mur et les angles (scripts/fungus_walls.lua)
 	bodies = true,  -- morts pris dans la colonie, accrochés au mur (décor seul)
 	bodyDensity = 1.0, -- leur nombre : 0.5 moitié moins serrés, 2 deux fois plus
 	maxColonies = 1400, maxNooks = 350, maxBodies = 200, -- au plus, par carte
 	max = 12000,    -- petites pousses au plus par couche (sol, murs)
+}
+
+-- La lueur dans le noir (scripts/fungus_glow.lua) : rares touffes luisantes aux passages et le
+-- long de la route, repères quand les lunettes sont éteintes. Aussi dans les Options.
+config.fungusGlow = {
+	enabled = true,
+	spacing = 300,   -- px au moins entre deux touffes (plus hors de la route)
+	max = 120,       -- par carte, au plus
+	strength = 0.75, -- part du noir levée sur une touffe en vue : 0 aucune, 1 toute
+}
+
+-- De rares morts au mur encore vivants (scripts/wall_wake.lua). Aussi dans les Options.
+config.wallWake = {
+	enabled = true,
+	chance = 0.05,     -- part des morts au mur (1 sur 20), tirage fixe par carte
+	max = 6,           -- au plus, par carte
+	range = 112,       -- px : le joueur, qui doit voir le mort, le réveille
+	closest = 40,      -- px : pas sous ses pieds
+	warning = 1.6,     -- s de frémissement et de craquements avant l'arrachement (1,2 au moins)
+	stagger = 0.7,     -- s hébété après être sorti
+	cooldown = 12,     -- s au moins entre deux réveils
+	campaign = false,  -- true : aussi pendant les chapitres de SOURDINE
+}
+
+-- L'air autour des colonies (scripts/fungus_field.lua) : les champignons sont la source de
+-- l'air toxique. Près des grosses colonies le filtre s'use plus vite, le souffle s'alourdit et
+-- des spores se collent au verre. Coupé par enabled = false ou le réglage « spores ».
+config.fungusAir = {
+	enabled = true,
+	from = 0.4,        -- somme des colonies sous laquelle l'air reste sain (une seule : presque rien)
+	full = 1.2,        -- somme au-delà de laquelle il est saturé
+	wear = 3.5,        -- usure du filtre au cœur d'un foyer : × ça (entre les deux, au prorata)
+	breath = 0.7,      -- effort de respiration forcé au cœur (0 à 1)
+	rise = 1.5, fall = 2.5, -- s pour que le souffle et l'usure suivent l'entrée, puis la sortie
+	stick = 7,         -- s au cœur pour couvrir le verre de grains
+	shed = 9,          -- s à l'air sain pour qu'ils tombent tous
+	grains = 1,        -- quantité de grains dessinés : 0 aucun, 1 normal
+}
+
+-- Le mycélium qui écoute (scripts/mycelium.lua). Mode zombie ; aussi dans les Options.
+config.mycelium = {
+	enabled = true,
+	max = 60,            -- tapis par carte, au plus
+	spacing = 260,       -- px entre deux tapis
+	radii = { 46, 38, 32 }, -- px : le plus grand qui laisse un passage sec autour
+	minCells = 14,       -- cases de sol au moins
+	spawnGap = 320,      -- px gardés autour du départ
+	walkSpeed = 14,      -- px/s : en deçà, on passe (accroupi : toujours)
+	runSpeed = 60,       -- marche 30, course 90
+	grace = 0.6,         -- s de marche sur le tapis avant l'alerte (le premier pas avertit)
+	runWeight = 3,       -- en courant, ce délai est divisé par ça
+	forget = 1,          -- délai regagné par seconde hors du tapis ou accroupi
+	cooldown = 2.5,      -- s entre deux alertes
+	hearWalk = 130,      -- px : voisins alertés en marchant
+	hearRun = 220,       -- px : en courant
+	muffle = 0.5,        -- part de la portée à travers un mur
+	maxWoken = 3,        -- alertés au plus par alerte
+	stirWalk = 0.6,      -- agitation d'un dormeur : il grogne
+	stirRun = 1,         -- il se lève
+	pulseSpeed = 380,    -- px/s : le frémissement le long du filament
+}
+
+-- Le feu contre la colonie (scripts/colony_fire.lua) : Molotov et grenades brûlent nids,
+-- colonies et tapis. Coupé par enabled = false ou le réglage « feu ».
+config.colonyFire = {
+	enabled = true,
+	reach = 14,        -- px entre une flamme et le bord de ce qu'elle allume
+	burn = 2.6,        -- s de flammes sur une grande colonie
+	pieceBurn = 1.4,   -- s sur une petite pousse
+	blastRadius = 80,  -- px : portée d'une grenade sur la matière
+	maxBurning = 12,   -- grandes colonies en feu à la fois
+	maxPieces = 60,    -- petites pousses animées à la fois
+	maxAsh = 400, maxSpots = 160, -- plaques de cendres, foyers sauvegardés
+	noiseRange = 450,  -- px : le brasier s'entend (0 : muet)
+	noiseEvery = 2.0,  -- s
+}
+
+config.corpseRot = {
+	enabled = true,
+	stages = { 45, 90, 150, 220 }, -- s de jeu au sol pour chaque stade (plus ou moins 20 % par corps)
+	max = 60,            -- morts colonisés suivis au plus, par carte
+	step = 10,           -- px du corps : on marche dessus
+	filter = 0.02,       -- part du filtre encrassée par un nuage (jamais de dégâts)
+	maxClouds = 3,
+	cloudTime = 1.6,     -- s
+	every = 0.5,         -- s entre deux relevés des morts
+	clearOfLiving = 40,  -- px : s'efface près d'un corps allongé vivant
 }
 
 -- Nids fongiques à spores (scripts/fungal_nests.lua). Mode zombie ; enabled = false les retire.
@@ -1467,6 +1585,12 @@ config.lunge = {
 	lungeGap = 1.2,       -- s entre deux bonds de la horde
 	lungeRetry = 1.5,     -- s avant un nouveau tirage de loin, après un refus
 	lungeStop = 30,       -- px : le bond s'arrête devant le joueur, les corps ne se recouvrent pas
+	lungeFrom = 58,       -- px : de plus près, il frappe sur place
+	lungeRange = 105,     -- px : …et se jette jusqu'à cette distance
+	lungeMax = 80,        -- px parcourus au plus
+	minTravel = 24,       -- px : un bond plus court n'a pas lieu
+	chase = 40,           -- px de portée en plus pour rattraper un joueur qui recule pendant la charge
+	lock = 0.2,           -- s avant la détente où la visée se fige
 	leap = 0.32,          -- s : la traversée du bond, assez lente pour être vue (sinon il « se téléporte »)
 	-- L'attaque se lit sur le corps, sans rien de dessiné au sol.
 	swipe = 0.24,         -- s : la détente puis le retour
@@ -1552,6 +1676,11 @@ config.gasmask = {
 	aberration = 0.012,      -- décalage rouge/bleu maximal sur les bords ; 0 = aucun
 	glass = 1,           -- déformation de l'image par les fissures, comme un miroir brisé (0 : aucune)
 	visorOpacity = 1,        -- bords et coins sombres
+	signs = {                -- morsure, infection et lunettes sur le verre (scripts/visor_signs.lua)
+		enabled = true, strength = 1,
+		breathRange = 95,    -- px : en deçà, son souffle embue le verre de son côté
+		shake = true,        -- secousse au choc (jamais en « mouvements réduits » ni « douces »)
+	},
 	grade = 0.18,            -- air vicié : couleurs éteintes et froides (0 : aucune)
 	blur = 1,                -- flou des bords et des coins du verre (0 : aucun)
 	hideHud = true,          -- tout le HUD du bas : santé, armure, lumière, bruit, armes, munitions
@@ -1655,6 +1784,19 @@ config.shove = {
 		recharge = 16,       -- s avant que le même replonge
 		grace = 12,          -- pas de plongeon au début d'une mission
 	},
+}
+
+-- --- Steve autonome sur son toit (scripts/steve_sniper.lua) -----------------
+config.sniperAuto = {
+	enabled = true,
+	engage = 420,    -- px de Sean : un infecté réveillé qu'il voit là engage le combat
+	quiet = 4,       -- s sans personne : le combat est fini, Steve se tait
+	aim = 1.3,       -- s de laser posé avant le coup
+	gap = 3.2,       -- s entre deux coups : il aide, il ne nettoie pas la rue
+	magazine = 4,
+	reload = 8,      -- s
+	walk = 58,       -- px/s le long du bord
+	slack = 56,      -- px : en deçà, il ne bouge pas pour si peu
 }
 
 return config

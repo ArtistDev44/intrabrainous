@@ -14,6 +14,7 @@
 -- minigun.lua (Workshop) : sa cadence monte d'un tour par image entre startValue et maxValue,
 -- et getFireSound lit self.uptime.
 local gun = {}
+local world_layer = require('scripts/world_layer')
 
 gun.ID = 'minigun'          -- mod Workshop « Minigun »
 gun.CLASS = 'ds_mg_bullet'
@@ -25,7 +26,7 @@ gun.DAMAGE = 2              -- multiplicateur
 gun.RECOIL_DAMPING = 4      -- la secousse d'écran est divisée d'autant
 gun.PIERCE = 4              -- infectés touchés par balle
 gun.PUSH = 6                -- px de recul par balle
-gun.PRIORITY = 5.6          -- au-dessus du noir du mod : la flamme éclaire
+gun.PRIORITY = -0.39        -- avant la composition ; flamme et traçantes marquées lumineuses
 gun.FLASH_FRAMES = 2
 gun.MAG = 800               -- cartouches par bande
 gun.MAG_FALLBACK = 150      -- AK-47 : chargeur tambour
@@ -134,7 +135,7 @@ end
 -- Flammes et traçantes
 -- ---------------------------------------------------------------------------
 
-local function drawFlash(g, weapon, player)
+local function drawFlash(g, weapon, player, signal)
 	local degrees = player:getViewAngle()
 	local x, y = weapon:getMuzzlePosition(degrees)
 	local angle, size = math.rad(degrees), 0.8 + math.random() * 0.5
@@ -145,7 +146,7 @@ local function drawFlash(g, weapon, player)
 			x + s * width, y - c * width)
 	end
 	g.setColor(255, 150, 40, 70)
-	g.circle('fill', x, y, 20 * size)
+	if not signal then g.circle('fill', x, y, 20 * size) end -- le voile ne se marque pas
 	tongue(0, 46 * size, 8 * size, 255, 130, 30, 220)
 	tongue(0.55, 24 * size, 5 * size, 255, 150, 40, 200)
 	tongue(-0.55, 24 * size, 5 * size, 255, 150, 40, 200)
@@ -162,6 +163,7 @@ function gun.draw()
 	g.setBlendMode('add', 'alphamultiply')
 	local width = g.getLineWidth and g.getLineWidth()
 	g.setLineWidth(2)
+	local function tracers(g)
 	for bullet in pairs(state.flying) do
 		local dx, dy = bullet.x - bullet.dsStartX, bullet.y - bullet.dsStartY
 		local length = math.sqrt(dx * dx + dy * dy)
@@ -171,10 +173,14 @@ function gun.draw()
 			g.line(bullet.x - dx * tail, bullet.y - dy * tail, bullet.x, bullet.y)
 		end
 	end
+	end
+	tracers(g)
+	world_layer.emissive(g, tracers)
 	local weapon = player.getWeapon and player:getWeapon()
 	if state.flash > 0 and weapon and weapon.dsMG and not player.dead then
 		state.flash = state.flash - 1
 		drawFlash(g, weapon, player)
+		world_layer.emissive(g, function(pen) drawFlash(pen, weapon, player, true) end)
 	end
 	g.setLineWidth(width or 1)
 	g.setBlendMode('alpha', 'alphamultiply')

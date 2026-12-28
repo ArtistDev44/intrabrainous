@@ -637,11 +637,11 @@ T.test('rendu : rien sans mèche ; allumée, sac de spores et cercle du rayon, �
 	env.api:configure(nil, { love = { graphics = graphics(calls) } })
 	T.assertFalse(env.api:drawFrame())
 	T.assertEqual(#calls, 0)
-	local object, priority = next(env.renderer.objects)
-	T.assertNear(priority, 1000000.25)
+	local object = env.api:getState().object
+	T.assertNear(env.renderer.objects[object], 999999.58)
 	env.add(60, 0)
 	env.step(0.3)
-	object:draw()
+	for _, layer in ipairs(env.api:getState().objects) do layer:draw() end
 	local radius, fill = false, false
 	for _, call in ipairs(calls) do
 		if call[1] == 'circle' then

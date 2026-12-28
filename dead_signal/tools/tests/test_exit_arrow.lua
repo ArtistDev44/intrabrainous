@@ -1,4 +1,4 @@
--- Flèche de Fuite : celle du jeu, en vert, vers la sortie ; les autres se taisent puis reviennent.
+-- Flèche de Fuite : celle du jeu, telle quelle, vers la sortie ; les autres se taisent puis reviennent.
 package.path = package.path .. ';../../files/?.lua;./?.lua'
 local T = require('test_harness')
 _G.print = function() end
@@ -7,7 +7,7 @@ local exit_arrow = require('scripts/exit_arrow')
 --- Fausse interface, mêmes règles que engine/gui.lua, hud_controller.lua et
 -- gui/hud/move_position_indicator.lua (décompilés).
 local function engine()
-	local e = { logs = {}, shaders = 0 }
+	local e = { logs = {} }
 	local gui = { spriteBatches = {}, all = {} }
 	local class = { class = exit_arrow.CLASS, isVisible = true, spriteBatches = gui.spriteBatches }
 	class.__index = class
@@ -67,13 +67,7 @@ local function engine()
 		return list
 	end
 	function e.draw() for _, x in ipairs(e.visible()) do x:updatePosition() x:updateSprites() end end
-	e.arrow = exit_arrow.new({ game = e.game, gui = gui, log = function(m) e.logs[#e.logs + 1] = m end,
-		love = { graphics = { newShader = function(code)
-			if e.noShader then error('shader refusé') end
-			T.assertEqual(code, exit_arrow.SHADER_GLSL)
-			e.shaders = e.shaders + 1
-			return 'vert'
-		end } } })
+	e.arrow = exit_arrow.new({ game = e.game, gui = gui, log = function(m) e.logs[#e.logs + 1] = m end })
 	return e
 end
 
@@ -136,46 +130,32 @@ T.test('fin du mode : le jeu retrouve ses flèches, et la nôtre disparaît', fu
 	T.assertEqual(e.visible()[1], objective)
 end)
 
-T.test('vert pour la sortie, rouge du jeu pour tout le reste', function()
+T.test('aucune teinte : la nôtre se dessine comme celles du jeu', function()
 	local e = engine()
 	local objective = e.objective(10, 20)
-	e.draw()
 	e.arrow:sync(true, { x = 300, y = 400 })
 	e.draw()
 	local mine = e.visible()[1]
-	T.assertEqual(mine.spriteBatches[7][0.5].shader, 'vert')
-	T.assertTrue(mine.spriteBatches ~= e.gui.spriteBatches)
-	T.assertEqual(e.gui.spriteBatches[7][0.5].shader, nil, 'lot partagé par l interface : intact')
-	T.assertEqual(e.shaders, 1)
-	e.arrow:sync(false)
-	e.draw()
-	T.assertEqual(objective.spriteBatches[7][0.5].shader, nil)
-	-- Sans shader : flèche rouge, jamais d'erreur.
-	e = engine()
-	e.noShader = true
-	e.arrow:sync(true, { x = 300, y = 400 })
-	e.draw()
-	e.draw()
-	T.assertEqual(#e.logs, 1)
-	T.assertEqual(#e.visible(), 1)
-	T.assertEqual(e.visible()[1].spriteBatches[7][0.5].shader, nil)
+	T.assertEqual(mine.spriteBatches, objective.spriteBatches)
+	T.assertEqual(rawget(mine, 'updateSprites'), nil)
+	T.assertEqual(mine.spriteBatches[7][0.5].shader, nil)
 end)
 
-T.test('carte quittée : le jeu détruit nos lots avec les siens, la partie suivante repart', function()
+T.test('carte quittée : le jeu détruit les lots, la partie suivante repart', function()
 	local e = engine()
 	e.objective(10, 20)
 	e.arrow:sync(true, { x = 300, y = 400 })
 	e.draw()
 	local batch = e.visible()[1].spriteBatches[7][0.5]
 	e.gui.removeAllUIElements()
-	T.assertTrue(batch.removed, 'inscrit dans gui.spriteBatches')
+	T.assertTrue(batch.removed)
 	e.arrow:sync(false)
 	T.assertEqual(#e.visible(), 0)
 	local objective = e.objective(1, 2)
 	e.arrow:sync(true, { x = 30, y = 40 })
 	e.draw()
 	T.assertEqual(#e.visible(), 1)
-	T.assertTrue(e.visible()[1].spriteBatches[7][0.5] ~= batch)
+	T.assertTrue(e.visible()[1].spriteBatches[7][0.5] ~= batch, 'lot neuf')
 	-- Interface reconstruite en pleine partie (changement de résolution).
 	e.gui.removeAllUIElements()
 	objective = e.objective(1, 2)

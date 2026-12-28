@@ -347,7 +347,7 @@ def generate_all_zombies(files_dir: Path = DEFAULT_FILES):
     zdir = Path(files_dir) / 'textures' / 'zombies'
     # 'soldier' et les boss : des allures, pas des classes
     # les allures colonisées (painter.FUNGUS_SHEETS) : la mise en page de la classe
-    for category in CATEGORIES + ('soldier',) + BOSSES + FUNGUS_SHEETS:
+    for category in CATEGORIES + ('soldier', 'elder') + BOSSES + FUNGUS_SHEETS:
         cells = [(s.sprite_id.replace(f'ds_zombie_{category.split("_f")[0]}_', f'ds_zombie_{category}_'),
                   Image.new('RGBA', (s.width, s.height)))
                  for s in make_specs(category.split('_f')[0] if category in FUNGUS_SHEETS else category)]

@@ -268,6 +268,12 @@ end
 function session:advance(body, dt)
 	local npc = body.npc
 	if isGone(npc) then -- achevé, ou retiré du monde
+		-- le jeu ne montre rien à sa mort : sursaut, sauf explosion et feu
+		local types = actor and actor.DAMAGE_TYPE or {}
+		local last = npc.lastDamageType
+		if (npc.dead or npc.IN_DEATH_QUEUE) and (last == nil or last ~= types.EXPLOSION and last ~= types.FIRE) then
+			pcall(function() require('scripts/downed').corpse(npc) end)
+		end
 		if body.low then npc:setBulletHeight(body.low) end
 		return false
 	end

@@ -189,5 +189,30 @@ T.test('peintre : silhouette et transparence gardées', function()
 	T.assertEqual(#pixels.pack(1, 2, 3, 4), 4)
 end)
 
+T.test('campagne d\'un autre éditeur (IV1 Remaster) : la variante d\'images désigne le porteur', function()
+	local f = fixture()
+	local player = { playerType = 'steve_iv1', playerTypeData = { animVar = 'player' } }
+	outfit._deps.getPlayerActor = function() return player end
+	T.assertEqual(outfit.currentType(), 'steve')
+	T.assertEqual(outfit.sync(outfit.currentType()), 'steve')
+	T.assertTrue(f.writes['10,5'] ~= nil)
+	player.playerType, player.playerTypeData = 'gideon', { animVar = 'gideon' }
+	T.assertEqual(outfit.currentType(), nil)
+end)
+
+T.test('Steve tête nue, et images de Steve que Sean emprunte', function()
+	T.assertEqual(outfit.wearer('plyhair_unarmed_walk_1'), 'steve')
+	local f = fixture()
+	f.all.player_m4_interrogate_1 = { texture = f.main, x = 70, y = 5, w = 4, h = 2 }
+	outfit.sync('sean')
+	T.assertTrue(f.writes['70,5'] ~= nil, 'aucune image sean_* : celle de Steve est habillée')
+	T.assertEqual(f.writes['10,5'], nil, 'sean_870_walk_1 existe')
+	outfit.sync(nil)
+	T.assertEqual(f.writes['70,5'], (CLOTH .. SKIN):rep(4), 'pixels du jeu rendus')
+	local hair = '\121\074\042\255'
+	local piece = { w = 3, h = 3, bytes = hair:rep(9) }
+	T.assertTrue(painter.paint(piece, 'steve', 'plyhair_unarmed_idle_1') ~= piece.bytes, 'cheveux couverts')
+end)
+
 T.run()
 os.exit(T.failCount == 0 and 0 or 1)

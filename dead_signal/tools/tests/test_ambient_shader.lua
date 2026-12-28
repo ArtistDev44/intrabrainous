@@ -335,7 +335,7 @@ T.test('partie : nuages en coordonnees monde, sous le masque, bien visibles', fu
 	local api = newApi(f)
 	T.assertTrue(api:apply())
 	T.assertEqual(f.world.count, 1)
-	T.assertEqual(f.world.activeRenderMap[f.world.object], 1000000.9)
+	T.assertEqual(f.world.activeRenderMap[f.world.object], 999999.75)
 	f.world:draw()
 	T.assertEqual(f.drawCalls, 1)
 	T.assertNear(f.drawArgs[2], 210) T.assertNear(f.drawArgs[3], 90)
@@ -427,10 +427,10 @@ T.test('brouillard epais : autour du joueur, plus sombre que les nuages, puis ne
 end)
 
 T.test('en partie : un nuage dense ne pose pas de voile clair sur le noir', function()
-	-- Teinte la plus claire du shader (0.690, 0.831, 0.463), dessinee sans eclairage.
-	local lift = ambient_overlay.ALPHA_MAX * ambient_overlay.WORLD_LIGHT * 0.831 * 255
-	T.assertTrue(lift < 40, 'vert ajoute sur du noir : ' .. lift)
-	T.assertTrue(lift > 15, 'les nuages restent visibles')
+	-- Dessine avant la composition du jeu : la lumiere multiplie le nuage, le noir reste noir.
+	T.assertTrue(ambient_overlay.WORLD_PRIORITY_OFFSET < 0)
+	-- et sa teinte reste assez claire pour se voir la ou c'est eclaire
+	T.assertTrue(ambient_overlay.ALPHA_MAX * ambient_overlay.WORLD_LIGHT > 0.2)
 end)
 
 T.test('configure : bornes et vitesse', function()

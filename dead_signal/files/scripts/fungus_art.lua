@@ -96,32 +96,25 @@ end
 
 -- --- matière -----------------------------------------------------------------
 
---- Un polypore vu de dessus : un éventail tenu par le haut, des arcs concentriques autour
---- de l'attache, une lèvre claire et une ombre portée franche dessous.
+--- Un polypore en console (kit.shelf) : dessus, lèvre, tranche, dessous, ombre portée.
 local function shelf(cv, c, cx, cy, rx, ry, roll)
-	ellipse(cv, cx + 1, cy + 3, rx + 0.5, ry + 0.5, c.deep, 205)
-	local phase = roll(0, 60) / 10
-	local hue = roll(0, 2)
-	local band = hue == 0 and c.cap or (hue == 1 and c.mid or c.rim)
-	ellipse(cv, cx, cy, rx, ry, function(dx, dy, d, x, y)
-		local a = math.atan2(dy + 0.9, dx)
-		local far = sqrt(dx * dx + (dy + 0.9) ^ 2) / 1.9 + sin(a * 9 + phase) * 0.025
-		if d > 0.8 and dy > 0.15 then return dx < 0.35 and c.glint or c.pale end
-		if d > 0.86 then return dx + dy < 0 and c.light or c.shadow end
-		if far > 0.74 then return c.light end
-		if far > 0.6 then return c.shadow end
-		if far > 0.42 then return (x + floor(phase)) % 4 == 0 and c.light or band end
-		if far > 0.3 then return c.rim end
-		return c.shadow
-	end)
+	local t = c
+	if roll(1, 3) == 1 then -- un plus vieux, plus sombre : les voisins se séparent
+		t = { deep = c.deep, shadow = c.shadow, rim = c.shadow, cap = c.rim, mid = c.rim, light = c.cap,
+			pale = c.light, glint = c.pale }
+	end
+	kit.shelf(cv.set, t, floor(cx + 0.5), floor(cy - ry + 0.5), rx, ry * 1.45 + 1, roll(0, 60) / 10)
 end
 
---- Polypores empilés en étagères, de haut en bas.
+--- Polypores empilés en étagères, de haut en bas, en quinconce : chacun se lit.
 local function stack(cv, c, x, y, count, size, roll)
 	for i = 0, count - 1 do
 		local r = size - (i % 2) - floor(i / 2)
-		if r < 3 then r = 3 end
-		shelf(cv, c, x + roll(-3, 3), y + i * floor(size * 0.62), r + 1, max(2, floor(r * 0.62)), roll)
+		if r < 4 then r = 4 end
+		r = r + roll(-2, 0)
+		shelf(cv, c, x + (i % 2 * 2 - 1) * roll(2, 5), y + i * floor(size * 0.75) + roll(-1, 1), r + 1,
+			max(3, floor(r * 0.55)), roll)
+		if roll(1, 2) == 1 then kit.dome(cv.set, c, x + (i % 2 * 2 - 1) * (r + 3), y + i * floor(size * 0.75) + 3, roll(2, 3)) end
 	end
 end
 
@@ -148,19 +141,9 @@ local function vein(cv, c, x, y, angle, length, width, roll, depth)
 	end
 end
 
---- Tapis en nid d'abeille sur des lobes { x, y, rx, ry } : alvéoles, bord déchiqueté clair.
-local function carpet(cv, c, lobes, roll, alpha)
-	local step = 6
-	local seeds = {}
+--- Tapis sur des lobes { x, y, rx, ry } : chapeaux et alvéoles (kit.bed), filaments au bord.
+local function carpet(cv, c, lobes, roll)
 	local ox, oy = roll(0, 97), roll(0, 89)
-	local function seed(i, j)
-		local k = i * 131 + j
-		if not seeds[k] then
-			local r = dice(k * 7919 + ox * 101 + oy)
-			seeds[k] = { i * step + r(1, 4), j * step + r(1, 4), r(0, 9) }
-		end
-		return seeds[k]
-	end
 	local function field(x, y)
 		local d = 9
 		for _, l in ipairs(lobes) do
@@ -168,57 +151,33 @@ local function carpet(cv, c, lobes, roll, alpha)
 		end
 		return d + 0.22 * sin((x + ox) * 0.55) * sin((y + oy) * 0.7) + 0.1 * sin((x + y) * 1.3)
 	end
+	kit.bed(cv.set, c, cv.w, cv.h, field, roll)
 	for y = 0, cv.h - 1 do
 		for x = 0, cv.w - 1 do
 			local f = field(x, y)
-			if f < 1 then
-				local i, j = floor(x / step), floor(y / step)
-				local best, second, cell = 99, 99, nil
-				for a = i - 1, i + 1 do
-					for b = j - 1, j + 1 do
-						local s = seed(a, b)
-						local d = sqrt((x - s[1]) ^ 2 + (y - s[2]) ^ 2)
-						if d < best then best, second, cell = d, best, s
-						elseif d < second then second = d end
-					end
-				end
-				local color
-				if second - best < 0.9 then color = c.deep
-				elseif best < 1.2 and cell[3] < 5 then color = c.shadow -- alvéole
-				elseif (x - cell[1]) + (y - cell[2]) < -1 then color = cell[3] < 3 and c.cap or c.light
-				elseif (x - cell[1]) + (y - cell[2]) > 1.5 then color = c.rim
-				else color = cell[3] < 3 and c.mid or c.cap end
-				if f > 0.78 and (x + y) % 2 == 0 then color = c.light end
-				if not field(x + 1, y + 2) or field(x + 1, y + 2) >= 1 then color = c.light end
-				cv.set(x, y, color, alpha)
-			elseif f < 1.25 and field(x - 1, y - 2) < 1 then
-				cv.set(x, y, c.deep, 130) -- épaisseur : le tapis porte une ombre
-			elseif f < 1.6 and roll(1, 7) == 1 then
-				cv.set(x, y, c.thread, 170)
-			end
+			if f >= 1 and f < 1.6 and roll(1, 9) == 1 then cv.set(x, y, c.thread, 170) end
 		end
 	end
 end
 
---- Rosette en réseau : éventail de cordons clairs, à mailles inégales et au bord rongé.
+--- Rosette : une coupe festonnée, lamelles rayonnantes, lèvre claire, cœur creux.
 local function rosette(cv, c, cx, cy, rx, ry, roll)
 	local phase = roll(0, 60) / 10
-	local function edge(dx, dy)
+	local function edge(a) return 0.85 + 0.1 * sin(a * 5 + phase) + 0.05 * sin(a * 9 - phase * 2) end
+	ellipse(cv, cx + 2, cy + 3, rx, ry, function(dx, dy, d)
+		if d <= edge(math.atan2(dy, dx)) then return c.deep end
+	end, 180)
+	ellipse(cv, cx, cy, rx, ry, function(dx, dy, d)
 		local a = math.atan2(dy, dx)
-		return 0.84 + 0.11 * sin(a * 3 + phase) + 0.07 * sin(a * 8 - phase * 2)
-	end
-	ellipse(cv, cx + 1, cy + 2, rx, ry, function(dx, dy, d) if d <= edge(dx, dy) then return c.deep end end, 150)
-	ellipse(cv, cx, cy, rx, ry, function(dx, dy, d, x, y)
-		local e = edge(dx, dy)
+		local e = edge(a)
 		if d > e then return nil end
-		if d > e - 0.12 then return dy > 0 and c.pale or c.light end
-		-- mailles : deux ondes brouillées, les creux en sombre
-		local u = sin(x * 0.95 + sin(y * 0.55 + phase) * 2.1)
-		local v = sin(y * 1.05 + sin(x * 0.5 - phase) * 2.3)
-		if u * v > 0.22 then return u + v > 0 and c.deep or c.shadow end
-		if u * v > 0.08 then return c.rim end
-		if u * v < -0.4 then return c.pale end
-		return d < 0.3 and c.light or c.cap
+		if d > e - 0.14 then return dy > -0.2 and c.pale or c.light end
+		if d < 0.22 then return c.deep end
+		if d < 0.34 then return dy > 0 and c.light or c.shadow end
+		local gill = sin(a * 13 + d * 3 + phase)
+		if gill > 0.45 then return dy > 0 and c.light or c.cap end
+		if gill < -0.45 then return c.shadow end
+		return c.rim
 	end)
 end
 
@@ -239,13 +198,13 @@ local function spores(cv, c, x, y, rx, ry, count, roll)
 	end
 end
 
---- Voile d'humidité brune : la colonie ne commence pas net.
+--- Moisissure éparse : la colonie ne commence pas net, sans aplat.
 local function stain(cv, c, lobes, roll)
 	for _, l in ipairs(lobes) do
-		ellipse(cv, l[1], l[2], l[3], l[4], function(_, _, d, x, y)
-			if d > 0.75 and (x + y) % 2 == 0 then return nil end
-			return c.shadow
-		end, 105)
+		ellipse(cv, l[1], l[2], l[3], l[4], function(_, _, d)
+			if roll(1, 100) > 30 * (1 - d * d) then return nil end
+			return roll(1, 4) == 1 and c.thread or c.shadow
+		end, 150)
 	end
 end
 
@@ -449,6 +408,7 @@ local function grown(pose)
 	for i, leg in ipairs(p.legs) do g.legs[i] = z(leg) end
 	return g
 end
+art.pose = grown -- lecture seule : scripts/wall_wake.lua y retrouve la silhouette
 
 local function corpse(cv, c, class, pose, roll, design)
 	local k, p = CLASSES[class], grown(pose)

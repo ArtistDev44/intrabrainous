@@ -277,10 +277,10 @@ T.test('registerSprites filtre les frames incomplètes, inclut death_* dérivée
 	local ok, err = pcall(function()
 		T.assertTrue(zt.registerSprites())
 		T.assertEqual(actorMock.goonAnimations, originalAnimations)
-		-- 28 sheets : une par classe, le soldat infecté et les sept boss, puis les deux autres
+		-- 29 sheets : une par classe, le soldat infecté et les sept boss, puis les deux autres
 		-- allures colonisées (champignons) des sept premières. La variante crawler est retirée du
 		-- contrat (sheet legacy préservée dans diagnostics/legacy_crawler_preserved/).
-		T.assertEqual(#sheets, 28)
+		T.assertEqual(#sheets, 29) -- et celle des vieux infectés
 		T.assertTrue(zt.spritesRegistered, 'les 6 classes sont enregistrées')
 		T.assertFalse(zt.spriteStatus.crawler, 'le crawler reste désactivé')
 		T.assertEqual(sheets[1], 'mock-mod-dir/textures/zombies/ds_zombie_normal.png')

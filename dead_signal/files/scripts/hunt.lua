@@ -43,7 +43,7 @@ end
 local function eligible(owner, z)
 	local npc = z.actor
 	return npc and z.converted and z.senses and not z.dormant and not z.held and not z.besieger
-		and not z.boss and not z.feign and not z.meal and not z.turretTarget
+		and not z.boss and not z.feign and not z.meal and not z.turretTarget and not z.elder
 		and not (npc.__dsBoss or npc.__dsDormant or npc.__dsDown or npc.__dsNest or npc.__dsVaulting)
 		and npc.dead ~= true and ordinary(npc)
 		and not horde_ai.isPhysicalState(horde_ai.stateID(npc))

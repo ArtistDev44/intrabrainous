@@ -28,6 +28,7 @@ local progress = require('scripts/sourdine_progress') -- chapitres atteints, mat
 local report = require('scripts/sourdine_report') -- le bilan de fin de chapitre
 local steve_sniper = require('scripts/steve_sniper')
 local steve_climb = require('scripts/steve_climb') -- son trajet jusqu'au toit
+local planque_roof = require('scripts/planque_roof') -- la toiture, vue du dehors, et son arrivée
 local game_ui = require('scripts/game_ui')
 local wave_director = require('scripts/wave_director')
 
@@ -103,7 +104,11 @@ campaign.CHAPITRES = {
 		toit = { apres = 'c1s1_7', jusque = 'c1s4b', poste = { x = 790, y = 1064 },
 			chemin = { { x = 528, y = 1248 }, { x = 600, y = 1300 }, { x = 652, y = 1356 }, { x = 700, y = 1356 },
 				{ x = 726, y = 1325 }, { x = 726, y = 1118 }, { x = 752, y = 1094 } },
-			interieur = { { x0 = 0, y0 = 1028, x1 = 846, y1 = 1604 } } },
+			interieur = { { x0 = 0, y0 = 1028, x1 = 846, y1 = 1604 } },
+			-- vue du dehors : la toiture dessinée, d'où Steve arrive, le bord où il se poste et
+			-- le long duquel il glisse pendant un combat
+			toiture = { x0 = 80, y0 = 1028, x1 = 848, y1 = 1604 },
+			entree = { x = 716, y = 1168 }, bord = { x = 822, y = 1124 }, rail = { y0 = 1050, y1 = 1250 } },
 		perchoir = 'c1s1', planches = { x = 3520, y = 2552, apres = 10 }, intro = art.INTRO, epilogue = art.BITE, scenes = {
 		{ id = 'c1s1', prendre = 'sac', lieu = 'sortie', debut = { 'radio_1', 'c1s1_1', 'c1s1_8', 'c1s1_2' },
 			prises = { { 'c1s1_3' }, { 'c1s1_4', 'c1s1_5' }, { 'c1s1_6' } }, fin = { 'c1s1_7' } },
@@ -857,7 +862,7 @@ end
 --- Tout ce que la scène montre dans la rue.
 local function paintWorld(owner, s, px, py)
 	local model = run.view.model
-	model.markers, model.area, model.steve, model.ladder = {}, nil, nil, nil
+	model.markers, model.area, model.steve, model.ladder, model.roof = {}, nil, nil, nil, nil
 	local pile = zoneOf(s).tas or s.tas
 	model.pile = pile and { x = pile.x, y = pile.y, burnt = run.burnt, fire = run.burning ~= nil } or nil
 	local points = pointsOf(s)
@@ -896,26 +901,43 @@ local function paintWorld(owner, s, px, py)
 	elseif not (plan and run.mem.scene > 1 and not (s.porte or s.suit or s.blesse)) then
 		at_ = stevePlace(s, px, py)
 	end
-	if at_ then
-		-- le fusil suit la première cible marquée, sinon Sean
+	-- La toiture n'existe qu'une fois Sean dehors (chapitre qui a un toit) : elle apparaît en
+	-- fondu et Steve, s'il est monté, s'avance jusqu'au bord. Dedans : ni toit ni Steve dessus.
+	local view = plan and plan.toiture and planque_roof.step(run, plan, px, py, roof and run.roof)
+	local body -- Steve tel qu'il est à l'écran sur le toit ; false : caché ; nil : pas de toit
+	if roof and run.roof and plan.toiture then
+		at_, body = nil, false
+		if view and view.steve then
+			body, view.steve.alpha = view.steve, view.alpha
+		end
+	end
+	local sniper = steve_sniper.getState()
+	local firing = sniper and sniper.tracers and #sniper.tracers > 0 and s.sniper or nil
+	local one = body or at_
+	if one then
+		-- le fusil suit la première cible marquée, sinon Sean ; au poste, le tir synchronisé
+		-- l'oriente ensuite exactement sur ce qu'il vise (scripts/steve_sniper.lua)
 		local tx, ty = px, py
-		local sniper = steve_sniper.getState()
 		local mark = sniper and sniper.marks and sniper.marks[1]
 		if mark then
 			local mx, my = mark.actor:getCenter()
 			if mx then tx, ty = mx, my end
 		end
-		if not (at_.pose == 'marche' or at_.pose == 'monte') then at_.angle = math.atan2(ty - at_.y, tx - at_.x) end
-		at_.firing = sniper and sniper.tracers and #sniper.tracers > 0 and s.sniper or nil
-		at_.unarmed = at_.hurt
-		-- sur le toit : on le voit de dehors, plus une fois à l'intérieur
-		if not (roof and run.roof and steve_sniper.underRoof(px, py, plan.interieur)) then
-			model.steve = at_
-		end
+		if not (one.pose == 'marche' or one.pose == 'monte') then one.angle = math.atan2(ty - one.y, tx - one.x) end
+		one.firing = firing
+		one.unarmed = one.hurt
+	end
+	model.steve = at_
+	if view then
+		view.steve = body or nil
+		model.roof = view
 	end
 	owner.sniperWindow = s.sniper and s.fenetre or nil
-	owner.sniperPerch = s.sniper and plan and plan.poste or nil
+	owner.sniperPerch = s.sniper and plan and (plan.bord or plan.poste) or nil
 	owner.sniperRoofs = plan and plan.interieur or nil
+	owner.sniperRail = plan and plan.rail or nil
+	owner.sniperBody = nil
+	if s.sniper then owner.sniperBody = body end
 	owner.sniperFrom = s.sniper and (owner.sniperPerch or s.fenetre or at_) or nil
 	local f = owner.sniperWindow
 	owner.sniperCover = f and run.armed and run.elapsed >= f.apres and run.elapsed < f.apres + f.duree and f or nil
@@ -927,9 +949,20 @@ local function paintWorld(owner, s, px, py)
 		angle = math.atan2(py - soldier.y, px - soldier.x) } } or nil
 end
 
+-- Première sortie de la planque : aucun infecté n'apparaît à moins de CALM px de la porte, le
+-- temps de voir Steve se poster et de réagir (scripts/safe_zone.lua, spawnZombieAt).
+campaign.CALM = 520
+
+local function calmExit(owner)
+	local plan = run.chapter.toit
+	local door = plan and zoneOf(run.chapter.scenes[1])
+	owner.sdCalm = door and door.y and run.mem.scene <= 2 and { x = plan.toiture.x1, y = door.y, r = campaign.CALM } or nil
+end
+
 --- Met en place la scène courante. `saved` : ce que la sauvegarde en disait.
 local function enter(owner, saved, respiration)
 	local s = scene()
+	safely('abords', calmExit, owner)
 	local D = difficulty
 	local level = D.niveauDepuisJeu(game and game.difficulty and game.difficulty.id)
 	local chosen = progress.level(run.index, level)
@@ -1821,7 +1854,8 @@ function campaign.stop(owner)
 	run = nil
 	safely('survie', survie.stop)
 	if owner then
-		owner.sniperSupport, owner.sniperFrom, owner.sniperPerch = nil, nil, nil
+		owner.sniperSupport, owner.sniperFrom, owner.sniperPerch, owner.sniperBody = nil, nil, nil, nil
+		owner.sniperRail, owner.sdCalm = nil, nil
 		owner.sniperWindow, owner.sniperCover, owner.sniperRoofs = nil, nil, nil
 		owner.infectionBrake, owner.turretGift = nil, nil
 		if old and old.sheltering then owner.sheltered = nil end

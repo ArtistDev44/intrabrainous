@@ -57,6 +57,10 @@ for _, suffix in ipairs(painter.FUNGUS) do
 	end
 end
 
+-- Les vieux infectés (scripts/elders.lua) : le zombie classique sous de grands chapeaux. Une
+-- planche à part, peinte même sans champignons : c'est à eux qu'on les reconnaît.
+painter.ELDER = 'elder'
+
 -- Matière d'un pixel ; 0 = vide.
 local SKIN, JACKET, SHIRT, PANTS, BOOTS, DARK, BLOOD, WHITE = 1, 2, 3, 4, 5, 6, 7, 8
 local SAC, BONE, EMBER, MAW, RAG, FUNGUS = 9, 10, 11, 12, 13, 14
@@ -315,13 +319,15 @@ local function kitOf(category)
 	if kit then return kit end
 	local name, fungus = category:match('^(.-)_f(%d)$')
 	name = name or category
+	local elder = name == painter.ELDER
+	if elder then name, fungus = 'normal', 3 end
 	local cfg = data.RECOLOR[name]
 	if not cfg then error('classe de zombie inconnue : ' .. tostring(category), 0) end
 	local targets = {}
 	for name, matter in pairs(MATTER) do targets[matter] = cfg[name] end
 	local base = painter.BASES[name]
 	if not base then fungus = tonumber(fungus) or 1 end
-	kit = { fungus = fungus, category = name, base = base, shape = SHAPES[base or name], blood = cfg.blood,
+	kit = { elder = elder, fungus = fungus, category = name, base = base, shape = SHAPES[base or name], blood = cfg.blood,
 		widen = cfg.widen, socket = pack(cfg.socket), memo = {} }
 	function kit.recolor(color, matter)
 		local key = color * 16 + matter
@@ -1708,7 +1714,7 @@ local DIM = { tank = 0.55, exploder = 0.6, screamer = 0.36, normal = 0.84, soldi
 --- Fait pousser les champignons sur l'image en cours. Sur les images du jeu, seulement sur
 --- des pixels pleins (silhouette inchangée) ; sur les poses, un pixel peut dépasser.
 local function colonize(frame, kit)
-	local list = painter.fungus and kit.fungus and GROWTHS[kit.fungus]
+	local list = (painter.fungus or kit.elder) and kit.fungus and GROWTHS[kit.fungus]
 	if not (list and bodySeen) then return end
 	local style = LIMBS[kit.base or kit.category] or LIMBS.normal
 	local dim = DIM[kit.category] or 1
@@ -1754,7 +1760,14 @@ local function colonize(frame, kit)
 		end
 	end
 	-- tête détruite (death_2, sans tête, morceaux) : rien à ronger
-	if frame.group == 'death_2' or frame.group == 'pose_maim' and frame.index == 28 then return end
+	if frame.group == 'death_2' or frame.group == 'pose_maim' and frame.index == 28 then
+		if kit.elder then -- la tête a éclaté : le chapeau a roulé contre l'épaule
+			local x, y = at(6.0, 1.0)
+			painter.crown(x, y, at, true)
+		end
+		return
+	end
+	if kit.elder then return painter.crown(headX, headY, at) end -- le chapeau couvre le crâne
 	local gnaw = GNAWS[kit.fungus]
 	local side, bite = gnaw[1], gnaw[2]
 	if kit.category == 'screamer' then bite = bite * 0.6 end -- son visage reste lisible
@@ -1788,6 +1801,54 @@ local function colonize(frame, kit)
 			end
 		end
 	end
+end
+
+--- Le grand chapeau d'un vieil infecté, posé sur la tête (hx, hy), et ses deux rejetons.
+--- `at` : repère du corps. Dépasse de la silhouette, jamais de l'image.
+function painter.crown(hx, hy, at, fallen)
+	local tones = fungusKit.tones(1)
+	local packed = {}
+	local function set(x, y, color, alpha)
+		if x < 0 or y < 0 or x >= w or y >= h then return end
+		local i = y * W + x + O
+		if alpha and alpha < 255 and cls[i] == 0 then return end -- l'ombre : sur le corps seulement
+		packed[color] = packed[color] or pack(color)
+		rgb[i], cls[i] = packed[color], FUNGUS
+	end
+	local radius = max(4, min(7, floor((min(w, h) - 1) / 2)))
+	if fallen then radius = 4 end
+	local cx, cy = max(2, min(w - 3, round(hx))), max(2, min(h - 3, round(hy)))
+	local function cap(x, y, r)
+		-- liseré sombre : le chapeau se détache du sol comme du buste
+		for dy = -r - 1, r + 1 do
+			for dx = -r - 1, r + 1 do
+				local d = dx * dx + dy * dy
+				if d > r * r + r * 0.6 and d <= (r + 1) * (r + 1) + r * 0.6 then set(x + dx, y + dy, tones.deep) end
+			end
+		end
+		fungusKit.dome(set, tones, x, y, r)
+		if r < 4 then return end
+		local ring = r * 0.58
+		for dy = -r, r do
+			for dx = -r, r do
+				local d = sqrt(dx * dx + dy * dy)
+				if abs(d - ring) < 0.5 then -- bande de croissance
+					set(x + dx, y + dy, dx + dy > 0 and tones.shadow or tones.rim)
+				end
+			end
+		end
+		for _, wart in ipairs({ { -0.4, -0.1 }, { 0.15, -0.75 }, { -0.7, 0.45 }, { 0.3, 0.3 } }) do
+			local px, py = x + round(wart[1] * r), y + round(wart[2] * r)
+			set(px, py, tones.glint)
+			set(px + 1, py, tones.pale)
+		end
+	end
+	cap(cx, cy, radius)
+	if fallen then return end
+	local sx, sy = at(-radius * 0.95, 3.0) -- un rejeton sur l'épaule
+	cap(max(3, min(w - 4, round(sx))), max(3, min(h - 4, round(sy))), 3)
+	sx, sy = at(radius * 0.8, 3.8)
+	cap(max(2, min(w - 3, round(sx))), max(2, min(h - 3, round(sy))), 2)
 end
 
 --- Bras de l'épaule à la main (u, v) : manche pleine jusqu'au coude, avant-bras et main nus.

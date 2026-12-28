@@ -73,7 +73,7 @@ T.test('mode zombie : posé sous le noir, ne fait qu’éclaircir, retiré ensui
 	local owner = { features = { zombie = true }, currentWorldObj = {}, zombies = crowd(6, 300, 200) }
 	for _ = 1, 90 do mood:update(owner, 1 / 30) end
 	T.assertTrue(count(seen.objects) == 1)
-	for _, depth in pairs(seen.objects) do T.assertTrue(depth > 1000000 and depth < 1000005.5) end
+	for _, depth in pairs(seen.objects) do T.assertTrue(depth > 999999 and depth < 1000000) end
 	T.assertTrue(#mood:getState().zones == 1 and mood:getState().zones[1].level == 1)
 	T.assertTrue(mood:draw() and seen.draws > 0)
 	T.assertTrue(seen.blends.screen and seen.blends.add and not seen.blends.multiply)

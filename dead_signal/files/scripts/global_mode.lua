@@ -213,6 +213,9 @@ function global_mode.knownCategory(npc)
 	if category == 'soldier' then -- une allure, pas une classe
 		npc.__dsSoldier = true
 		category = 'normal'
+	elseif category == 'elder' then -- un vieil infecté : classe ordinaire
+		npc.__dsElder = true
+		category = 'normal'
 	end
 	if type(category) == 'string' and config.zombies[category] then return category end
 	return nil

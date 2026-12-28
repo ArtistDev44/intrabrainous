@@ -76,7 +76,7 @@ T.test('tous les sons sont sur le disque et enregistrés sans position', functio
 	audio.registerSounds(function(name, def) defs[name] = def end,
 		function(name, file) return { name = name, sound = file } end)
 	local names = audio.names()
-	T.assertEqual(#names, 32)
+	T.assertEqual(#names, 55)
 	for _, name in ipairs(names) do
 		T.assertTrue(defs[name] and defs[name].noSpatial == true, name)
 		local f = io.open('../../files/' .. defs[name].sound, 'rb')

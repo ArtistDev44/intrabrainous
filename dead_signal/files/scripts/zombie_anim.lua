@@ -184,7 +184,10 @@ function zombie_anim.torsoPose(st, kind, index, count)
 	-- la charge d'une prise (longue) : ramassé, les bras s'ouvrent, puis accroupi sur ses appuis
 	local q = st.show == 'charge' and st.q
 		or st.windup and (st.grab or st.dive and st.windupSpan >= zombie_anim.CHARGE) and 1 - st.windup / st.windupSpan
-	if q then return q < 0.3 and 'pose_wind_1' or q < 0.6 and 'pose_wind_4' or 'pose_dive_2' end
+	if q then -- la prise sur place lève les griffes ; seul un bond s'accroupit sur ses appuis
+		local ready = st.grab and not st.lunger and 'pose_wind_2' or 'pose_dive_2'
+		return q < 0.3 and 'pose_wind_1' or q < 0.6 and 'pose_wind_4' or ready
+	end
 	if st.show == 'flight' then return 'pose_dive_1' end
 	if st.windup then
 		if st.lunger then -- il se ramasse EN AVANT, bras devant : jamais de pas en arrière
@@ -433,26 +436,46 @@ local function hold(npc, x, y)
 	try(npc, 'setVelocity', 0, 0)
 end
 
---- Fige la visée et la distance du bond au début de l'élan : s'écarter suffit.
-local function aimLunge(npc, st)
-	st.aim, st.sx, st.sy = nil, nil, nil
-	local x, y = try(npc, 'getCenter')
-	if not (x and playerX) then return false end
+--- Direction et longueur du bond, de (st.sx, st.sy) vers le joueur. @return true si la voie
+-- est libre sur toute la longueur (sinon elle est raccourcie)
+local function aimAt(st)
 	local cfg = zombie_anim.cfg
+	local x, y = st.sx, st.sy
 	local dx, dy = playerX - x, playerY - y
-	st.sx, st.sy, st.aim = x, y, math.atan2(dy, dx)
-	local reach = st.dive and st.dive.max or cfg.lungeMax -- le plongeon de loin va plus loin
+	st.aim = math.atan2(dy, dx)
+	local reach = (st.dive and st.dive.max or cfg.lungeMax) + (cfg.chase or 0) -- il suit le joueur
 	st.dist = max(0, min(reach, math.sqrt(dx * dx + dy * dy) - cfg.lungeStop))
 	-- jamais à travers un mur : on raccourcit jusqu'à ce que la voie soit libre
 	for _, part in ipairs({ 1, 0.66, 0.33, 0 }) do
 		local d = st.dist * part
 		if part == 0 or zombie_anim.clearLine(x, y, x + cos(st.aim) * (d + 8), y + sin(st.aim) * (d + 8)) then
 			st.dist = d
-			break
+			return part == 1
 		end
 	end
+end
+
+--- Vise le joueur au début de l'élan.
+local function aimLunge(npc, st)
+	st.aim, st.sx, st.sy, st.track = nil, nil, nil, nil
+	local x, y = try(npc, 'getCenter')
+	if not (x and playerX) then return false end
+	st.sx, st.sy = x, y
+	aimAt(st)
 	face(npc, st.aim)
 	return true
+end
+
+--- Pendant la charge, la visée suit le joueur ; elle se fige cfg.lock s avant la détente
+-- (un pas de côté à ce moment l'esquive). Derrière un mur, la dernière visée reste.
+local function track(st, dt)
+	local cfg = zombie_anim.cfg
+	if not (cfg.lock and playerX and st.windup > cfg.lock) then return end
+	st.track = (st.track or 0) - dt
+	if st.track > 0 then return end
+	st.track = 0.1
+	local aim, dist = st.aim, st.dist
+	if not aimAt(st) then st.aim, st.dist = aim, dist end
 end
 
 --- Le jeu ne touche qu'après son propre délai : le choc et son bruit tombaient après la détente.
@@ -529,6 +552,7 @@ end
 local function driveLunge(owner, st, npc, dt)
 	local cfg = zombie_anim.cfg
 	if st.windup then
+		track(st, dt)
 		hold(npc, st.sx, st.sy)
 		face(npc, st.aim)
 		st.windup = st.windup - dt
@@ -609,7 +633,7 @@ local function wrapMelee(npc, st)
 		st.windupSpan = span
 		st.windup, st.swipe, st.dive, st.grab = st.windupSpan, nil, nil, nil
 		st.lunger = mayLunge(self, st) and (st.sure or zombie_anim.random() < zombie_anim.cfg.lungeChance)
-			and aimLunge(self, st) or nil
+			and aimLunge(self, st) and st.dist >= (zombie_anim.cfg.minTravel or 0) or nil -- jamais sur place
 		if st.lunger then
 			lastLunge, st.lungeReady = clock, clock + zombie_anim.cfg.lungeRecharge
 		end
@@ -778,14 +802,18 @@ local function doorHits(owner)
 	if not (state and state.live) then return nil end
 	local hits, doors = {}, {}
 	for _, record in ipairs(state.live) do
-		for npc, entry in pairs(record.attackers or {}) do hits[npc], doors[npc] = entry, record.door end
+		for npc, entry in pairs(record.attackers or {}) do
+			-- active == false : parti de la porte, il ne martèle pas dans le vide
+			if entry.active ~= false then hits[npc], doors[npc] = entry, record.door end
+		end
 	end
 	return hits, state.time, doors
 end
 
 --- 1 bras armés, 2 qui repartent, 3 abattus ; nil s'il ne frappe pas.
 local function bangStep(st, entry, now)
-	if not entry then st.landAt = nil return nil end
+	if not entry then st.landAt, st.bangEntry = nil, nil return nil end
+	if st.bangEntry ~= entry then st.bangEntry, st.landAt = entry, nil end -- autre assaut
 	if entry.landAt then st.landAt = entry.landAt end
 	if not st.landAt then return nil end
 	local since, cfg = now - st.landAt, zombie_anim.cfg
@@ -960,8 +988,8 @@ local function attachArcs()
 			require('scripts/log').write('[DS] arc d\'élan : ' .. tostring(err))
 		end
 	end }
-	local base = game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 1000000
-	pcall(priorityRenderer.add, priorityRenderer, arcs, base - 0.5) -- sans effet s'il y est déjà
+	-- au sol : sous les corps et les jambes
+	pcall(priorityRenderer.add, priorityRenderer, arcs, require('scripts/world_layer').GROUND)
 end
 
 local function updateOne(owner, z, st, dt, boss, px, py, hits, now, doors)
@@ -1083,6 +1111,22 @@ function zombie_anim.meleeCatch(owner, player)
 						and (what == 'over' or zombie_anim.clearLine(mx, my, x, y)) then
 						best, found = d, npc
 					end
+				end
+			end
+		end
+	end
+	-- les corps assommés qui vont se relever (scripts/rising.lua) : le jeu écarte tout
+	-- « inconscient » de ses cibles au corps à corps (actor.lua:1665)
+	for _, body in ipairs(owner.rising and owner.rising.bodies or {}) do
+		local npc = body.npc
+		if try(npc, 'isDead') ~= true and not npc.IN_DEATH_QUEUE then
+			local x, y = try(npc, 'getCenter')
+			if x then
+				local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2)
+				local turned = (math.atan2(y - my, x - mx) - view + pi) % (2 * pi) - pi
+				if d < best and d <= reach and (d <= CATCH.on or math.abs(turned) <= cone)
+					and zombie_anim.clearLine(mx, my, x, y) then
+					best, found = d, npc
 				end
 			end
 		end

@@ -13,12 +13,13 @@
 local ambiance = {}
 
 local data = require('scripts/sourdine_ambiance_data')
+local world_layer = require('scripts/world_layer')
 local audio_director = require('scripts/audio_director')
 local flames = require('scripts/flames')
 local game_ui = require('scripts/game_ui')
 local log = require('scripts/log')
 
-ambiance.DRAW_OFFSET = 5.5  -- sous les repères de la campagne (5.65)
+ambiance.DRAW_OFFSET = -0.44 -- avant la composition : lueur et fumée suivent la lumière du jeu
 ambiance.FADE = 2           -- s pour qu'une boucle monte ou se taise
 ambiance.RETRY = 1          -- s avant de relancer une boucle arrêtée
 ambiance.HEAR = 640         -- px : une source fixe s'allume en deçà
@@ -376,10 +377,11 @@ local glow -- disque dégradé, fait une fois
 local function glowMesh(g)
 	if glow ~= nil then return glow end
 	local ok, mesh = pcall(function()
-		local vertices = { { 0, 0, 0, 0, 255, 140, 50, 120 } }
+		-- Couleurs de sommets en 0-1 : le jeu ne ramène en 0-255 que love.graphics.setColor.
+		local vertices = { { 0, 0, 0, 0, 1, 140 / 255, 50 / 255, 120 / 255 } }
 		for i = 0, 32 do
 			local a = i / 32 * math.pi * 2
-			vertices[#vertices + 1] = { math.cos(a), math.sin(a), 0, 0, 255, 90, 20, 0 }
+			vertices[#vertices + 1] = { math.cos(a), math.sin(a), 0, 0, 1, 90 / 255, 20 / 255, 0 }
 		end
 		return g.newMesh(vertices, 'fan', 'static')
 	end)
@@ -387,7 +389,8 @@ local function glowMesh(g)
 	return glow
 end
 
-local function drawFires()
+--- part : 'ground' (lueur et flammes, sous les personnages), 'air' (fumée), nil : tout.
+local function drawFires(part)
 	local g = love.graphics
 	if not run or #run.fires == 0 then return end
 	local t = love.timer.getTime()
@@ -397,7 +400,7 @@ local function drawFires()
 	if g.setShader then g.setShader() end
 	local mesh = glowMesh(g)
 	g.setBlendMode('add')
-	for i, f in ipairs(run.fires) do
+	for i, f in ipairs(part == 'air' and {} or run.fires) do
 		local beat = 1 + 0.05 * math.sin(t * 11 + i) + 0.03 * math.sin(t * 23 + 2 * i)
 		g.setColor(255, 255, 255, 255)
 		if mesh then
@@ -410,8 +413,11 @@ local function drawFires()
 	g.setBlendMode(mode or 'alpha', alpha)
 	for i, f in ipairs(run.fires) do
 		if f.flammes ~= false then
-			flames.fire(g, f.x, f.y, t, i, 7, 30, 18, 13)
-			flames.smoke(g, f.x, f.y, t, i, 34)
+			if part ~= 'air' then
+				flames.fire(g, f.x, f.y, t, i, 7, 30, 18, 13)
+				world_layer.emissive(g, function(pen) flames.fire(pen, f.x, f.y, t, i, 7, 30, 18, 13) end, true)
+			end
+			if part ~= 'ground' then flames.smoke(g, f.x, f.y, t, i, 34) end
 		end
 	end
 	if g.setShader then g.setShader(shader) end
@@ -421,19 +427,20 @@ end
 local function attach()
 	if run.drawer or run.broken or not (priorityRenderer and priorityRenderer.add) then return end
 	local owner = run
-	local drawer = { draw = function()
+	local function paint(part)
 		if owner.broken then return end
-		local ok, err = pcall(drawFires)
+		local ok, err = pcall(drawFires, part)
 		if not ok then
 			owner.broken = true
 			fail('dessin', err)
 			pcall(love.graphics.setBlendMode, 'alpha')
 			pcall(love.graphics.setColor, 255, 255, 255, 255)
 		end
-	end }
+	end
 	local base = game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 1000000
-	local ok, err = pcall(priorityRenderer.add, priorityRenderer, drawer, base + ambiance.DRAW_OFFSET)
-	if ok then run.drawer = drawer else run.broken = true; fail('calque', err) end
+	local ok, objects = pcall(world_layer.attach, priorityRenderer, {
+		{ base + ambiance.DRAW_OFFSET, 'air' }, { world_layer.GROUND, 'ground' } }, paint)
+	if ok then run.drawer, run.drawers = objects[1], objects else run.broken = true; fail('calque', objects) end
 end
 
 local function stepFires(dt, px, py)
@@ -469,7 +476,7 @@ function ambiance.stop()
 	for _, loop in pairs(old.loops) do stopContainer(loop.container) end
 	for _, state in pairs(old.sources) do stopContainer(state.container) end
 	for _, state in pairs(old.events) do stopContainer(state.container) end
-	if old.drawer then pcall(function() priorityRenderer:remove(old.drawer) end) end
+	if old.drawers then world_layer.detach(priorityRenderer, old.drawers) end
 end
 
 local function start(ctx)

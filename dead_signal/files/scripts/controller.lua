@@ -25,6 +25,7 @@ local maim = require('scripts/maim')
 local downed = require('scripts/downed') -- résistance et zombies à terre
 local fake_dead = require('scripts/fake_dead')
 local slumber = require('scripts/slumber')
+local wall_wake = require('scripts/wall_wake') -- de rares morts au mur se détachent
 local fungal_nests = require('scripts/fungal_nests') -- nids à spores (mode zombie)
 local zombie_ai = require('scripts/zombie_ai')
 local hud = require('scripts/hud')
@@ -46,6 +47,8 @@ local exploder = require('scripts/exploder')
 local barricade = require('scripts/barricade')
 local decay = require('scripts/decay')
 local fungus = require('scripts/fungus')
+local colony_fire = require('scripts/colony_fire') -- le feu détruit la colonie
+local safe_zone = require('scripts/safe_zone') -- planques : ni matière fongique ni apparitions
 local screamer = require('scripts/screamer')
 local escape = require('scripts/escape')
 local escape_time = require('scripts/escape_time')
@@ -56,6 +59,7 @@ local zombie_props = require('scripts/zombie_props')
 local far_sleep = require('scripts/far_sleep')
 local antidote_alert = require('scripts/antidote_alert')
 local species = require('scripts/species') -- chaque espèce sa façon de chasser
+local elders = require('scripts/elders') -- les vieux : presque aveugles, à l'oreille
 local hunt = require('scripts/hunt') -- traque des missions (config.hunt)
 local trip = require('scripts/trip')
 local feast = require('scripts/feast')
@@ -262,6 +266,12 @@ end
 function controller:syncPlayerOutfit()
 	-- portraits de Sean et Steve : mode zombie, niveau chargé
 	survivor_portraits.sync(self.features.zombie == true and self.currentWorldObj ~= nil, self.modDirectory)
+	return self:syncPlayerLook()
+end
+
+--- La tenue seule, rappelée à chaque frame : le type du joueur change aussi après
+-- MAP_LOADED (sauvegarde relue, cinématique). Sans effet si rien n'a changé.
+function controller:syncPlayerLook()
 	local kind = nil
 	if self.features.zombie and self.currentWorldObj then
 		kind = player_outfit.currentType()
@@ -308,6 +318,7 @@ function controller:ensureHorde()
 			horde_ai.glueWrapPlayerMeleeHit(player, function(attacker)
 				local z = self:findZombieEntry(attacker)
 				if z then run_report.hurt(z.category) zombie_talk.onHit(self) end
+				if z then require('scripts/visor_signs').struck(attacker) end -- griffes sur la visière
 				-- SOURDINE : seule la morsure contamine (scripts/bite.lua)
 				if z and self.infection and not self:biteOnly() then self.infection:onScratch(z.category) end
 				if not self.horde then return end
@@ -449,6 +460,8 @@ end
 -- @return true si la chasse commence
 function controller:onDetected(z, reason)
 	if not z or not z.senses or self:isPlayerDead() then return false end
+	-- un ancien ne voit pas ('hold' : la colle ne le met pas non plus en alerte)
+	if z.elder and reason ~= 'contact' then return 'hold' end
 	if reason ~= 'contact' then
 		local npc = z.actor
 		local ok, seen = pcall(function() return npc:getEnemyInSight() end)
@@ -543,7 +556,7 @@ end
 function controller:wakeZombie(z, player, reason)
 	if self.sheltered or not z or not z.actor or not self:isDormantZombie(z) then return false end
 	local horde = self:ensureHorde()
-	if not horde or antidote_alert.refuses(self, z, reason) then return false end
+	if not horde or elders.refuses(self, z, reason) or antidote_alert.refuses(self, z, reason) then return false end
 	player = player or (getPlayerActor and getPlayerActor() or nil)
 	local px, py = self:getPlayerPos()
 	horde:hearStimulus(z.actor, px or 0, py or 0, math.huge, self.gameTime or 0)
@@ -587,6 +600,7 @@ function controller:setupDormantHearing(z, player)
 	end
 	return horde_ai.glueWrapHearing(npc, function(nself, x, y, radius, soundType, emitter)
 		if self:findZombieEntry(nself) ~= z then return true end
+		if z.elder then elders.hear(self, z, x, y, soundType, emitter) return false end
 		-- Aux aguets : la suite est celle du jeu (délai, soupçon, déplacement vers
 		-- le BRUIT, fouille), jamais la position du joueur.
 		if z.senses then
@@ -937,7 +951,13 @@ function controller:updateNightBattery(dt)
 			hud.message(message, 3, nil, { danger = true })
 		end
 		local reduced = config.hud and config.hud.overlay and config.hud.overlay.reducedMotion
-		if not reduced then flicker = self.battery:flicker() end
+		if hud.isZombie and hud.isZombie() then
+			-- mode Zombie : ni jauge ni texte, les lunettes le disent (scripts/visor_signs.lua)
+			flicker = require('scripts/visor_signs').battery(self.battery, dt, reduced, event,
+				self:isPlayerDead() or darkness.inCutscene())
+		elseif not reduced then
+			flicker = self.battery:flicker()
+		end
 		hud.battery(self.battery:view())
 	end
 	if active and self.gogglesOn == false then
@@ -1142,7 +1162,9 @@ function controller:updateDecay()
 	self.decay = self.decay or decay.new()
 	self.decay:apply(self.currentWorldObj)
 	self.fungus = self.fungus or fungus.new() -- champignons sur les murs et à leur pied
-	self.fungus:apply(self.currentWorldObj)
+	self.fungus:apply(self.currentWorldObj, safe_zone.rects(self.currentMapID))
+	self.fungusGlow = self.fungusGlow or require('scripts/fungus_glow').new() -- lueurs dans le noir
+	self.fungusGlow:apply(self.currentWorldObj, safe_zone.rects(self.currentMapID), self.currentMapID)
 	broken_doors.draw()
 end
 
@@ -1566,6 +1588,7 @@ local GROAN_SOUND = {
 	spitter  = 'ds_external_gargle_spitter',
 	exploder = 'ds_external_wheeze_exploder',
 	screamer = 'ds_external_whimper_screamer',
+	elder    = 'ds_elder_voice',
 }
 local GROAN_FALLBACK = {
 	normal   = 'ds_growl_normal',
@@ -1574,7 +1597,10 @@ local GROAN_FALLBACK = {
 	spitter  = 'ds_screech_sprinter',
 	exploder = 'ds_growl_normal',
 	screamer = 'ds_screech_sprinter',
+	elder    = 'ds_elder_voice',
 }
+
+local function voiceOf(z) return z.elder and 'elder' or z.category end
 
 local function groanSound(category)
 	local primary = GROAN_SOUND[category] or GROAN_SOUND.normal
@@ -1723,7 +1749,7 @@ function controller:updateVoices(dt)
 	local intervals = cfg.voiceIntervals or {}
 	local jitter = cfg.voiceJitter or 0
 	local function delay(z)
-		local base = intervals[z.category] or 5
+		local base = intervals[voiceOf(z)] or 5
 		if self:isDormantZombie(z) then base = base * (cfg.calmVoiceFactor or 1) end
 		return base * (1 + jitter * (2 * math.random() - 1))
 	end
@@ -1737,7 +1763,7 @@ function controller:updateVoices(dt)
 			-- Premier grognement n'importe quand dans l'intervalle.
 			z.voiceTimer = (z.voiceTimer or delay(z) * math.random()) - dt
 			if open and z.voiceTimer <= 0 then
-				local distance = audio_director.audibleDistance(groanSound(z.category), z.actor)
+				local distance = audio_director.audibleDistance(groanSound(voiceOf(z)), z.actor)
 				-- trop près : il se tait, sans prendre le tour d'un zombie lointain
 				if not distance or cfg.voiceHush and distance <= cfg.voiceHush.quiet then
 					z.voiceTimer = delay(z)
@@ -1749,7 +1775,7 @@ function controller:updateVoices(dt)
 	end
 	if not best then return end
 	self.voiceGate = cfg.voiceGap or 0
-	local _, _, _, refused = audio_director.playAt(groanSound(best.category), best.actor,
+	local _, _, _, refused = audio_director.playAt(groanSound(voiceOf(best)), best.actor,
 		self:isDormantZombie(best) and cfg.calmVoiceVolume or nil, true)
 	-- Trop de voix plus proches : il garde son tour.
 	if refused ~= 'busy' then best.voiceTimer = delay(best) end
@@ -1948,6 +1974,7 @@ function controller:spawnZombieAt(category, x, y, opts)
 		dlog('coordonnees de spawn invalides: ' .. tostring(x) .. ',' .. tostring(y))
 		return nil
 	end
+	if safe_zone.calm(self, x, y) then return nil end -- planque, et ses abords à la première sortie
 	-- Mecanisme calque sur le spawnNPC canonique du jeu
 	-- (game/objects/npc_spawn.lua proto child8 line 125, disassembly) :
 	--   local npc = actor.new(npcClass)      -- DOT, 1 arg (registeredByID)
@@ -3194,6 +3221,7 @@ function controller:updateHorde(dt)
 	antidote_alert.update(self, dt, px, py)
 	self:updateSenses()
 	self:updateTracking(px, py)
+	elders.update(self, dt, px, py)
 	hunt.update(self, dt, px, py) -- puis les espèces, qui reprennent ceux qui ont vu
 	species.update(self, dt, px, py)
 	trip.update(self, dt, px, py) -- un coureur trébuche parfois
@@ -3359,6 +3387,7 @@ function controller:update(dt)
 	feedback.update(self, dt)
 	require('scripts/gasmask').update(self, dt) -- mode zombie : air toxique, masque et visière
 	require('scripts/hud_quiet').update() -- mode zombie : ni aides de tir et de lunettes, ni munitions
+	self:syncPlayerLook() -- tenue de survivant : avant le dessin de cette frame
 	self:updateAmbientOverlay(dt)
 	self:updateDarkness(dt)
 	require('scripts/zone_mood').update(self, dt) -- mode zombie : lumières par zone
@@ -3379,14 +3408,19 @@ function controller:update(dt)
 	maim.update(self, dt) -- démembrements et rampants
 	downed.update(self, dt) -- zombies à terre ; après maim, avant la zone de tout le corps
 	fake_dead.update(self, dt) -- infectés couchés qui semblent morts
+	require('scripts/mycelium').update(self, dt) -- tapis qui écoutent ; avant slumber, qui juge l'agitation
 	slumber.update(self, dt) -- infectés endormis dans le décor ; avant pace, qui les laisse en place
+	wall_wake.update(self, dt) -- morts au mur qui se réveillent
 	fungal_nests.update(self, dt) -- amas colonisés contre les murs, à détruire ou contourner
+	colony_fire.update(self, dt) -- le feu contre la colonie : flammes, cendres, air assaini
+	require('scripts/corpse_rot').update(self, dt) -- morts au sol qui se colonisent
 	require('scripts/stomp').update(self, dt) -- achever au pied un zombie à terre
 	pace.update(self, dt) -- répit entre deux coups, écart des corps, « Carry » retiré
 	require('scripts/recoil').update(dt) -- recul court et progressif des infectés touchés
 	require('scripts/target_marker').update(self, dt) -- marqueur de l'ennemi visé (mode Zombie)
 	if love and love.physics then
-		local boxed, why = pcall(crawl_hitbox.update, dt, self.zombies, love.physics)
+		local boxed, why = pcall(crawl_hitbox.update, dt, self.zombies, love.physics,
+			self.rising and self.rising.bodies)
 		if not boxed and not self.crawlBoxFailed then
 			self.crawlBoxFailed = true
 			dlog('zone des rampants : ' .. tostring(why))
@@ -3417,6 +3451,8 @@ function controller:update(dt)
 	end
 	zombie_talk.update(self, dt)
 	dialogue_silence.update(self.features.zombie, dt)
+	-- répliques entières, au-dessus du noir et de la visière
+	require('scripts/dialogue_front').update(self.features.zombie or self.features.night)
 	if not self.risingFailed then
 		local riseOk, riseErr = pcall(self.updateRising, self, dt)
 		if not riseOk then
@@ -3760,6 +3796,7 @@ function controller:handleEvent(eventID, ...)
 		dlog('RESET_STARTED recu — ancienne run à nettoyer')
 		base_save.forget()
 		maim.forget() -- le jeu reprend les mêmes ennemis, avec tous leurs membres
+		require('scripts/corpse_rot').forget()
 		self:teardownMode()
 		return
 	end
@@ -3777,7 +3814,7 @@ function controller:handleEvent(eventID, ...)
 		-- sur loadMap frais comme sur chargement de savefile.
 		dlog('evenement MAP_LOADED recu (world finalise)')
 		self.resumed, self.savefileLoaded = self.savefileLoaded == true, nil
-		if not self.resumed then base_save.forget() door_breach.forget() end
+		if not self.resumed then base_save.forget() door_breach.forget() wall_wake.forget() end
 		self:onMapLoaded()
 		return
 	end
@@ -3788,6 +3825,7 @@ function controller:handleEvent(eventID, ...)
 		self.savefileLoaded = true
 		base_save.stash(game.saveData)
 		door_breach.stash(game.saveData)
+		wall_wake.stash(game.saveData)
 		sourdine.stash(game.saveData)
 		dlog('evenement FINISHED_LOAD recu (initialisation geree par MAP_LOADED)')
 		return
@@ -4002,7 +4040,9 @@ function controller:teardownMode()
 	downed.reset() -- avant zombie_anim.reset : il rend le dessin du dessous
 	fake_dead.reset()
 	slumber.reset()
+	wall_wake.reset()
 	fungal_nests.stop()
+	colony_fire.stop()
 	zombie_anim.reset() -- rend aux zombies leur dessin et leur coup
 	maim.reset()
 	crawl_hitbox.reset()
@@ -4017,6 +4057,8 @@ function controller:teardownMode()
 	boss.reset(self)
 	feedback.reset()
 	require('scripts/gasmask').stop() -- rend la barre de vie
+	require('scripts/corpse_rot').reset()
+	require('scripts/dialogue_front').stop()
 	wave_bonus.reset(self)
 	night_report.reset(self)
 	first_steps.stop(self)
@@ -4037,6 +4079,8 @@ function controller:teardownMode()
 	self.decay = nil
 	if self.fungus then self.fungus:restore() end
 	self.fungus = nil
+	if self.fungusGlow then self.fungusGlow:restore() end
+	self.fungusGlow = nil
 	broken_doors.restore()
 	door_breach.restore()
 	if self.screamer then pcall(self.screamer.restore, self.screamer) end
@@ -4623,10 +4667,10 @@ function controller:installUpdateHook()
 	local probe = frame_probe.new(love.timer.getTime, dlog)
 	local function tracked() return #selfRef.zombies end
 	hook.original = original
-	hook.ours = function(dt)
-		-- appelle l'original puis la logique du mod
-		local a, b = original(dt)
-		if not hook.active then return a, b end
+	-- sonde détaillée (config.perf.probe) : module lu seulement si elle est demandée
+	local perf = config.perf and config.perf.probe
+		and require('scripts/perf_probe').install(selfRef, require, love.timer.getTime, dlog)
+	local function step(dt)
 		probe:begin()
 		local ok, err = pcall(selfRef.update, selfRef, dt)
 		if not ok then
@@ -4635,6 +4679,12 @@ function controller:installUpdateHook()
 		probe:finish(tracked)
 		run_report.update(selfRef, probe)
 		if selfRef.bench then selfRef.bench.update(selfRef) end
+	end
+	hook.ours = function(dt)
+		-- appelle l'original puis la logique du mod
+		if perf and hook.active then return perf.frame(original, step, dt) end
+		local a, b = original(dt)
+		if hook.active then step(dt) end
 		return a, b
 	end
 	game.updateDynamicObjects = hook.ours

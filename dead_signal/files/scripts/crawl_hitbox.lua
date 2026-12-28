@@ -4,6 +4,9 @@
 -- qu'un corps au sol, rampant ou en plein plongeon est bien plus long. Deux cercles sont
 -- ajoutés au même corps, au nom du même personnage, posés d'après l'image montrée (SIZES,
 -- mesurées sur les planches peintes). Leur masque est vide : ils ne heurtent rien.
+-- Déplacer la forme d'une fixture ne déplace pas sa boîte dans Box2D : un corps endormi (au
+-- repos, sa physique ne bouge plus) n'était touché qu'au centre. Le corps est donc reposé à
+-- sa place après chaque changement.
 --
 -- SURLIGNAGE. Le contour de visée et de sélection du jeu (playerAvatar:drawOutline, puis
 -- anim:rawDrawNoColor) redessine l'image DU JEU, debout, à côté du corps qu'on voit. Chaque
@@ -11,6 +14,7 @@
 local crawl_hitbox = {}
 
 local zombie_anim = require('scripts/zombie_anim')
+local floor_layer = require('scripts/floor_layer')
 
 crawl_hitbox.RADIUS = 10
 
@@ -19,10 +23,12 @@ crawl_hitbox.RADIUS = 10
 crawl_hitbox.SIZES = {
 	{ 'pose_down_', 26, 26 },
 	-- endormis (scripts/slumber.lua) : jambes devant, dos en arrière
-	{ 'pose_slump_5', 12, 16 }, { 'pose_slump_6', 12, 16 }, { 'pose_slump_', 19, 15 },
+	{ 'pose_slump_5', 10, 22 }, { 'pose_slump_6', 10, 22 }, { 'pose_slump_', 14, 24 },
 	{ 'pose_dive_1', 23, 17 }, { 'pose_dive_2', 13, 11 }, { 'pose_dive_3', 15, 13 },
 	{ 'pose_crawl_', 21, 13 },
-	{ 'pose_maim_28', 21, 15 }, { 'pose_maim_', 15, 15 },
+	{ 'pose_maim_28', 22, 16 }, { 'pose_maim_18', 19, 16 }, { 'pose_maim_', 15, 15 },
+	-- assommé, qui va se relever (scripts/rising.lua) : l'image allongée du jeu
+	{ 'ko', 26, 26 },
 }
 -- Les chutes du jeu (tomber, se relever à l'envers) s'allongent image par image.
 crawl_hitbox.FALLS = {
@@ -31,6 +37,8 @@ crawl_hitbox.FALLS = {
 }
 local FULL_FROM = { death_1 = 13, death_3 = 5 }
 crawl_hitbox.SAME_SHOT = 0.1 -- s : la même balle ne blesse pas deux fois en traversant le corps
+-- px : plus près du joueur, la silhouette de sélection du jeu le recouvrirait
+crawl_hitbox.OUTLINE_GAP = 40
 
 local added = {} -- [npc] = { fixtures }
 local clock = 0
@@ -66,6 +74,7 @@ local function add(physics, npc)
 	added[npc] = list
 	local ok, mass = pcall(function() return body:getMass() end)
 	list.mass = ok and mass or nil
+	list.category = main:getFilterData()
 	for _ = 1, 2 do
 		local fixture = physics.newFixture(body, physics.newCircleShape(0, 0, crawl_hitbox.RADIUS), 0)
 		fixture:setUserData(main:getUserData())
@@ -92,6 +101,7 @@ end
 
 --- L'image allongée que montre ce zombie en ce moment.
 local function shownPose(npc)
+	if npc.unconscious == true and npc.__dsDown == nil then return 'ko' end
 	if npc.__dsDown then
 		local downed = package.loaded['scripts/downed']
 		if downed then return downed.poseName(npc, false, npc.__dsDown, 0) end
@@ -111,11 +121,18 @@ local function place(npc)
 	local avatar = npc.avatar
 	local scale = type(avatar) == 'table' and tonumber(avatar.__dsRenderScale) or 1
 	local radius = crawl_hitbox.RADIUS
-	for i, fixture in ipairs(added[npc]) do
+	local list, moved = added[npc], false
+	for i, fixture in ipairs(list) do
 		local side = i == 1 and 1 or -1
 		local reach = side * math.max(0, (i == 1 and front or back) * scale - radius)
-		fixture:getShape():setPoint(math.cos(angle) * reach, math.sin(angle) * reach)
+		local x, y = math.cos(angle) * reach, math.sin(angle) * reach
+		local old = list[-i]
+		if not old or math.abs(old[1] - x) + math.abs(old[2] - y) > 0.5 then
+			fixture:getShape():setPoint(x, y)
+			list[-i], moved = { x, y }, true
+		end
 	end
+	if moved then pcall(function() npc.body:setPosition(npc.body:getPosition()) end) end
 end
 
 -- --- Le surlignage ----------------------------------------------------------------
@@ -135,6 +152,17 @@ local function remember(anim)
 	anim.drawAnimation = record
 end
 
+--- Ce corps au sol est-il sur le joueur ? Sa silhouette verte (objet à portée) le cacherait.
+local function hidesPlayer(npc)
+	if not (npc.__dsDown or npc.unconscious == true) then return false end
+	local ok, near = pcall(function()
+		local px, py = getPlayerActor():getCenter()
+		local x, y = npc:getCenter()
+		return (x - px) ^ 2 + (y - py) ^ 2 <= crawl_hitbox.OUTLINE_GAP ^ 2
+	end)
+	return ok and near == true
+end
+
 --- Le contour du jeu (rawDrawSectionNoColor) reprend ce que l'animation a montré.
 local function trueOutline(npc)
 	local avatar = npc.avatar
@@ -143,6 +171,7 @@ local function trueOutline(npc)
 		local original = avatar.rawDrawSectionNoColor
 		avatar.__dsOutline = true
 		avatar.rawDrawSectionNoColor = function(self, section, rot, x, y, ...)
+			if hidesPlayer(npc) then return end
 			local anim = self.animsBySection[section]
 			local shown = anim and rawget(anim, '__dsShown')
 			if not (shown and shown.quad) then return original(self, section, rot, x, y, ...) end
@@ -166,19 +195,46 @@ local function crawling(npc)
 	return st ~= nil and zombie_anim.stretched(st)
 end
 
---- @param zombies entrées du contrôleur ; @param physics love.physics
-function crawl_hitbox.update(dt, zombies, physics)
+--- Couché à l'écran : rampant, effondré, endormi, ou plongeon retombé (pas en vol).
+local function onFloor(npc)
+	if not crawling(npc) then return false end
+	if npc.__dsMaim == 'crawl' or npc.__dsDown ~= nil or npc.__dsNest ~= nil then return true end
+	local st = zombie_anim.stateOf(npc)
+	return not (st and st.leap)
+end
+
+--- Un corps qui va se relever : assommé, au sol, ni mort ni porté.
+local function lying(npc)
+	return npc.dead ~= true and npc.body ~= nil and npc.unconscious == true and not npc.carried
+end
+
+local function place_on(physics, npc)
+	local list = added[npc]
+	-- assommé ou réveillé depuis : ses balles ne sont plus filtrées pareil
+	if list and npc.fixture and list.category ~= npc.fixture:getFilterData() then remove(npc) end
+	if not added[npc] then add(physics, npc) end
+	if added[npc] then place(npc) end
+end
+
+--- @param zombies entrées du contrôleur ; @param physics love.physics ;
+-- @param bodies corps qui vont se relever (scripts/rising.lua), sortis de la liste
+function crawl_hitbox.update(dt, zombies, physics, bodies)
 	clock = clock + (dt or 0)
-	for npc in pairs(added) do
-		if not crawling(npc) then remove(npc) end
+	local down = {}
+	for _, body in ipairs(bodies or {}) do
+		if body.npc and lying(body.npc) then down[body.npc] = true end
 	end
+	for npc in pairs(added) do
+		if not (down[npc] or crawling(npc)) then remove(npc) end
+	end
+	for npc in pairs(down) do place_on(physics, npc) end
 	for _, z in ipairs(zombies or {}) do
 		local npc = z.actor
-		if npc then trueOutline(npc) end
-		if npc and crawling(npc) then
-			if not added[npc] then add(physics, npc) end
-			if added[npc] then place(npc) end
+		if npc then
+			trueOutline(npc)
+			floor_layer.set(npc, onFloor(npc))
 		end
+		if npc and crawling(npc) then place_on(physics, npc) end
 	end
 end
 

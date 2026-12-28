@@ -9,12 +9,13 @@
 -- Ici : pour un zombie, ce contour n'est plus posé et un marqueur le remplace, dessiné dans
 -- le monde (priorityRenderer, au-dessus du noir, sous le HUD du jeu) ; il suit le zombie.
 -- La visée elle-même (curseur, laser) ne change pas.
+local world_layer = require('scripts/world_layer')
 local config = require('scripts/config')
 local zombie_types = require('scripts/zombie_types')
 
 local target_marker = {}
 
-target_marker.PRIORITY_OFFSET = 6.5 -- au-dessus du noir (scripts/darkness.lua, +5.5)
+target_marker.PRIORITY_OFFSET = 31 -- au-dessus du noir (darkness, +5.5) et de la visière (+20)
 target_marker.BASE_PRIORITY = 1000000
 target_marker.STYLES = { 'coins', 'cercle', 'chevrons' }
 
@@ -201,7 +202,8 @@ function target_marker.draw()
 		for i = 1, #s.points, 2 do p[i], p[i + 1] = x + s.points[i], y + s.points[i + 1] end
 		g.polygon('fill', p)
 	end
-	g.setColor(r, gr, b, a)
+	-- getColor rend du 0-1 et setColor lit du 0-255 : on remet la couleur par setColorRaw.
+	if g.setColorRaw then g.setColorRaw(r, gr, b, a) else g.setColor(r, gr, b, a) end
 end
 
 --- À chaque image, par le contrôleur.
@@ -221,7 +223,9 @@ function target_marker.update(owner, dt)
 		if data and replaces(npc, data[2]) then outlineShader:removeDrawObject(npc) end
 	end
 	if priorityRenderer and priorityRenderer.add then
-		state.object = state.object or { draw = function() target_marker.draw() end }
+		state.object = state.object or { draw = function()
+			world_layer.overlay(love.graphics, target_marker.draw)
+		end }
 		local base = game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or target_marker.BASE_PRIORITY
 		priorityRenderer:add(state.object, base + target_marker.PRIORITY_OFFSET) -- sans effet s'il y est
 	end

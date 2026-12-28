@@ -428,6 +428,8 @@ function zombie_types.registerSprites()
 	zombie_painter.fungus = fungus
 	local names = { unpack(SPRITE_VARIANTS) }
 	for _, name in ipairs(fungus and zombie_painter.FUNGUS_SHEETS or {}) do names[#names + 1] = name end
+	-- les vieux infectés (scripts/elders.lua) : leur chapeau, même sans champignons
+	if (require('scripts/config').elders or {}).enabled then names[#names + 1] = zombie_painter.ELDER end
 	for _, category in ipairs(names) do
 		if not zombie_types.spriteStatus[category] then
 			local variant = 'ds_zombie_' .. category
@@ -467,7 +469,7 @@ function zombie_types.registerSprites()
 			else
 				-- La variante rampante est optionnelle : son échec ne fait pas
 				-- échouer l'enregistrement des classes principales.
-				if category ~= 'crawler' and category ~= 'soldier' and not category:match('^boss_')
+				if category ~= 'crawler' and category ~= 'soldier' and category ~= 'elder' and not category:match('^boss_')
 					and not category:match('_f%d$') then
 					allOk = false
 				end
@@ -642,6 +644,7 @@ function zombie_types.register()
 	end
 	zombie_types.registerBlood()
 	require('scripts/maim').install() -- un amputé sauvegardé le reste au chargement
+	require('scripts/corpse_rot').install() -- un mort colonisé aussi
 	zombie_types.registered = true
 end
 
@@ -712,6 +715,12 @@ function zombie_types.variantFor(npc, category)
 	if npc.__dsSoldier or tostring(npc.animVar):match('^ds_zombie_soldier') then
 		npc.__dsSoldier = true
 		npc.__dsVariant = zombie_types.spriteStatus.soldier and 'soldier' or 'normal'
+		return npc.__dsVariant
+	end
+	-- un vieil infecté (scripts/elders.lua), aussi relu d'une sauvegarde
+	if npc.__dsElder or tostring(npc.animVar):match('^ds_zombie_elder') then
+		npc.__dsElder = true
+		npc.__dsVariant = zombie_types.spriteStatus.elder and 'elder' or 'normal'
 		return npc.__dsVariant
 	end
 	if npc.__dsVariant then

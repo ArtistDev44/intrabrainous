@@ -439,7 +439,7 @@ end)
 T.test('maillage : centre transparent, coins couverts', function()
 	local vertices = infection_hud.veilVertices(8)
 	T.assertEqual(#vertices, 18)
-	for i, v in ipairs(vertices) do T.assertEqual(v[8], i % 2 == 1 and 0 or 255) end
+	for i, v in ipairs(vertices) do T.assertEqual(v[8], i % 2 == 1 and 0 or 1) end
 	T.assertTrue(infection_hud.VEIL_OUTER * math.cos(math.pi / 48) > math.sqrt(2))
 end)
 
@@ -682,7 +682,7 @@ T.test('liseré : le centre de l écran n est jamais couvert', function()
 	for _, v in ipairs(infection_hud.frameVertices(hud_overlay.HURT_BORDER)) do
 		local edge = math.max(math.abs(v[1]), math.abs(v[2]))
 		T.assertTrue(edge >= 0.8)
-		T.assertEqual(v[8], edge == 1 and 255 or 0)
+		T.assertEqual(v[8], edge == 1 and 1 or 0)
 	end
 end)
 

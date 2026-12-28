@@ -10,7 +10,10 @@
 -- API du jeu (_reference/api_dump/game) : weapons:instantiate(id), weapon:makeWorldObject(x, y)
 -- (weapon.lua:3063, rend un dropped_weapon posé), dropped_weapon:setAmmo / setReserve
 -- (dropped_weapon.lua:131 et 191). Ramasser reste le geste du jeu.
+local world_layer = require('scripts/world_layer')
+local ground_art = require('scripts/ground_art')
 local config = require('scripts/config')
+local view_cull = require('scripts/view_cull')
 local global_mode = require('scripts/global_mode')
 local hud = require('scripts/hud')
 local log = require('scripts/log')
@@ -253,18 +256,15 @@ end
 local COLORS = { health = { 225, 90, 90 }, parts = { 230, 190, 90 }, arms = { 150, 190, 120 },
 	reserve = { 120, 200, 150 }, alcohol = { 235, 140, 70 } }
 
---- La marque au sol d'une réserve encore là : un petit ballot à la couleur de la spécialité.
+--- La marque d'une réserve encore là : un ballot de toile posé, sa bande à la couleur de la
+-- spécialité. Un objet du décor : ni halo ni aplat, et la lumière du jeu.
 function scavenge:draw(g)
+	local x0, y0, x1, y1 = view_cull.rect(32)
 	for _, spot in ipairs(self.spots or {}) do
-		if spot.stash then
-			local c = COLORS[spot.place.kind]
-			local x, y = spot.x, spot.y - 12
-			g.setColor(c[1], c[2], c[3], 55)
-			g.circle('fill', x, y, 11, 20)
-			g.setColor(14, 14, 16, 235)
-			g.rectangle('fill', x - 6, y - 5, 12, 10)
-			g.setColor(c[1], c[2], c[3], 255)
-			g.rectangle('fill', x - 4, y - 3, 8, 6)
+		if spot.stash and spot.x > x0 and spot.x < x1 and spot.y > y0 and spot.y < y1 then
+			local angle, mirror = ground_art.pose(spot.x, spot.y, 0.5)
+			ground_art.bundle(g, COLORS[spot.place.kind], math.floor(spot.x), math.floor(spot.y) - 12,
+				angle, mirror)
 		end
 	end
 	g.setColor(255, 255, 255, 255) -- pas de getColor : il rend 0-1, setColor lit 0-255
@@ -273,7 +273,7 @@ end
 function scavenge:attachDrawing()
 	if self.drawer or not (priorityRenderer and priorityRenderer.add) then return end
 	local drawer = { draw = function() pcall(self.draw, self, love.graphics) end }
-	local depth = (game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 100) + 0.35
+	local depth = world_layer.FLOOR
 	if pcall(priorityRenderer.add, priorityRenderer, drawer, depth) then self.drawer = drawer end
 end
 

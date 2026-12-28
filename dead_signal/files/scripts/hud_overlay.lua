@@ -23,6 +23,7 @@ local ui_tint = require('scripts/ui_tint')
 local escape = require('scripts/escape')
 local escape_hud = require('scripts/escape_hud')
 local infection_hud = require('scripts/infection_hud')
+local visor_signs = require('scripts/visor_signs')
 
 local hud_overlay = {}
 
@@ -570,7 +571,7 @@ function hud_overlay.new(deps)
 			local counters = not quiet or hud_overlay.zombieOptions().counters == true
 			-- Mode Zombie : la contamination se lit sur les bords de l'écran, pas sur une jauge.
 			drawInfection('drawVeil', w, h, state.veilAlpha * state.screenAlpha * (quiet and 0.45 or 1), outline, now)
-			if not gauges then
+			if not gauges and not visor_signs.showsInfection() then -- sinon les veines du verre le disent
 				drawInfection('drawSickness', w, h, state.infectionAlpha * state.screenAlpha, outline, now)
 			end
 			drawHurt(w, h, state.hurtAlpha * state.screenAlpha)

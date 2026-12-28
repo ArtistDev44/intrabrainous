@@ -38,6 +38,7 @@
 --     les touches par scripts/key_prompts.lua (l'invite du jeu).
 --   game/shaders/contrast.lua applyLighting : la carte de lumière multiplie tout ce qui est dans
 --     l'image principale ; radiosity à la profondeur 70, personnages de 20.2 à 45.5.
+local world_layer = require('scripts/world_layer')
 local config = require('scripts/config')
 local log = require('scripts/log')
 local hud = require('scripts/hud')
@@ -68,7 +69,7 @@ turrets.INPUT_DEPTH = 390           -- après la fenêtre bonus et le banc d'ess
 -- Au-dessus des décalques de la carte, sous les jambes des personnages (20.3).
 turrets.LIT_DEPTH = 20.15
 turrets.SHADOW = { dx = 3, dy = 3, alpha = 80 } -- ombre portée au sol
-turrets.UNDER_OFFSET = 5.4          -- jauges et tirs, sous le noir : les murs et le cône les découpent
+turrets.UNDER_OFFSET = -0.33        -- jauges et tirs, avant la composition : sous le noir, comme le décor
 turrets.OVER_OFFSET = 5.6           -- sur le noir : voyant des tourelles et repérage
 turrets.AIM_GAP = 15                -- ° : en deçà, « Orienter » ne changerait rien
 -- Sons du jeu (game/sounds) : joués sur place, sans bruit pour l'IA.
@@ -1150,6 +1151,21 @@ local function ghost()
 	return spot
 end
 
+--- Au sol, sous les personnages : l'arc de tir des tourelles proches et le souffle.
+local function drawGroundMarks(g)
+	local player = getPlayerActor and getPlayerActor() or nil
+	local px, py = position(player)
+	for _, turret in ipairs(state.list) do
+		if px and distance(px, py, turret.x, turret.y) <= cfg().reach * 2 then drawArc(g, turret) end
+	end
+	for _, ring in ipairs(state.rings) do
+		g.setColor(214, 130, 60, 90)
+		g.circle('fill', ring.x, ring.y, ring.radius * (1 - ring.time))
+		g.setColor(255, 214, 120, 220)
+		g.circle('line', ring.x, ring.y, ring.radius)
+	end
+end
+
 local function drawUnder(g)
 	if state.ghost then turret_preview.drawZone(g, state.ghost, hud_overlay.COLORS.accent) end
 	local player = getPlayerActor and getPlayerActor() or nil
@@ -1158,7 +1174,6 @@ local function drawUnder(g)
 	local accent = hud_overlay.COLORS.accent
 	for _, turret in ipairs(state.list) do
 		local near = px and distance(px, py, turret.x, turret.y) <= cfg().reach * 2
-		if near then drawArc(g, turret) end
 		local max = turrets.stats(turret.kind, turret.level).hp
 		if near or turret.hp < max then
 			local ratio = math.max(0, turret.hp / max)
@@ -1175,6 +1190,11 @@ local function drawUnder(g)
 			end
 		end
 	end
+	world_layer.emissive(g, function(pen) -- les tirs et leur éclair éclairent d'eux-mêmes
+		for _, tracer in ipairs(state.tracers) do
+			pen.line(tracer[1], tracer[2], tracer[3], tracer[4])
+		end
+	end)
 	for _, tracer in ipairs(state.tracers) do
 		g.setColor(255, 214, 120, 230)
 		g.line(tracer[1], tracer[2], tracer[3], tracer[4])
@@ -1186,16 +1206,12 @@ local function drawUnder(g)
 		g.setColor(p.color[1], p.color[2], p.color[3], 255)
 		g.rectangle('fill', p.x - 1, p.y - 1, 2, 2)
 	end
-	for _, ring in ipairs(state.rings) do
-		g.setColor(214, 130, 60, 90)
-		g.circle('fill', ring.x, ring.y, ring.radius * (1 - ring.time))
-		g.setColor(255, 214, 120, 220)
-		g.circle('line', ring.x, ring.y, ring.radius)
-	end
 end
 
 local function drawOver(g)
-	if state.base then base.drawSignal(g, state.base, state.time) end
+	-- le voyant de l'émetteur passe sur tout : pas quand le joueur est dessous
+	local e = state.base and state.base.emitter
+	if e and not world_layer.near(e.x, e.y, 40) then base.drawSignal(g, state.base, state.time) end
 	local spot = state.ghost
 	if spot then
 		local quad = image('ds_turret_base_' .. spot.kind .. '_1')
@@ -1234,10 +1250,12 @@ function turrets.draw(pass)
 	local ok, err = pcall(function()
 		g.setShader()
 		g.setBlendMode('alpha', 'alphamultiply')
-		if pass == 'lit' then
+		if pass == 'ground' then
+			drawGroundMarks(g)
+		elseif pass == 'lit' then
 			drawLit(g)
 		elseif pass then
-			drawOver(g)
+			world_layer.overlay(g, function() drawOver(g) end) -- sur le noir : aux couleurs des lunettes
 		else drawUnder(g) end
 	end)
 	pcall(g.setColor, 255, 255, 255, 255)
@@ -1459,10 +1477,11 @@ local function attachDrawing()
 	local ok, err = pcall(function()
 		local base = tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 1000000
 		state.objects = { { draw = function() turrets.draw(false) end }, { draw = function() turrets.draw(true) end },
-			{ draw = function() turrets.draw('lit') end } }
+			{ draw = function() turrets.draw('lit') end }, { draw = function() turrets.draw('ground') end } }
 		priorityRenderer:add(state.objects[1], base + turrets.UNDER_OFFSET)
 		priorityRenderer:add(state.objects[2], base + turrets.OVER_OFFSET)
 		priorityRenderer:add(state.objects[3], turrets.LIT_DEPTH)
+		priorityRenderer:add(state.objects[4], world_layer.GROUND)
 		state.attached = true
 	end)
 	if not ok then fail('affichage', err) end

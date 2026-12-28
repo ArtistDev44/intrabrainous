@@ -13,6 +13,8 @@ local log = require('scripts/log')
 local decay = require('scripts/decay')
 local kit = require('scripts/fungus_kit')
 local colonies = require('scripts/fungus_walls')
+local safe_zone = require('scripts/safe_zone')
+local breath = require('scripts/fungus_breath')
 
 local fungus = {}
 
@@ -30,6 +32,9 @@ fungus.FAMILIES = {
 }
 local ORDER = { 'foot', 'corner', 'crown', 'mat' }
 local CELL, COLUMNS = 34, 12
+-- tons de kit.dome / kit.shelf, en clés de palette (put reçoit une clé)
+local KEYS = { deep = 'shadow', shadow = 'shadow', rim = 'rim', cap = 'cap', mid = 'cap', light = 'pale',
+	pale = 'pale', glint = 'pale' }
 
 local floor, sqrt = math.floor, math.sqrt
 
@@ -64,7 +69,7 @@ function fungus.paint(family, variant, put)
 		end
 	end
 	local function cap(shape, x, y)
-		kit.stamp(shape, x, y, function(px, py, key) set(px, py, key, key == 'shadow' and 170 or 255) end)
+		kit.dome(set, KEYS, x, y, shape == 'big' and 3 or (shape == 'mid' and 2 or 1))
 	end
 	if family == 'foot' then
 		for x = 3, w - 4 do -- croûte contre le mur
@@ -74,7 +79,7 @@ function fungus.paint(family, variant, put)
 		cap(variant % 2 == 0 and 'mid' or 'big', roll(7, 16), 4)
 		cap('mid', roll(3, 8), roll(2, 4))
 		cap('bud', roll(13, 21), roll(2, 6))
-		if variant > 2 then cap('mid', roll(14, 20), 3) end
+		kit.shelf(set, KEYS, variant % 2 == 0 and roll(5, 8) or roll(15, 18), 0, 4, 4, variant)
 		for _ = 1, 3 do cap('bud', roll(2, 21), roll(5, 11)) end
 	elseif family == 'corner' then
 		for i = 0, 15 do
@@ -94,22 +99,16 @@ function fungus.paint(family, variant, put)
 		cap('bud', roll(3, 13), roll(2, 4))
 		if variant == 3 then cap('mid', roll(5, 11), 3) end
 	else
-		-- plaque : des ronds concentriques ternes, des filaments et quelques spores
-		for _ = 1, 3 do
-			local cx, cy, r = roll(10, 22), roll(10, 22), roll(3, 7)
-			for y = cy - r, cy + r do
-				for x = cx - r, cx + r do
-					local d = sqrt((x - cx) ^ 2 + (y - cy) ^ 2)
-					if d <= r + 0.3 and (d < r - 1 or roll(1, 3) > 1) then
-						local ring = d > r - 1.2 or (d > r / 2 - 0.8 and d <= r / 2 + 0.2)
-						set(x, y, ring and 'thread' or 'shadow', ring and 110 or 140)
-					end
-				end
+		-- plaque : des grains de moisissure, des filaments et de petits chapeaux dispersés
+		for y = 2, h - 3 do
+			for x = 2, w - 3 do
+				local d = sqrt((x - 16) ^ 2 + (y - 16) ^ 2) / 14
+				if d < 1 and roll(1, 100) <= 26 * (1 - d * d) then set(x, y, roll(1, 3) == 1 and 'rim' or 'shadow', 170) end
 			end
 		end
-		threads(7, 16, 15, 7, 10, 120)
-		for _ = 1, 9 do set(roll(5, 26), roll(5, 26), 'pale', 170) end
-		cap('bud', roll(9, 22), roll(9, 22))
+		threads(7, 16, 15, 7, 10, 150)
+		for i = 1, 6 do cap(i <= 2 and 'mid' or 'bud', roll(6, 24), roll(6, 24)) end
+		for _ = 1, 9 do set(roll(5, 26), roll(5, 26), 'pale', 190) end
 	end
 end
 
@@ -240,7 +239,7 @@ function fungus.new(deps)
 					local ox, oy = fungus.rect(family, design, tint)
 					fungus.paint(family, design, function(x, y, key, alpha)
 						local c = kit.color(key, tint)
-						data:setPixel(ox + x, oy + y, c[1], c[2], c[3], alpha)
+						kit.put(data, ox + x, oy + y, c[1], c[2], c[3], alpha)
 					end)
 				end
 			end
@@ -259,13 +258,17 @@ function fungus.new(deps)
 			local x, y, w, h = fungus.rect(d.family, d.design, d.tint)
 			local key = x + y * tw
 			quads[key] = quads[key] or g.newQuad(x, y, w, h, tw, th)
-			batch:add(quads[key], d.x, d.y, d.angle, 1, 1, w / 2, h / 2)
+			local id = batch:add(quads[key], d.x, d.y, d.angle, 1, 1, w / 2, h / 2)
+			-- pour le feu (scripts/colony_fire.lua) : lot, rang, image, x, y, angle, origine
+			d.sprites = { { batch, id, quads[key], d.x, d.y, d.angle, w / 2, h / 2 } }
 		end
 		return { batch = batch, object = { draw = function()
 			local shader = g.getShader()
 			if shader then g.setShader() end
 			g.setColor(255, 255, 255, 255)
+			local live = breath.use(engine(), texture)
 			g.draw(batch, 0, 0)
+			if live then g.setShader() end
 			if shader then g.setShader(shader) end
 		end } }
 	end
@@ -277,11 +280,13 @@ function fungus.new(deps)
 			if layer.batch.release then pcall(layer.batch.release, layer.batch) end
 		end
 		state.world, state.layers, state.renderer, state.failed, state.colonies = nil, nil, nil, nil, nil
+		require('scripts/fungus_field').clear()
+		require('scripts/mycelium').clear()
 	end
 
 	--- À chaque image en mode zombie : cuit la carte une fois, puis garde les couches posées.
 	-- Une panne est notée une fois, sans reprise.
-	function api:apply(world)
+	function api:apply(world, safe)
 		local cfg = config.fungus or {}
 		if cfg.decor == false then self:restore() return false end
 		if world ~= state.world then
@@ -296,6 +301,7 @@ function fungus.new(deps)
 				local map, why = decay.readWorld(world, deps.floors or floors)
 				if not map then error(why, 0) end
 				local ground, walls = fungus.plan(map, cfg.density, cfg.max)
+				ground, walls = safe_zone.strip(ground, safe), safe_zone.strip(walls, safe)
 				local layers = { bake(ground), bake(walls) }
 				layers[1].priority, layers[2].priority = fungus.FLOOR_PRIORITY, fungus.WALL_PRIORITY
 				state.layers = layers
@@ -304,7 +310,7 @@ function fungus.new(deps)
 					local timer = (deps.love or love).timer
 					local started = timer and timer.getTime() or 0
 					fungus.describe(map, world, deps.walls)
-					local list = colonies.plan(map, cfg)
+					local list = safe_zone.strip(colonies.plan(map, cfg), safe)
 					for _, layer in ipairs(colonies.bake(list, deps)) do layers[#layers + 1] = layer end
 					local dead = 0
 					for _, item in ipairs(list) do
@@ -314,6 +320,12 @@ function fungus.new(deps)
 					log.write(string.format('[champignons] %d grandes colonies, dont %d morts au mur (%.0f ms)',
 						#list, dead, ((timer and timer.getTime() or 0) - started) * 1000))
 				end
+				-- d'où viennent les spores (scripts/fungus_field.lua) ; une panne n'ôte pas le décor
+				local fed, why = pcall(require('scripts/fungus_field').load, map, ground, state.colonies or {}, walls)
+				if not fed then log.write('[champignons] air des colonies : ' .. tostring(why)) end
+				-- le mycélium qui écoute (scripts/mycelium.lua)
+				local webbed, woe = pcall(require('scripts/mycelium').load, map, state.colonies or {}, safe)
+				if not webbed then log.write('[champignons] mycélium : ' .. tostring(woe)) end
 			end
 			for _, layer in ipairs(state.layers) do
 				if type(target.activeRenderMap) ~= 'table' or target.activeRenderMap[layer.object] == nil then

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Exécute le VRAI GLSL de darkness.lua, ambient_overlay.lua et exit_arrow.lua, sans le jeu.
+"""Exécute le VRAI GLSL de darkness.lua, ambient_overlay.lua et ui_tint.lua, sans le jeu.
 
 Le code est extrait des fichiers Lua, enveloppé comme le fait LÖVE (GLSL 1.20,
 `extern`, `Image`, `effect`), compilé et rendu dans une image en mémoire par
@@ -379,33 +379,6 @@ class TestCloudShader(unittest.TestCase):
         self.assertAlmostEqual(float(alpha.std()), float(real.std()), delta=0.03)
 
 
-class TestExitArrowShader(unittest.TestCase):
-    """Flèche de Fuite : le rouge du jeu devient vert, le contour gris ne bouge pas."""
-
-    def colour(self, *rgba):
-        screen = Offscreen(4, 4)
-        # Couleur du sprite passée par la couleur de dessin, texture absente = noir.
-        code = lua_shader('exit_arrow').replace('Texel(tex, uv)', 'vec4(1.0)').replace(
-            'vec4 effect(vec4 color,', 'uniform vec4 u_sprite;\nvec4 effect(vec4 unused,').replace(
-            '* color', '* u_sprite')
-        image = screen.render(screen.program(code), {'u_sprite': [v / 255 for v in rgba]})
-        return [round(v * 255) for v in image[1, 1]]
-
-    def test_rouge_devient_vert_gris_inchange(self):
-        # Couleurs réelles de move_direction_indicator (planche bs_ui du jeu).
-        self.assertEqual(self.colour(221, 34, 60, 255), [34, 221, 60, 255])
-        self.assertEqual(self.colour(170, 7, 49, 255), [7, 170, 49, 255])
-        for grey in ((218, 220, 214, 255), (142, 145, 141, 255)):
-            self.assertLessEqual(max(abs(a - b) for a, b in zip(self.colour(*grey), grey)), 3)
-        self.assertEqual(self.colour(0, 0, 0, 0)[3], 0, 'transparence gardee')
-
-    def test_code_tel_quel_accepte(self):
-        screen = Offscreen(4, 4)
-        code = lua_shader('exit_arrow')
-        self.assertIn('Texel(tex, uv)', code)
-        screen.program('#define Texel texture2D\n' + code)
-
-
 class TestUiTintShader(unittest.TestCase):
     """Interface verte : bleus et rouges du jeu (game.UI_COLORS) deviennent verts."""
 
@@ -419,6 +392,16 @@ class TestUiTintShader(unittest.TestCase):
         image = self.screen.render(self.program,
                                    {'u_pixel': [v / 255 for v in (*rgb, alpha)]})
         return [round(v * 255) for v in image[1, 1]]
+
+    def test_la_fleche_du_jeu_garde_son_rouge(self):
+        def seen(rect, rgb):
+            image = self.screen.render(self.program,
+                                       {'u_pixel': [v / 255 for v in (*rgb, 255)], 'dsKeep': rect})
+            return [round(v * 255) for v in image[1, 1]][:3]
+        whole, away = [-1.0, -1.0, 2.0, 2.0], [0.0, 0.0, 0.0, 0.0]
+        for red in ((221, 34, 60), (170, 7, 49)):
+            self.assertEqual(seen(whole, red), list(red))
+            self.assertNotEqual(seen(away, red), list(red))
 
     @staticmethod
     def luma(rgb):

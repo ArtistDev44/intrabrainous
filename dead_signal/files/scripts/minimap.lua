@@ -113,7 +113,7 @@ local function buildWalls(world)
 	local c = minimap.COLORS.wall
 	local r, g, b, a = c[1] / 255, c[2] / 255, c[3] / 255, c[4] / 255
 	for _, cell in ipairs(minimap.wallCells(indexes, stride, width, height)) do
-		data:setPixel(cell[1] + 1, cell[2] + 1, r, g, b, a)
+		data:setPixel(cell[1] + 1, cell[2] + 1, r, g, b, a) -- 0-1
 	end
 	release(state.image)
 	state.image = love.graphics.newImage(data)

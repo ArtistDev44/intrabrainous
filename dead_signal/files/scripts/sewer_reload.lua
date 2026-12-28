@@ -9,6 +9,7 @@
 -- Bande vide hors accalmie : rechargement automatique aussi. Plus rien du tout : une bande de
 -- secours, autant de fois qu'il le faut.
 local antidote = require('scripts/antidote')
+local world_layer = require('scripts/world_layer')
 local hud = require('scripts/hud')
 local sewer_gun = require('scripts/sewer_gun')
 local sewer_horde = require('scripts/sewer_horde')
@@ -28,7 +29,7 @@ reload.cfg = {
 	empty = 1.5,           -- s sans aucune cartouche avant la bande de secours
 	emergency = 300,
 }
-reload.PRIORITY = 5.7      -- au-dessus du noir (+5.5) et du rouge (+5.6) : visible de nuit aussi
+reload.PRIORITY = -0.35    -- avant la composition ; l'anneau marqué lumineux reste lisible de nuit
 
 local view = nil           -- { player, weapon } : le dessin du rechargement
 local renderObject
@@ -133,6 +134,7 @@ function reload.draw()
 		points[#points + 1] = y + math.sin(a) * 26
 	end
 	g.line(points)
+	world_layer.emissive(g, function(pen) pen.line(points) end)
 	g.setLineWidth(width or 1)
 	g.setColor(255, 255, 255, 255)
 	if shader then g.setShader(shader) end

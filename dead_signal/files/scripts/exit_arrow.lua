@@ -1,4 +1,4 @@
--- DEAD SIGNAL — flèche du mode Fuite : celle du jeu, pointée vers la sortie, en vert.
+-- DEAD SIGNAL — flèche du mode Fuite : celle du jeu, pointée vers la sortie.
 --
 -- Rien n'est dessiné ici. Le jeu montre la direction d'un objectif avec un élément
 -- d'interface, 'MovePositionIndicator' ; on en crée un de plus, dont le repère est la
@@ -12,34 +12,16 @@
 --     setSize(16, 16), game.addHUDElement. Aucune option du jeu ne coupe cette flèche.
 --   hud_controller.lua:22 : après une cinématique, le HUD appelle show() sur tous ses
 --     éléments ; canShow() (engine/gui.lua:1966) est la seule façon d'y échapper.
---   engine/gui.lua:2268 getSpriteBatch : les lots de sprites sont rangés dans
---     gui.spriteBatches[texture][profondeur], partagés par toute l'interface. Notre
---     élément a les siens, sinon la teinte gagnerait ses voisins. Ils restent inscrits
---     dans gui.spriteBatches : removeAllUIElements (ligne 471) les détruit avec le reste.
---   engine/spritebatchcontroller.lua:289 : un lot se dessine avec son shader, puis le
---     jeu remet celui par défaut.
 local exit_arrow = {}
 exit_arrow.__index = exit_arrow
 
 exit_arrow.CLASS = 'MovePositionIndicator'
 exit_arrow.SIZE = 16
-exit_arrow.KEY = 'ds_exit_arrow_'
 
--- Rouge et vert échangés : le côté rouge (221, 34, 60) devient vert (34, 221, 60), et
--- le contour, gris neutre, ne change pas.
-exit_arrow.SHADER_GLSL = [[
-vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)
-{
-	vec4 pixel = Texel(tex, uv) * color;
-	return vec4(pixel.g, pixel.r, pixel.b, pixel.a);
-}
-]]
-
---- @param deps { log, game, gui, love } : seul log est utile en jeu
+--- @param deps { log, game, gui } : seul log est utile en jeu
 function exit_arrow.new(deps)
 	return setmetatable({
-		deps = deps or {}, element = nil, target = nil, shader = nil,
-		muted = {}, batches = {}, failed = false,
+		deps = deps or {}, element = nil, target = nil, muted = {}, failed = false,
 	}, exit_arrow)
 end
 
@@ -47,33 +29,11 @@ function exit_arrow:log(message)
 	if self.deps.log then self.deps.log(message) end
 end
 
---- Teinte prête, ou nil : sans shader, la flèche garde le rouge du jeu.
-function exit_arrow:tint()
-	if self.shader == nil then
-		local ok, shader = pcall(function()
-			return (self.deps.love or love).graphics.newShader(exit_arrow.SHADER_GLSL)
-		end)
-		self.shader = ok and shader or false
-		if not self.shader then self:log('flèche de sortie en rouge : ' .. tostring(shader)) end
-	end
-	return self.shader or nil
-end
-
 function exit_arrow:create()
 	local guiAPI, gameAPI = self.deps.gui or gui, self.deps.game or game
 	local target = self.target
 	local element = guiAPI.create(exit_arrow.CLASS)
 	self.element = element
-	element.spriteBatches = self.batches
-	local updateSprites = element.updateSprites
-	element.updateSprites = function(...)
-		updateSprites(...)
-		local shader = self:tint()
-		for texture, byDepth in pairs(self.batches) do
-			guiAPI.spriteBatches[exit_arrow.KEY .. tostring(texture)] = byDepth
-			for _, batch in pairs(byDepth) do batch:setShader(shader) end
-		end
-	end
 	element:setHandler({
 		getPos = function() return target.x, target.y end,
 		getShowMarker = function() return false end, -- pas de cercle barré au sol

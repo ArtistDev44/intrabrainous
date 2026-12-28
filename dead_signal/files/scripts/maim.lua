@@ -22,7 +22,9 @@
 -- ignore sans le mod. Les membres au sol ne sont pas sauvegardés.
 local maim = {}
 
+local world_layer = require('scripts/world_layer')
 local config = require('scripts/config')
+local view_cull = require('scripts/view_cull')
 local log = require('scripts/log')
 local zombie_anim = require('scripts/zombie_anim')
 local settings = require('scripts/settings')
@@ -305,12 +307,23 @@ local function drawPiece(g, piece)
 		piece.rot + piece.spin * (1 - e), 1, 1, piece.pose.w / 2, piece.pose.h / 2)
 end
 
-local function drawLimbs()
+local function landed(piece) return clock - piece.born >= (cfg().flight or 0.3) end
+
+--- part : 'floor' (morceaux retombés), 'air' (en vol et giclées), nil : tout.
+local function drawLimbs(part)
 	local g = love.graphics
 	g.setColor(255, 255, 255, 255)
-	for _, limb in pairs(limbs) do drawPiece(g, limb) end
-	for _, shard in pairs(shards) do drawPiece(g, shard) end
-	for i = #sprays, 1, -1 do
+	-- les morceaux restent au sol toute la partie : ceux de l'écran seulement
+	local x0, y0, x1, y1 = view_cull.rect(96)
+	for _, limb in pairs(limbs) do
+		if (not part or landed(limb) == (part == 'floor')) and limb.x > x0 and limb.x < x1 and limb.y > y0
+			and limb.y < y1 then drawPiece(g, limb) end
+	end
+	for _, shard in pairs(shards) do
+		if (not part or landed(shard) == (part == 'floor')) and shard.x > x0 and shard.x < x1 and shard.y > y0
+			and shard.y < y1 then drawPiece(g, shard) end
+	end
+	for i = part == 'floor' and 0 or #sprays, 1, -1 do
 		local s = sprays[i]
 		local p = (clock - s.born) / SPRAY_LIFE
 		if p >= 1 then
@@ -322,18 +335,27 @@ local function drawLimbs()
 	g.setColor(255, 255, 255, 255) -- pas de getColor : il rend 0-1, setColor lit 0-255
 end
 
+local floorObject
+
 local function attachRender()
 	if not (priorityRenderer and priorityRenderer.add) then return end
-	renderObject = renderObject or { draw = function()
-		if renderObject.failed then return end
-		local ok, err = pcall(drawLimbs)
-		if not ok then
-			renderObject.failed = true
-			dlog('membres : ' .. tostring(err))
+	local function painter(part)
+		local object = {}
+		object.draw = function()
+			if object.failed then return end
+			local ok, err = pcall(drawLimbs, part)
+			if not ok then
+				object.failed = true
+				dlog('membres : ' .. tostring(err))
+			end
 		end
-	end }
+		return object
+	end
+	renderObject = renderObject or painter('air')
+	floorObject = floorObject or painter('floor')
 	local base = game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY) or 1000000
 	pcall(priorityRenderer.add, priorityRenderer, renderObject, base - 0.45) -- sans effet s'il y est déjà
+	pcall(priorityRenderer.add, priorityRenderer, floorObject, world_layer.BODY)
 end
 
 --- Un morceau qui tombe de (x, y) à (x + dx, y + dy), en pivotant d'un quart de radian ou deux.
@@ -583,6 +605,7 @@ end
 function maim.reset(deps)
 	if renderObject and priorityRenderer and priorityRenderer.remove then
 		pcall(priorityRenderer.remove, priorityRenderer, renderObject)
+		if floorObject then pcall(priorityRenderer.remove, priorityRenderer, floorObject) end
 	end
 	sheets, limbs, nextLimb, world, clock = {}, {}, 1, nil, 0
 	shards, nextShard, sprays = {}, 1, {}

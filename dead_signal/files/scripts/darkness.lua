@@ -116,6 +116,8 @@ darkness.SHADER_GLSL = [[
 	extern vec2 u_static;  // parasites des lunettes : dosage, temps
 	extern vec2 u_fan;     // angle du 1er rayon (relatif au regard), pas
 	extern float u_reach[DS_RAYS];
+	extern float u_glowOn;  // lueurs des champignons : 0 aucune
+	extern vec3 u_glow[8];  // centre monde, force
 
 	#ifdef PIXEL
 		vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords)
@@ -146,6 +148,12 @@ darkness.SHADER_GLSL = [[
 			float body = 1.0 - smoothstep(u_disc.x, u_disc.y, length(world - u_body));
 			float far = pow(clamp(dist / u_range.x, 0.0, 1.0), u_dim.z);
 			float light = mix(1.0, mix(u_dim.x, u_dim.y, far), u_dim.w);
+			if (u_glowOn > 0.0 && u_dim.w > 0.0 && seen > 0.0) { // épargnées du noir, jamais hors de vue
+				for (int k = 0; k < 8; k++) {
+					float at = 1.0 - smoothstep(5.0, 15.0, length(world - u_glow[k].xy));
+					light = mix(light, 1.0, at * u_glow[k].z);
+				}
+			}
 			if (u_static.x > 0.0) { // toujours plus sombre, jamais plus clair
 				vec2 cell = floor(screen_coords / 3.0) + floor(u_static.y * 12.0) * vec2(7.0, 3.0);
 				float grain = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
@@ -251,20 +259,20 @@ function darkness.new(deps)
 			if object and object.release then pcall(object.release, object) end
 		end
 		state.shaderRays = nil
-		state.staticSent = false
+		state.staticSent, state.glowSent = false, false
 	end
 
 	local function ensureGraphics(g)
 		if not state.quad then
 			local data = loveAPI().image.newImageData(1, 1)
-			data:setPixel(0, 0, 255, 255, 255, 255)
+			data:setPixel(0, 0, 1, 1, 1, 1) -- 0-1
 			state.quad = g.newImage(data)
 		end
 		if state.shader and state.shaderRays == state.options.rays then return end
 		local old = state.shader
 		state.shader = g.newShader(darkness.shaderSource(state.options.rays))
 		state.shaderRays = state.options.rays
-		state.staticSent = false
+		state.staticSent, state.glowSent = false, false
 		if old and old.release then pcall(old.release, old) end
 	end
 
@@ -421,6 +429,17 @@ function darkness.new(deps)
 		if state.static > 0 or state.staticSent then
 			send(s, 'u_static', state.static, state.staticTime)
 			state.staticSent = state.static > 0
+		end
+		local glows = state.glow
+		if glows or state.glowSent then
+			local n = glows and math.min(8, #glows) or 0
+			s:send('u_glowOn', n > 0 and 1 or 0)
+			if n > 0 then
+				local t = {}
+				for i = 1, 8 do t[i] = glows[i] or { 0, 0, 0 } end
+				s:send('u_glow', unpack(t))
+			end
+			state.glowSent = n > 0
 		end
 		s:send('u_reach', unpack(state.reach))
 	end
@@ -583,6 +602,11 @@ function darkness.new(deps)
 		state.flicker = finite(flicker) and math.max(0, math.min(1, flicker)) or 0
 	end
 
+	--- Lueurs à épargner (scripts/fungus_glow.lua) : liste de { x, y, force }, ou nil.
+	function api:setGlow(list)
+		state.glow = list and #list > 0 and list or nil
+	end
+
 	--- Voir a travers le noir, de 0 (masque normal) a 1 (plus aucun masque).
 	function api:setClarity(level)
 		state.clarity = finite(level) and math.max(0, math.min(1, level)) or 0
@@ -644,6 +668,7 @@ function darkness.new(deps)
 		state.dim, state.dimTarget, state.flicker = 0, 0, 0
 		state.static, state.staticTime = 0, 0
 		state.clarity = 0
+		state.glow = nil
 		state.elapsed = 0
 		forgetRays()
 		return true
@@ -679,6 +704,7 @@ function darkness.restore() return darkness.get():restore() end
 function darkness.tick(dt) return darkness.get():tick(dt) end
 function darkness.configure(options) return darkness.get():configure(options) end
 function darkness.setGoggles(on, flicker) return darkness.get():setGoggles(on, flicker) end
+function darkness.setGlow(list) return darkness.get():setGlow(list) end
 function darkness.setClarity(level) return darkness.get():setClarity(level) end
 function darkness.setStatic(level, still) return darkness.get():setStatic(level, still) end
 function darkness.inCutscene() return darkness.get():inCutscene() end

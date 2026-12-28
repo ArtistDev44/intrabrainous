@@ -823,7 +823,7 @@ class TestPlanchesLivrees(unittest.TestCase):
     def test_png_livres_vides(self):
         """Aucun pixel de zombie dans le mod, pas même une couleur cachée sous
         une transparence totale."""
-        for category in CATEGORIES + ('soldier',) + zs.BOSSES + zs.FUNGUS_SHEETS:
+        for category in CATEGORIES + ('soldier', 'elder') + zs.BOSSES + zs.FUNGUS_SHEETS:
             png = ZDIR / f'ds_zombie_{category}.png'
             with self.subTest(planche=png.name), Image.open(png) as img:
                 self.assertEqual((img.mode, img.size), ('RGBA', (510, 1273)))
@@ -833,7 +833,7 @@ class TestPlanchesLivrees(unittest.TestCase):
 
     def test_aucun_autre_fichier(self):
         self.assertEqual(sorted(p.name for p in ZDIR.iterdir()),
-                         sorted(f'ds_zombie_{c}{ext}' for c in CATEGORIES + ('soldier',) + zs.BOSSES + zs.FUNGUS_SHEETS
+                         sorted(f'ds_zombie_{c}{ext}' for c in CATEGORIES + ('soldier', 'elder') + zs.BOSSES + zs.FUNGUS_SHEETS
                                 for ext in ('.png', '.txt')))
 
     def test_planches_a_jour(self):

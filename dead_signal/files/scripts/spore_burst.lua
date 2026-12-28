@@ -10,6 +10,7 @@ local burst = {}
 local kit = require('scripts/fungus_kit')
 local blood = require('scripts/zombie_painter_data').BLOOD
 local log = require('scripts/log')
+local view_cull = require('scripts/view_cull')
 
 burst.GROUND_PRIORITY = 2.62 -- sur les champignons du sol (2,52), sous les objets et les corps
 burst.AIR_PRIORITY = 19.62   -- par-dessus les personnages
@@ -40,68 +41,35 @@ end
 -- Images peintes en mémoire
 -- ---------------------------------------------------------------------------
 
-local function newSheet(w, h, paint)
-	local data = engine().image.newImageData(w, h)
-	paint(function(x, y, c, alpha)
-		x, y = floor(x + 0.5), floor(y + 0.5)
-		if x >= 0 and y >= 0 and x < w and y < h then data:setPixel(x, y, c[1], c[2], c[3], alpha or 255) end
-	end)
-	local image = engine().graphics.newImage(data)
-	image:setFilter('nearest', 'nearest')
-	return image
-end
+local function newSheet(w, h, paint) return kit.image(engine(), w, h, paint) end
 
 local function mix(a, b, t)
 	return { floor(a[1] + (b[1] - a[1]) * t), floor(a[2] + (b[2] - a[2]) * t), floor(a[3] + (b[3] - a[3]) * t) }
 end
 
---- Grand chapeau vu de dessus, un bord déchiré : la chair et les lamelles y paraissent.
+--- Grand chapeau vu de dessus, un quartier arraché : les lamelles y paraissent.
 local function paintCap(set, tint)
-	local shadow, rim = kit.color('shadow', tint), kit.color('rim', tint)
-	local cap, pale = kit.color('cap', tint), kit.color('pale', tint)
-	for y = 0, 12 do
-		for x = 0, 12 do
-			local dx, dy = x - 6, y - 6
-			local d = sqrt(dx * dx + dy * dy)
-			local torn = dx > 1 and dy > -1 and dy < dx * 0.9 and d > 2.4
-			if d <= 5.6 and not torn then
-				local c = cap
-				if d > 4.5 then c = rim
-				elseif (dx + 2) ^ 2 + (dy + 2) ^ 2 < 6 then c = pale
-				elseif dx + dy > 3 then c = mix(cap, rim, 0.6) end
-				set(x, y, c)
-			elseif d <= 5.2 and torn then
-				set(x, y, (x + y) % 2 == 0 and pale or shadow)
-			end
+	local c = kit.tones(tint)
+	kit.dome(function(x, y, color, alpha)
+		local dx, dy = x - 5, y - 5
+		if dx > 1 and dy > -1 and dy < dx * 0.9 and dx * dx + dy * dy > 5 then
+			if (x + y) % 2 == 0 then set(x, y, c.pale) end
+			return
 		end
-	end
-	set(5, 5, rim) set(6, 6, shadow)
+		set(x, y, color, alpha)
+	end, c, 5, 5, 5)
+	set(5, 5, c.rim) set(6, 6, c.shadow)
 end
 
---- Polypore : une console en demi-lune, bandes de croissance et marge claire.
+--- Polypore arraché : la console de kit.shelf, la plaie encore mouillée de sang vert.
 local function paintShelf(set, tint)
-	local shadow, rim = kit.color('shadow', tint), kit.color('rim', tint)
-	local cap, pale = kit.color('cap', tint), kit.color('pale', tint)
-	for y = 0, 9 do
-		for x = 0, 14 do
-			local dx, dy = (x - 7) / 7, y / 8.6
-			local d = sqrt(dx * dx + dy * dy) + 0.05 * sin(x * 2.3)
-			if d <= 1 then
-				local c = d > 0.84 and pale or d > 0.66 and rim or d > 0.46 and cap
-					or d > 0.28 and mix(cap, rim, 0.5) or rim
-				set(x, y, c)
-			elseif d <= 1.14 then
-				set(x, y, shadow)
-			end
-		end
-	end
-	-- l'arrachement, encore mouillé de sang vert
-	for x = 4, 10 do set(x, 0, x % 3 == 0 and blood.fresh or blood.dark) end
+	kit.shelf(set, kit.tones(tint), 6, 0, 6, 5, tint)
+	for x = 3, 9 do set(x, 0, x % 3 == 0 and blood.fresh or blood.dark) end
 end
 
-local function paintStamp(set, shape, size, tint)
-	local mid = floor(size / 2)
-	kit.stamp(shape, mid, mid, function(x, y, key) set(x, y, kit.color(key, tint)) end)
+local function paintStamp(set, r, size, tint)
+	local mid = floor((size - 2) / 2)
+	kit.dome(set, kit.tones(tint), mid, mid, r)
 end
 
 --- Lambeau de chair gorgé de sang vert.
@@ -119,19 +87,19 @@ local function paintMat(set, seed)
 		for y = floor(cy - r), floor(cy + r) do
 			for x = floor(cx - r), floor(cx + r) do
 				local d = sqrt((x - cx) ^ 2 + (y - cy) ^ 2) / r
-				if d <= 1 and (d < 0.6 or rng() > (holes or 0.45)) then set(x, y, color, alpha) end
+				if d <= 1 and rng() > (holes or 0.45) then set(x, y, color, alpha) end
 			end
 		end
 	end
 	local mid = MAT / 2
+	-- moisissure éparse et éclaboussures en gouttes : aucune flaque
 	for _ = 1, 26 do
 		local a, d = rng(0, 2 * PI), rng() ^ 0.8 * 30
-		blot(mid + cos(a) * d, mid + sin(a) * d, rng(3, 9), mix(kit.color('shadow'), blood.dark, rng()), 150, 0.55)
+		blot(mid + cos(a) * d, mid + sin(a) * d, rng(3, 8), mix(kit.color('shadow'), blood.dark, rng()), 170, 0.8)
 	end
-	for _ = 1, 9 do
-		local a, d = rng(0, 2 * PI), rng() * 24
-		blot(mid + cos(a) * d, mid + sin(a) * d, rng(3, 8), blood.dark, 215)
-		blot(mid + cos(a) * d * 1.1, mid + sin(a) * d * 1.1, rng(1.5, 3.5), blood.fresh, 215)
+	for _ = 1, 26 do
+		local a, d = rng(0, 2 * PI), rng() * 30
+		blot(mid + cos(a) * d, mid + sin(a) * d, rng(0.8, 2.2), rng() < 0.4 and blood.fresh or blood.dark, 220, 0.25)
 	end
 	for _ = 1, 40 do -- gouttes au loin
 		local a, d = rng(0, 2 * PI), rng(28, 56)
@@ -157,36 +125,23 @@ local function paintMat(set, seed)
 		local a, d = rng(0, 2 * PI), rng() ^ 1.4 * 36
 		set(mid + cos(a) * d, mid + sin(a) * d, rng() < 0.3 and pale or thread, floor(rng(130, 220)))
 	end
-	for _ = 1, 14 do
-		local a, d = rng(0, 2 * PI), rng(8, 34)
-		local x, y = floor(mid + cos(a) * d), floor(mid + sin(a) * d)
-		kit.stamp(rng() < 0.25 and 'mid' or 'bud', x, y, function(px, py, key) set(px, py, kit.color(key, 2)) end)
+	local tones = { kit.tones(1), kit.tones(2) }
+	local function int(a, b) return floor(rng(a, b + 0.999)) end
+	for _ = 1, 3 do -- alvéoles au cœur
+		local a, d = rng(0, 2 * PI), rng(3, 18)
+		kit.hollow(set, tones[1], floor(mid + cos(a) * d), floor(mid + sin(a) * d), int(2, 3))
+	end
+	for _ = 1, 22 do -- petits chapeaux repoussés
+		local a, d = rng(0, 2 * PI), rng(4, 38)
+		kit.dome(set, tones[rng() < 0.3 and 2 or 1], floor(mid + cos(a) * d), floor(mid + sin(a) * d),
+			d < 24 and int(2, 3) or int(1, 2))
 	end
 end
 
---- Bouffée de spores : un grain serré au cœur, qui s'effiloche au bord. Trois paliers
--- d'opacité, sans dégradé lisse.
+--- Bouffée de spores : des grains seulement (kit.grain), qu'on voit un à un.
 local function paintPuff(set, seed)
-	local rng = seeded(seed)
-	local lumps = { { PUFF / 2, PUFF / 2, 11 } }
-	for i = 1, 11 do
-		local a = i / 11 * 2 * PI + rng(-0.3, 0.3)
-		local d = rng(6, 11)
-		lumps[#lumps + 1] = { PUFF / 2 + cos(a) * d, PUFF / 2 + sin(a) * d, rng(2.5, 5.5) }
-	end
 	local white = { 255, 255, 255 }
-	for y = 0, PUFF - 1 do
-		for x = 0, PUFF - 1 do
-			local best = 0
-			for _, l in ipairs(lumps) do
-				best = max(best, 1 - sqrt((x - l[1]) ^ 2 + (y - l[2]) ^ 2) / l[3])
-			end
-			local grain = rng()
-			if best > 0.45 then set(x, y, white, grain < 0.12 and 250 or 185)
-			elseif best > 0.22 then set(x, y, white, grain < 0.25 and 200 or 120)
-			elseif best > 0 and grain < 0.3 + best * 1.8 then set(x, y, white, 75) end
-		end
-	end
+	kit.grain(function(x, y, alpha) set(x, y, white, alpha) end, PUFF, seed, 0.3)
 end
 
 local function buildImages()
@@ -198,9 +153,9 @@ local function buildImages()
 		local p = {
 			giant = newSheet(13, 13, function(set) paintCap(set, tint) end),
 			shelf = newSheet(15, 10, function(set) paintShelf(set, tint) end),
-			big = newSheet(9, 9, function(set) paintStamp(set, 'big', 8, tint) end),
-			mid = newSheet(7, 7, function(set) paintStamp(set, 'mid', 6, tint) end),
-			bud = newSheet(5, 5, function(set) paintStamp(set, 'bud', 4, tint) end),
+			big = newSheet(9, 9, function(set) paintStamp(set, 3, 9, tint) end),
+			mid = newSheet(7, 7, function(set) paintStamp(set, 2, 7, tint) end),
+			bud = newSheet(5, 5, function(set) paintStamp(set, 1, 5, tint) end),
 			shred = newSheet(6, 5, paintShred),
 		}
 		images.pieces[tint] = p
@@ -301,9 +256,16 @@ local function drawPiece(g, images, p, x, y, lift, rot)
 end
 
 --- Sol : tapis qui s'étale, morceaux retombés.
+--- Restes d'un explosif à l'écran ? Morceaux, nuage et grains tiennent dans 2 rayons.
+local function shown(site, x0, y0, x1, y1)
+	return site.x > x0 and site.x < x1 and site.y > y0 and site.y < y1
+end
+
 function burst.drawGround(g)
 	local images = buildImages()
+	local x0, y0, x1, y1 = view_cull.rect(burst.RADIUS * 2, deps.camera)
 	for _, site in ipairs(state.sites) do
+		if shown(site, x0, y0, x1, y1) then
 		local age = state.clock - site.born
 		local spread = 0.3 + 0.7 * easeOut(min(1, age / 0.35))
 		g.setColor(255, 255, 255, 255)
@@ -311,6 +273,7 @@ function burst.drawGround(g)
 		for _, p in ipairs(site.pieces) do
 			local x, y, lift, rot = place(site, p, age)
 			if age >= p.air then drawPiece(g, images, p, x, y, lift, rot) end
+		end
 		end
 	end
 end
@@ -320,7 +283,9 @@ function burst.drawAir(g)
 	local images = buildImages()
 	local pale, cap = kit.color('pale'), kit.color('cap')
 	local light, deep = mix(pale, { 255, 250, 225 }, 0.4), mix(cap, pale, 0.35)
+	local x0, y0, x1, y1 = view_cull.rect(burst.RADIUS * 2, deps.camera)
 	for _, site in ipairs(state.sites) do
+		if shown(site, x0, y0, x1, y1) then
 		local age = state.clock - site.born
 		if age < burst.CLOUD_TIME * 1.2 then
 			if age < 0.25 then
@@ -336,7 +301,7 @@ function burst.drawAir(g)
 					local angle = puff.swirl * age * 0.4
 					local dx = puff.dx * cos(angle) - puff.dy * sin(angle)
 					local dy = puff.dx * sin(angle) + puff.dy * cos(angle)
-					local alpha = 98 * min(1, age / 0.06) * (1 - t) ^ 1.3
+					local alpha = 210 * min(1, age / 0.06) * (1 - t) ^ 1.3
 					local c = mix(deep, light, puff.tone)
 					g.setColor(c[1], c[2], c[3], alpha)
 					local scale = puff.size * (0.45 + 0.75 * easeOut(t))
@@ -357,6 +322,7 @@ function burst.drawAir(g)
 		end
 		for _, p in ipairs(site.pieces) do
 			if age < p.air then drawPiece(g, images, p, place(site, p, age)) end
+		end
 		end
 	end
 end
