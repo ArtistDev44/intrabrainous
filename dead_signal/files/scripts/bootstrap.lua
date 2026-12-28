@@ -38,14 +38,17 @@ local STORY_MAP_ID = 'antidote'
 local MAP_CATEGORY_ID = 'ds_zombie'
 -- Cases cochées d'avance quand le joueur choisit une de nos cartes ; il peut les décocher.
 local CHECKED = {
-	[MAP_ID] = { 'zombie', 'waves', 'scavenge' },
-	[MAP_USINE_ID] = { 'zombie', 'waves', 'scavenge' },
-	[STORY_MAP_ID] = { 'zombie', 'night' },
+	[MAP_ID] = { 'zombie', 'waves', 'scavenge', 'infection', 'rising' },
+	[MAP_USINE_ID] = { 'zombie', 'waves', 'scavenge', 'infection', 'rising' },
+	[STORY_MAP_ID] = { 'zombie', 'night', 'infection', 'rising' },
 }
 -- Cartes de la campagne SOURDINE livrées, enregistrées par main.lua (scripts/sourdine_campaign.lua).
 local SOURDINE_MAPS = { 'sourdine_1', 'sourdine_2', 'sourdine_3' }
 local IS_SOURDINE = {}
-for _, id in ipairs(SOURDINE_MAPS) do IS_SOURDINE[id], CHECKED[id] = true, { 'zombie' } end
+for _, id in ipairs(SOURDINE_MAPS) do IS_SOURDINE[id], CHECKED[id] = true, { 'zombie', 'infection', 'rising' } end
+
+-- Cochées d'avance pour tout niveau ou campagne choisi quand le mode zombie du menu est allumé.
+local ZOMBIE_MODE_CHECKED = { 'infection', 'rising' }
 
 --- Cree une instance independante (utile pour les tests avec mocks).
 -- Les dependances sont injectables ; en jeu elles viennent de MODENV.
@@ -616,9 +619,18 @@ function bootstrap.new(deps)
 		local ours = state.checked or {}
 		state.checked, state.menuMap = {}, mapChosen and choice or nil
 		if choice == nil then return end
+		state.unchecking = true -- nos propres retraits ne sont pas un refus du joueur
 		for _, mutator in ipairs(ours) do gameAPI.removeDesiredDifficultyMutator(mutator) end
+		state.unchecking = false
 		local wanted = {}
 		for _, id in ipairs(mapChosen and CHECKED[choice] or {}) do wanted[#wanted + 1] = id end
+		-- Ailleurs, en mode zombie : ce que le joueur a décoché ne revient pas (le jeu
+		-- rechoisit la campagne au lancement).
+		if state.extension and not (mapChosen and CHECKED[choice]) then
+			for _, id in ipairs(ZOMBIE_MODE_CHECKED) do
+				if not (state.refused or {})[id] then wanted[#wanted + 1] = id end
+			end
+		end
 		-- Chapitre de SOURDINE terminé : ses modificateurs sont cochés, et peuvent se décocher.
 		if mapChosen and IS_SOURDINE[choice] then
 			local ok, list = pcall(function()
@@ -637,6 +649,12 @@ function bootstrap.new(deps)
 	--- « Ravitaillement éloigné » coché d'avance rallumerait Vagues à lui seul : quand le
 	-- joueur décoche Vagues, on retire aussi notre case. La sienne, cochée à la main, reste.
 	local function onMutatorChanged(mutator)
+		for _, id in ipairs(ZOMBIE_MODE_CHECKED) do
+			if not state.unchecking and mutator == state.mutators[id] then
+				state.refused = state.refused or {}
+				state.refused[id] = not gameAPI.hasDesiredDifficultyMutator(mutator) or nil
+			end
+		end
 		if mutator ~= state.mutators.waves or gameAPI.hasDesiredDifficultyMutator(mutator) then return end
 		for index, ours in ipairs(state.checked or {}) do
 			if ours == state.mutators.scavenge then

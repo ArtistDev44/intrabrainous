@@ -9,6 +9,8 @@ _G.love = { timer = { getTime = function() return 1000 end } }
 local exploder = require('scripts/exploder')
 local death_effects = require('scripts/death_effects')
 local config = require('scripts/config')
+-- valeurs de base : le facteur de dégâts des zombies est testé à part (test_zombie_damage.lua)
+config.zombieDamageFactor = 1
 local controller = require('scripts/controller')
 local audio_director = require('scripts/audio_director')
 local global_mode = require('scripts/global_mode')

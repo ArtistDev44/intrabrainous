@@ -4,6 +4,10 @@ package.path = package.path .. ';../../files/?.lua;./?.lua'
 local T = require('test_harness')
 local controller = require('scripts/controller')
 local config = require('scripts/config')
+-- zombies posés près du joueur : leur silence de proximité est testé à part (test_zombie_damage.lua)
+config.audio.voiceHush = nil
+-- valeurs de base : le facteur de dégâts des zombies est testé à part (test_zombie_damage.lua)
+config.zombieDamageFactor = 1
 local ammo_economy = require('scripts/ammo_economy')
 local supply_drops = require('scripts/supply_drops')
 local hud = require('scripts/hud')

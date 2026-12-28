@@ -137,13 +137,17 @@ T.test('portes exclues : carte, garage, scellée, verrou, clé, histoire, indest
 		'door_inoperable', 'hideout_door' }) do
 		T.assertFalse(barricade.isEligible(newDoor({ class = class })), class)
 	end
-	for _, field in ipairs({ 'key', 'interactDialogue', 'unbreakable' }) do
-		local door = newDoor({ [field] = true })
-		local z = newZombie(door)
-		run(1, { z })
-		T.assertTrue(z.actor.held, field .. ' : jamais ouverte')
-		run(60, { z })
-		T.assertEqual(door.bashes, 0, field .. ' : ne cède pas')
+	-- plus sûre, plus longue à défoncer, mais elle finit par céder
+	local times = {}
+	for i, props in ipairs({ {}, { key = 'office' }, { unbreakable = true } }) do
+		newEnv()
+		local door = newDoor(props)
+		times[i] = timeToYield(door, { newZombie(door, 'tank') })
+		T.assertTrue(times[i] ~= nil, 'cède')
+	end
+	T.assertTrue(times[1] < times[2] and times[2] < times[3], 'selon la sécurité')
+	for _, class in ipairs({ 'door_elevator', 'door_inoperable', 'hideout_door' }) do
+		T.assertEqual(barricade.security(barricade.DEFAULTS, newDoor({ class = class })), nil, class)
 	end
 end)
 
@@ -715,21 +719,17 @@ T.test('missions de campagne : au repos aucune porte, ouverte ni frappée', func
 	T.assertTrue(z.actor.held and z.actor.hits > 0, 'ailleurs : il la frappe')
 end)
 
-T.test('porte verrouillée : frappée sans fin, elle ne cède ni n\'est rendue au jeu', function()
-	for _, category in ipairs({ 'tank', 'screamer' }) do
+T.test('porte verrouillée : un tank la force, un zombie ordinaire met bien plus longtemps', function()
+	local times = {}
+	for i, category in ipairs({ 'tank', 'normal' }) do
 		newEnv()
 		local door = newDoor({ locked = true })
-		local z = newZombie(door, category)
-		run(60, { z })
-		T.assertTrue(z.actor.held, category .. ' : retenu')
-		T.assertTrue(z.actor.hits > 30, category .. ' : il frappe toujours, ' .. z.actor.hits)
-		T.assertEqual(door.bashes, 0)
-		T.assertFalse(door.opened)
-		T.assertEqual(env.module:getState().releases, 0)
-		T.assertTrue(env.module:isHolding(z.actor))
-		door.locked = false -- la scène ouvre la route : la porte redevient ordinaire
-		if category == 'tank' then T.assertTrue(timeToYield(door, { z }) ~= nil) end
+		door.setLocked = function(self, value) self.locked = value end
+		times[i] = timeToYield(door, { newZombie(door, category) })
+		T.assertTrue(times[i] ~= nil, category .. ' : elle cède')
+		T.assertFalse(door.locked, category .. ' : verrou sauté')
 	end
+	T.assertTrue(times[1] < times[2], 'le tank va plus vite')
 end)
 
 local function withState(z, id)
@@ -801,13 +801,22 @@ T.test('porte visée : le contrôleur y envoie le zombie, pas vers le joueur', f
 	T.assertEqual(sent[1], 80)
 end)
 
-T.test('porte à carte : frappée sans céder', function()
+T.test('porte à carte : elle cède, plus tard qu\'une porte verrouillée ; garage : ouvert', function()
+	local times = {}
+	for i, props in ipairs({ { locked = true }, { class = 'keycard_door' } }) do
+		newEnv()
+		local door = newDoor(props)
+		door.setLocked = function(self, value) self.locked = value end
+		times[i] = timeToYield(door, { newZombie(door, 'tank') })
+		T.assertTrue(times[i] ~= nil)
+	end
+	T.assertTrue(times[1] < times[2])
 	newEnv()
-	local door = newDoor({ class = 'keycard_door' })
-	local z = newZombie(door, 'tank')
-	run(20, { z })
-	T.assertTrue(z.actor.held and z.actor.hits > 10)
-	T.assertEqual(door.bashes, 0)
+	local garage = newDoor({ class = 'door_garage' })
+	garage.makeOpened = function(self) self.opened = true end
+	local z = newZombie(garage, 'tank')
+	run(30, { z })
+	T.assertTrue(garage.opened, 'garage forcé')
 end)
 
 T.test('doute : il frappe jusqu\'à ce qu\'elle cède, dans les deux modes et sans chemin', function()

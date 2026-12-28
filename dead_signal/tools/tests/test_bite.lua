@@ -25,6 +25,8 @@ package.loaded['scripts/zombie_anim'] = {
 	end,
 }
 local config = require('scripts/config')
+-- valeurs de base : le facteur de dégâts des zombies est testé à part (test_zombie_damage.lua)
+config.zombieDamageFactor = 1
 local cfg = config.bite
 local bite = require('scripts/bite')
 

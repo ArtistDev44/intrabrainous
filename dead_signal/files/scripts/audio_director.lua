@@ -596,6 +596,13 @@ function audio_director.gainAt(distance, near, reach)
 	return ((reach - distance) / (reach - near)) ^ (config.audio.voiceCurve or 1)
 end
 
+--- Part d'un grognement gardée à cette distance du joueur : rien de près, tout de loin.
+function audio_director.hushAt(distance)
+	local hush = config.audio.voiceHush
+	if not hush then return 1 end
+	return math.max(0, math.min(1, (distance - hush.quiet) / math.max(1, hush.full - hush.quiet)))
+end
+
 --- Un mur ou une porte fermée sépare-t-il le joueur du son ? Même rayon que le
 -- cône de vue (darkness.lua) : fenêtres et murets laissent passer. Au moindre
 -- doute, non : un son n'est jamais étouffé par erreur.
@@ -616,6 +623,9 @@ local function loudness(voice, lx, ly)
 	if lx and voice.x then
 		gain = gain * audio_director.gainAt(
 			math.sqrt((voice.x - lx) ^ 2 + (voice.y - ly) ^ 2), voice.spec.near, voice.spec.reach)
+	end
+	if voice.hush and lx and voice.x then
+		gain = gain * audio_director.hushAt(math.sqrt((voice.x - lx) ^ 2 + (voice.y - ly) ^ 2))
 	end
 	return gain * (1 - voice.wall * (1 - ((config.audio.wall or {}).volume or 1)))
 end
@@ -742,7 +752,7 @@ end
 --   - sound:play(name) — non positionnel (engine/soundchannel.lua:288).
 -- volumeMult : facteur de volume de cette lecture (5e argument de playWorld).
 -- 'busy' : trop de voix plus proches ; le zombie peut retenter bientot.
-function audio_director.play(name, x, y, parent, volumeMult)
+function audio_director.play(name, x, y, parent, volumeMult, hush)
 	local target = audio_director.pickVariant(name)
 	if not audio_director.isLoaded(target) then
 		-- une ligne par son : un refus se répète à chaque frame
@@ -755,7 +765,7 @@ function audio_director.play(name, x, y, parent, volumeMult)
 	local volume = volumeMult
 	if spec and ((x and y) or parent) then
 		voice = { spec = spec, actor = parent, owner = parent, x = x, y = y, mult = volumeMult or 1,
-			wall = 0, wallTimer = (config.audio.wall or {}).interval or 0.2 }
+			hush = hush, wall = 0, wallTimer = (config.audio.wall or {}).interval or 0.2 }
 		local lx, ly = listener()
 		voice.blocked = lx and x and behindWall(lx, ly, x, y) or false
 		voice.wall = voice.blocked and 1 or 0
@@ -808,13 +818,13 @@ end
 -- puis sur une lecture non positionnelle si actor est nil. Le controller
 -- utilise ce helper pour les voix, les deplacements et les morts de zombies.
 -- Hors de portee, rien n'est joue (voir VOICE_COPIES).
-function audio_director.playAt(name, actor, volumeMult)
+function audio_director.playAt(name, actor, volumeMult, hush)
 	local x, y = nil, nil
 	if actor then
 		if not audio_director.audibleDistance(name, actor) then return true, nil, false end
 		x, y = centerOf(actor)
 	end
-	return audio_director.play(name, x, y, actor, volumeMult)
+	return audio_director.play(name, x, y, actor, volumeMult, hush)
 end
 
 --- Coupe en fondu les sons d'un genre joués par un acteur : le cri d'un

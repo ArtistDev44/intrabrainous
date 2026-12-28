@@ -110,7 +110,7 @@ T.test('enregistrement Tank : volume audible et boucle non spatialisee', functio
 	local tank = defs.ds_ambience_tank
 	T.assertTrue(tank ~= nil, 'ds_ambience_tank non enregistre')
 	T.assertEqual(tank.volume, config.audio.tankLayerVolume)
-	T.assertTrue(tank.volume > 0, 'la couche Tank doit etre audible')
+	T.assertEqual(tank.volume, 0, 'le tank approche sans bruit')
 	T.assertEqual(tank.looping, true)
 	T.assertEqual(tank.noSpatial, true)
 	T.assertEqual(tank.volumeType, 'music')

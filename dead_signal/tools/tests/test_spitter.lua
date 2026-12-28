@@ -2,6 +2,8 @@
 package.path = package.path .. ';../../files/?.lua;./?.lua'
 
 local T = require('test_harness')
+-- valeurs de base : le facteur de dégâts des zombies est testé à part (test_zombie_damage.lua)
+require('scripts/config').zombieDamageFactor = 1
 local spitter = require('scripts/spitter')
 
 local DT = 1 / 60

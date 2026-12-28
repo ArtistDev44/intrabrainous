@@ -231,6 +231,12 @@ fermé, la sortie peut demander d'escalader un mur ou d'enfoncer une porte. Sur 
 cartes, aucune sortie n'est atteignable au début : un message le dit et la recherche
 continue. Réglages : `config.escape`, étapes dans `config.escape.steps` (`max = 0` : aucune).
 
+Sur les cartes du mod, **Infection** et **Morts qui se relèvent** sont cochés d'avance, comme
+sur tout niveau choisi quand le mode zombie du menu est allumé. Ils se décochent.
+
+Les zombies font **deux fois plus mal** dans toutes les difficultés : coups, crachats,
+explosions, morsures et boss (`config.zombieDamageFactor`).
+
 ### Le mutator Infection
 
 On n'est pas infecté à la première griffure. Chaque coup contamine (griffure 9 points, tank
@@ -366,9 +372,20 @@ planche, trois par porte. Vous récupérez les planches si vous rouvrez la porte
 - À plusieurs, chaque coup porte plus fort : +25 % par autre zombie à la porte, même s'il pousse
   derrière, jusqu'au double à cinq. Les durées ci-dessus supposent qu'ils touchent tous la porte.
 - 4 planches au départ, 8 au plus. Puis 2 par vague, ou une tous les 6 zombies tués sans Waves.
-- Une porte cède au plus tard après 40 s : aucun zombie ne reste coincé.
+- Une porte ordinaire cède au plus tard après 40 s : aucun zombie ne reste coincé.
 - Un hurleur seul ne frappe que faiblement les portes sans planche.
-- Les portes verrouillées, à clé, à carte, coulissantes ou de garage ne changent pas.
+- Les portes sûres cèdent aussi, plus lentement (`config.barricade.security`, résistance et
+  délai maximal) : coulissante ×2, verrou ou clé ×2,5, carte ×3,5, garage ×4, indestructible
+  pour le joueur ×5. Un zombie qui frappe fort (tank) les force bien plus vite. On n'y cloue
+  pas de planches.
+- Les fausses portes (hors service), les ascenseurs et la porte de la planque restent fermés.
+
+### Bruit et rampants
+
+Les infectés se taisent en approchant : leurs grognements s'entendent de loin et s'éteignent
+près de vous (`config.audio.voiceHush`), où il ne reste que leurs pas, deux fois plus discrets
+(`config.audio.footstepFactor`). Les cris d'attaque et les signaux de danger restent.
+Un rampant se touche sur toute la longueur de son corps.
 - Les planches ne sont pas enregistrées dans les sauvegardes.
 
 Réglages : `config.barricade`.

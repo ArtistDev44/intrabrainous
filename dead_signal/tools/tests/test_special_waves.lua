@@ -9,6 +9,8 @@ _G.game = { EVENTS = { MAP_LOADED = 'map', FINISHED_LOAD = 'finished',
 	RESET_STARTED = 'reset', RESET_FINISHED = 'reset_end' } }
 
 local config = require('scripts/config')
+-- zombies posés près du joueur : leur silence de proximité est testé à part (test_zombie_damage.lua)
+config.audio.voiceHush = nil
 local wave_director = require('scripts/wave_director')
 local special_waves = require('scripts/special_waves')
 local ambient_overlay = require('scripts/ambient_overlay')

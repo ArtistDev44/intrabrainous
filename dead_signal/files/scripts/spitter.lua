@@ -56,6 +56,7 @@
 --     balles vanilla : +0.1) : il garde sa couleur acide sous vision nocturne et
 --     reste sous les nuages (+8) et le noir (+9). priorityRenderer:draw parcourt une borne FIGÉE (src 66) :
 --     ne jamais ajouter ni retirer d'objet pendant un dessin.
+local config = require('scripts/config')
 local spitter = {}
 
 local log = require('scripts/log')
@@ -221,7 +222,8 @@ function spitter.new(cfg, deps)
 		local difficulty = gameAPI and gameAPI.difficulty or {}
 		local maxHealth = try(player, 'getMaxHealth')
 		if not finite(maxHealth) or maxHealth <= 0 then maxHealth = 100 end
-		local damage = spitter.damageFor(maxHealth, cfg.damagePercent, shot.damageMult,
+		local damage = spitter.damageFor(maxHealth, cfg.damagePercent,
+			(shot.damageMult or 1) * (config.zombieDamageFactor or 1),
 			difficulty.realPlayerDamage or difficulty.damageMult)
 		if damage <= 0 then return 0 end
 		-- Direction de l'impact, comme onHitMelee. Seul getPos est lu : le point

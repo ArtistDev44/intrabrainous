@@ -33,6 +33,7 @@ local darkness = require('scripts/darkness')
 local nvg_battery = require('scripts/nvg_battery')
 local spitter = require('scripts/spitter')
 local body_guard = require('scripts/body_guard')
+local crawl_hitbox = require('scripts/crawl_hitbox')
 local frame_probe = require('scripts/frame_probe')
 local exploder = require('scripts/exploder')
 local barricade = require('scripts/barricade')
@@ -1562,6 +1563,15 @@ end
 -- avec le zombie comme parent pour que la source 3D suive ses deplacements.
 -- Anti-spam : cooldown de 4 s par instance (love.timer.getTime).
 function controller:applyZombieVoice(npc, category)
+	-- pas feutrés (actor.playFootstep lit ces champs sur l'instance)
+	local steps = config.audio and config.audio.footstepFactor
+	if steps and not npc.__dsSoftSteps then
+		npc.__dsSoftSteps = true
+		for _, field in ipairs({ 'footstepSoundMultiplierActor', 'minimumFootstepSoundVolume',
+			'maxFootstepSoundVolume' }) do
+			if type(npc[field]) == 'number' then npc[field] = npc[field] * steps end
+		end
+	end
 	local soundName = groanSound(category)
 	local lastGroan = -10
 	local owner = self
@@ -1569,7 +1579,7 @@ function controller:applyZombieVoice(npc, category)
 		local now = owner.gameTime or 0
 		if now - lastGroan >= 4 and not special_waves.isSilent(owner) then
 			lastGroan = now
-			audio_director.playAt(soundName, self)
+			audio_director.playAt(soundName, self, nil, true)
 		end
 		return nil
 	end
@@ -1660,7 +1670,7 @@ local MOVE_SOUND = {
 }
 
 local function playAtActor(soundName, npc)
-	audio_director.playAt(soundName, npc)
+	audio_director.playAt(soundName, npc, config.audio and config.audio.footstepFactor)
 end
 
 --- Grognements : chaque zombie a son propre rythme, tiré au hasard, et sa voix
@@ -1688,7 +1698,8 @@ function controller:updateVoices(dt)
 			z.voiceTimer = (z.voiceTimer or delay(z) * math.random()) - dt
 			if open and z.voiceTimer <= 0 then
 				local distance = audio_director.audibleDistance(groanSound(z.category), z.actor)
-				if not distance then
+				-- trop près : il se tait, sans prendre le tour d'un zombie lointain
+				if not distance or cfg.voiceHush and distance <= cfg.voiceHush.quiet then
 					z.voiceTimer = delay(z)
 				elseif distance < bestDistance then
 					best, bestDistance = z, distance
@@ -1699,7 +1710,7 @@ function controller:updateVoices(dt)
 	if not best then return end
 	self.voiceGate = cfg.voiceGap or 0
 	local _, _, _, refused = audio_director.playAt(groanSound(best.category), best.actor,
-		self:isDormantZombie(best) and cfg.calmVoiceVolume or nil)
+		self:isDormantZombie(best) and cfg.calmVoiceVolume or nil, true)
 	-- Trop de voix plus proches : il garde son tour.
 	if refused ~= 'busy' then best.voiceTimer = delay(best) end
 end
@@ -2369,6 +2380,7 @@ function controller:applyZombieStats(npc, category, wave, z)
 			if ok and v and v > 0 then playerMax = v end
 		end
 		local dmg = playerMax * damagePercent * waveDamageMult * difficultyDamageMult
+			* (config.zombieDamageFactor or 1)
 		npc.__dsFullDamage = math.max(1, math.floor(dmg + 0.5))
 		npc.meleeDamage = math.max(1, math.floor(dmg * maim.damageFactor(npc) + 0.5))
 	end)
@@ -3310,6 +3322,13 @@ function controller:update(dt)
 	zombie_anim.update(self, dt) -- poses, annonces et élan avant le coup
 	feast.update(self, dt) -- infectés penchés sur un corps
 	maim.update(self, dt) -- démembrements et rampants
+	if love and love.physics then
+		local boxed, why = pcall(crawl_hitbox.update, dt, self.zombies, love.physics)
+		if not boxed and not self.crawlBoxFailed then
+			self.crawlBoxFailed = true
+			dlog('zone des rampants : ' .. tostring(why))
+		end
+	end
 	local hudOk, hudErr = pcall(self.updateHud, self, dt)
 	if not hudOk then dlog('hud contextuel ERREUR: ' .. tostring(hudErr)) end
 	-- Temps de jeu accumulé depuis les dt moteur : dt=0 en pause ne fait avancer
@@ -3906,6 +3925,7 @@ function controller:teardownMode()
 	window_vault.reset() -- personne ne reste en plein saut
 	zombie_anim.reset() -- rend aux zombies leur dessin et leur coup
 	maim.reset()
+	crawl_hitbox.reset()
 	if lighting.softenGlare then lighting.softenGlare(nil) end
 	pcall(zombie_props.stop) -- avant world:reset : textures et objets rendus
 	ending.stop()

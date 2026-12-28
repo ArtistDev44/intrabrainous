@@ -55,6 +55,7 @@
 --     comparer actor.state à ces deux objets suffit, sans rien instancier.
 --   IMMOBILISER, ORIENTER, RAYCAST, RENDU : mêmes appels que scripts/spitter.lua,
 --     où ils sont justifiés.
+local config = require('scripts/config')
 local exploder = {}
 
 local log = require('scripts/log')
@@ -139,12 +140,13 @@ end
 
 --- Dégâts au joueur : part de sa santé max, dégressive et plafonnée.
 -- @param already dégâts déjà reçus d'explosifs dans la fenêtre burstWindow
-function exploder.playerDamage(cfg, maxHealth, distance, mult, already)
+function exploder.playerDamage(cfg, maxHealth, distance, mult, already, factor)
+	factor = factor or 1
 	if not finite(maxHealth) or maxHealth <= 0 then maxHealth = 100 end
 	local share = cfg.playerEdgePercent + (cfg.playerPercent - cfg.playerEdgePercent)
 		* exploder.falloff(distance, cfg.fullRadius, cfg.radius)
-	share = math.min(share * (finite(mult) and mult or 1), cfg.playerCap)
-	local left = math.max(0, cfg.burstCap * maxHealth - (already or 0))
+	share = math.min(share * (finite(mult) and mult or 1), cfg.playerCap) * factor
+	local left = math.max(0, cfg.burstCap * factor * maxHealth - (already or 0))
 	return math.floor(math.min(share * maxHealth, left) + 0.5)
 end
 
@@ -246,7 +248,7 @@ function exploder.new(cfg, deps)
 			local amount = exploder.playerDamage(cfg, try(target, 'getMaxHealth'), distance,
 				(tonumber(context.damageMult) or 1)
 					* (difficulty.realPlayerDamage or difficulty.damageMult or 1),
-				recentPlayerDamage())
+				recentPlayerDamage(), config.zombieDamageFactor)
 			if amount <= 0 then return false end
 			state.playerHits[#state.playerHits + 1] = { time = state.time, amount = amount }
 			-- playerActor:onHitExplosion (src 5113) remultiplie par damageMult : sans

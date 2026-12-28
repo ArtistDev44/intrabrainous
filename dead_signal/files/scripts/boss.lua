@@ -129,7 +129,7 @@ end
 local function hurtPlayer(player, share, source)
 	if not (player and player.takeDamage and player.getMaxHealth) then return end
 	pcall(function()
-		player:takeDamage(math.max(1, math.floor(player:getMaxHealth() * share + 0.5)),
+		player:takeDamage(math.max(1, math.floor(player:getMaxHealth() * share * (config.zombieDamageFactor or 1) + 0.5)),
 			actor.DAMAGE_TYPE.FIRE, source, nil)
 	end)
 end
@@ -199,7 +199,7 @@ local function setup(owner, state, z, def)
 	pcall(function() npc:setMaxHealth(hp) npc:setHealth(hp) end)
 	local player = playerActorNow()
 	local max = player and try(player, 'getMaxHealth') or 100
-	npc.meleeDamage = math.floor(max * def.damage + 0.5)
+	npc.meleeDamage = math.floor(max * def.damage * (config.zombieDamageFactor or 1) + 0.5)
 	npc.meleeRange = 46
 
 	local b = boss.newState(def, hp)

@@ -124,6 +124,7 @@ local function newGame()
 		end },
 		require = function(name)
 			if name == 'scripts/controller' then return env.controller end
+			if name == 'scripts/ui_tint' then return { apply = function() end, restore = function() end } end
 			if name == 'scripts/guide' then return { start = function() end } end
 			if name == 'scripts/antidote_data' then return { guide = {} } end
 			-- QUARANTAINE est une recette : bootstrap requiert son descripteur et le moteur
@@ -145,9 +146,9 @@ T.test('choisir une de nos cartes coche ses modes ; les autres cartes, aucun', f
 	env.openList()
 	T.assertEqual(env.checked(), '')
 	env.choose(QUARANTINE)
-	T.assertEqual(env.checked(), 'zombie waves scavenge')
+	T.assertEqual(env.checked(), 'zombie waves scavenge infection rising')
 	env.choose(ANTIDOTE)
-	T.assertEqual(env.checked(), 'zombie night')
+	T.assertEqual(env.checked(), 'zombie night infection rising')
 	env.choose(OTHER)
 	T.assertEqual(env.checked(), '', 'rien de laissé aux cartes du jeu')
 	env.choose(QUARANTINE)
@@ -164,17 +165,17 @@ T.test('ce que le joueur coche ou décoche lui-même est respecté', function()
 	env.choose(QUARANTINE)
 	env.toggle('waves')
 	env.choose(QUARANTINE)
-	T.assertEqual(env.checked(), 'zombie', 'deuxième clic sur la même carte ; Ravitaillement suit Vagues')
-	env.toggle('infection')
+	T.assertEqual(env.checked(), 'zombie infection rising', 'deuxième clic sur la même carte ; Ravitaillement suit Vagues')
+	env.toggle('minimap')
 	env.choose(ANTIDOTE)
-	T.assertEqual(env.checked(), 'zombie night infection', 'Infection, cochée à la main, suit')
+	T.assertEqual(env.checked(), 'zombie night infection rising minimap', 'la minicarte, cochée à la main, suit')
 	env.choose(OTHER)
-	T.assertEqual(env.checked(), 'infection')
+	T.assertEqual(env.checked(), 'minimap')
 	-- Zombie coché à la main avant : ce n'est pas à nous de le retirer.
 	env.toggle('zombie')
 	env.choose(QUARANTINE)
 	env.choose(OTHER)
-	T.assertEqual(env.checked(), 'zombie infection')
+	T.assertEqual(env.checked(), 'zombie minimap')
 end)
 
 T.test('Ravitaillement éloigné coché à la main reste quand on décoche Vagues', function()
@@ -183,7 +184,7 @@ T.test('Ravitaillement éloigné coché à la main reste quand on décoche Vague
 	env.toggle('scavenge')
 	env.choose(QUARANTINE)
 	env.toggle('waves')
-	T.assertEqual(env.checked(), 'zombie scavenge')
+	T.assertEqual(env.checked(), 'zombie scavenge infection rising')
 end)
 
 T.test('refermer la liste rend au menu ses cases d avant', function()
@@ -191,12 +192,12 @@ T.test('refermer la liste rend au menu ses cases d avant', function()
 	env.toggle('night') -- cochée pour la campagne
 	env.openList()
 	env.choose(QUARANTINE)
-	T.assertEqual(env.checked(), 'zombie waves scavenge')
+	T.assertEqual(env.checked(), 'zombie waves scavenge infection rising')
 	env.closeList()
 	T.assertEqual(env.checked(), 'night')
 	env.openList()
 	env.choose(QUARANTINE)
-	T.assertEqual(env.checked(), 'zombie waves scavenge', 'la fois suivante aussi')
+	T.assertEqual(env.checked(), 'zombie waves scavenge infection rising', 'la fois suivante aussi')
 end)
 
 T.test('lancer QUARANTAINE et ANTIDOTE sans rien toucher : leurs modes sont actifs', function()
@@ -204,7 +205,7 @@ T.test('lancer QUARANTAINE et ANTIDOTE sans rien toucher : leurs modes sont acti
 	env.openList()
 	env.choose(QUARANTINE)
 	env.launch(QUARANTINE)
-	T.assertEqual(env.active(), 'zombie waves scavenge')
+	T.assertEqual(env.active(), 'zombie waves scavenge infection rising')
 	T.assertEqual(env.checked(), '')
 	env.quit()
 	T.assertEqual(env.active(), '')
@@ -212,7 +213,7 @@ T.test('lancer QUARANTAINE et ANTIDOTE sans rien toucher : leurs modes sont acti
 	env.openList()
 	env.choose(ANTIDOTE)
 	env.launch(ANTIDOTE)
-	T.assertEqual(env.active(), 'zombie night', 'jamais de vagues')
+	T.assertEqual(env.active(), 'zombie night infection rising', 'jamais de vagues')
 	env.quit()
 	env.controller:syncMapFeatures(OTHER)
 	T.assertEqual(env.active(), '')
@@ -226,22 +227,22 @@ end)
 
 -- { carte, cases que le joueur change, modes actifs en partie }
 local CASES = {
-	{ QUARANTINE, { 'waves' }, 'zombie' },
-	{ QUARANTINE, { 'zombie' }, 'waves scavenge' },
-	{ QUARANTINE, { 'zombie', 'waves' }, '' },
-	{ QUARANTINE, { 'scavenge' }, 'zombie waves' }, -- vagues sans caches
-	{ QUARANTINE, { 'minimap' }, 'zombie waves scavenge minimap' },
+	{ QUARANTINE, { 'waves' }, 'zombie infection rising' },
+	{ QUARANTINE, { 'zombie' }, 'zombie waves scavenge infection rising' },
+	{ QUARANTINE, { 'zombie', 'waves' }, 'zombie infection rising' },
+	{ QUARANTINE, { 'scavenge' }, 'zombie waves infection rising' },
+	{ QUARANTINE, { 'minimap' }, 'zombie waves scavenge infection rising minimap' },
 	{ OTHER, { 'minimap' }, 'minimap' },
-	{ QUARANTINE, { 'night' }, 'zombie waves scavenge night' },
-	{ QUARANTINE, { 'escape' }, 'zombie escape' }, -- Fuite remplace Vagues
-	{ QUARANTINE, { 'infection', 'rising' }, 'zombie waves scavenge infection rising' },
-	{ QUARANTINE, { 'zombie', 'waves', 'infection' }, 'zombie infection' },
-	{ ANTIDOTE, { 'night' }, 'zombie' },
-	{ ANTIDOTE, { 'zombie' }, 'zombie night' }, -- la carte garde ses zombies
-	{ ANTIDOTE, { 'zombie', 'night' }, 'zombie' },
-	{ ANTIDOTE, { 'waves' }, 'zombie night' }, -- et refuse les vagues
-	{ ANTIDOTE, { 'escape' }, 'zombie night escape' },
-	{ ANTIDOTE, { 'infection', 'rising' }, 'zombie night infection rising' },
+	{ QUARANTINE, { 'night' }, 'zombie waves scavenge night infection rising' },
+	{ QUARANTINE, { 'escape' }, 'zombie escape infection rising' },
+	{ QUARANTINE, { 'infection', 'rising' }, 'zombie waves scavenge' },
+	{ QUARANTINE, { 'zombie', 'waves', 'infection' }, 'zombie rising' },
+	{ ANTIDOTE, { 'night' }, 'zombie infection rising' },
+	{ ANTIDOTE, { 'zombie' }, 'zombie night infection rising' },
+	{ ANTIDOTE, { 'zombie', 'night' }, 'zombie infection rising' },
+	{ ANTIDOTE, { 'waves' }, 'zombie night infection rising' },
+	{ ANTIDOTE, { 'escape' }, 'zombie night escape infection rising' },
+	{ ANTIDOTE, { 'infection', 'rising' }, 'zombie night' },
 	{ OTHER, { 'zombie', 'waves' }, 'zombie waves' },
 	{ OTHER, { 'escape', 'waves' }, 'zombie escape' },
 }
@@ -262,6 +263,19 @@ T.test('combinaisons choisies par le joueur, puis carte du jeu sans rien', funct
 		T.assertEqual(env.active(), '', name .. ' puis carte du jeu')
 		assertNoError(env)
 	end
+end)
+
+T.test('mode zombie allumé : Infection et Morts qui se relèvent cochées partout, et décochables', function()
+	local env = newGame()
+	env.api.setExtension(true)
+	env.openList()
+	env.choose(OTHER)
+	T.assertEqual(env.checked(), 'infection rising')
+	env.toggle('rising')
+	env.closeList()
+	env.openList()
+	env.choose(OTHER)
+	T.assertEqual(env.checked(), 'infection', 'ce qui a été décoché ne revient pas')
 end)
 
 T.test('sauvegardes : chacune garde ses modes, même anciennes', function()

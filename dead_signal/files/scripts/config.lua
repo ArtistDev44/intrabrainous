@@ -318,6 +318,9 @@ config.ai = {
 config.barricade = {
 	enabled = true,
 	doorPoints = 120,      -- résistance d'une porte intacte...
+	-- ...multipliée (comme le délai maximal) selon sa sécurité : coulissante, verrou ou clé,
+	-- carte, garage, indestructible pour le joueur
+	security = { sliding = 2, locked = 2.5, keycard = 3.5, garage = 4, reinforced = 5 },
 	bashedFactor = 0.6,    -- ...et ce qu'il en reste après chaque enfoncement
 	damage = { normal = 10, sprinter = 4, tank = 60, spitter = 8, exploder = 8,
 		screamer = 0 },    -- 0 : ne frappe que seul devant une porte sans planche (loneDamage)
@@ -597,6 +600,10 @@ config.audio = {
 	voiceRange = { normal = 700, sprinter = 800, tank = 1000, spitter = 750,
 		exploder = 800, screamer = 800, step = 450 }, -- px : silence au-delà (step = bruits de pas)
 	voiceCurve = 1.5,           -- 1 = baisse régulière, plus = baisse plus vite
+	-- Les infectés se taisent en approchant : grognements muets à moins de quiet px, entiers
+	-- à partir de full. De près, il ne reste que leurs pas (et les cris d'attaque).
+	voiceHush = { quiet = 150, full = 300 },
+	footstepFactor = 0.5,       -- volume des pas des infectés (1 = celui du jeu)
 	maxVoices = 4,              -- grognements en même temps, les plus proches (pas : idem)
 	voiceTotal = 1.3,           -- tous les zombies ensemble : 1.3 fois un seul au contact
 	-- Derrière un mur ou une porte fermée : volume et aigus conservés (1 = tout).
@@ -608,7 +615,7 @@ config.audio = {
 		-- hurleur : inspiration et cri, moins forts que ceux de l'explosif
 		inhale = { volume = 0.6, near = 200, range = 800 },
 		scream = { volume = 0.7, near = 250, range = 1400 } },
-	tankLayerVolume = 0.45,     -- couche grave au contact d'un Tank
+	tankLayerVolume = 0,        -- couche grave au contact d'un Tank : 0, il approche sans bruit
 	tankLayerRange = 1200,      -- px : elle s'efface avec la distance du plus proche
 	-- Grognements/cri de fond et pas, en secondes, par instance. Les champs
 	-- meleeSwingSound/ImpactSound custom restent nil : repli vanilla sûr après
@@ -1084,6 +1091,10 @@ config.escape = {
 config.hurtView = { replaceGameEffect = true }
 
 -- ---------------------------------------------------------------------------
+-- Dégâts des zombies au joueur, dans toutes les difficultés : coups, crachats, explosions,
+-- morsures et boss. Les valeurs des sections sont celles d'avant ce facteur.
+config.zombieDamageFactor = 2
+
 -- Mutator Infection (scripts/infection.lua). Niveaux en %, de 0 à 100.
 -- D'abord la contamination monte coup après coup ; à 100 l'infection est contractée
 -- et plus rien ne la guérit ni ne la fait reculer.

@@ -326,7 +326,7 @@ end
 local function hurt(s, amount)
 	local health = try(s.player, 'getHealth')
 	if type(health) ~= 'number' then return end
-	local taken = min(amount, health - cfg.floor) -- elle ne tue jamais
+	local taken = min(amount * (config.zombieDamageFactor or 1), health - cfg.floor) -- elle ne tue jamais
 	if taken <= 0 then return end
 	safely('dégâts', function() s.player:changeHealth(-taken) end)
 	s.drops = 0.35

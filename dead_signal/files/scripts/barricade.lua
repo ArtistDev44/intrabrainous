@@ -4,7 +4,9 @@
 -- Missions de campagne : au repos, ils n'en frappent aucune (ctx.stayOut).
 -- Hors mission, et dès qu'il va vers quelque chose (soupçon, fouille, chasse), il la frappe,
 -- et reste dessus tant que dure son doute, même si le jeu a fini son chemin.
--- Porte verrouillée (route de SOURDINE, clé, carte) : ils la frappent, elle ne cède jamais.
+-- Porte sécurisée (verrou, clé, carte, coulissante, garage, blindée) : elle finit par céder
+-- aussi, d'autant plus lentement qu'elle est sûre (cfg.security multiplie résistance et délai).
+-- Seules les fausses portes (hors service), les ascenseurs et la planque ne s'ouvrent pas.
 -- Une porte fermée retient les zombies en chasse : ils la frappent avec les bras
 -- jusqu'à ce qu'elle cède. Le joueur peut y clouer des planches, en nombre limité.
 -- Tant qu'il l'attaque, il reste tourné vers elle (npc.__dsDoorAim).
@@ -50,6 +52,8 @@ local barricade = {}
 barricade.DEFAULTS = {
 	enabled = true,
 	doorPoints = 120,      -- résistance d'une porte intacte
+	-- résistance et délai maximal, multipliés selon la sécurité de la porte
+	security = { sliding = 2, locked = 2.5, keycard = 3.5, garage = 4, reinforced = 5 },
 	bashedFactor = 0.6,    -- reste après chaque enfoncement
 	damage = { normal = 10, sprinter = 4, tank = 60, spitter = 8, exploder = 8,
 		screamer = 0 },    -- 0 = ne frappe jamais
@@ -149,17 +153,34 @@ end
 -- et fermée : le jeu ne l'ouvre pas pour eux, et eux ne la cassent pas.
 function barricade.isLockedShut(door)
 	return type(door) == 'table' and door.body ~= nil
-		and (door.class == 'keycard_door' or door.class == 'door' and door.locked == true)
+		and (door.class == 'keycard_door' or door.class == 'door_garage'
+			or (door.class == 'door' or door.class == 'door_sliding') and door.locked == true)
 		and barricade.isShut(door) and try(door, 'isValid') ~= false
 end
 
---- Fermée, et les coups n'y font rien : verrou, carte, ou porte d'histoire,
--- à clé ou indestructible. Le jeu ne l'ouvre pas pour eux non plus.
-function barricade.isUnyielding(door)
-	if barricade.isLockedShut(door) then return true end
-	return type(door) == 'table' and door.class == 'door' and door.body ~= nil
-		and not barricade.isEligible(door) and barricade.isShut(door)
-		and try(door, 'isValid') ~= false
+--- Sécurité d'une porte : 1 = ordinaire, plus = plus longue à défoncer, nil = ne s'ouvre pas
+-- (fausse porte, ascenseur, planque).
+function barricade.security(cfg, door)
+	if type(door) ~= 'table' or door.body == nil then return nil end
+	local levels = cfg.security or barricade.DEFAULTS.security
+	local class, factor = door.class, nil
+	if class == 'door' then factor = 1
+	elseif class == 'door_sliding' then factor = levels.sliding
+	elseif class == 'keycard_door' then factor = levels.keycard
+	elseif class == 'door_garage' then factor = levels.garage
+	else return nil end
+	if door.locked or (door.key and door.key ~= '') or door.interactDialogue then
+		factor = math.max(factor, levels.locked)
+	end
+	if door.unbreakable then factor = math.max(factor, levels.reinforced) end
+	return factor
+end
+
+--- Fermée et plus solide qu'une porte ordinaire : le jeu ne l'ouvre pas pour eux.
+function barricade.isSecured(door)
+	local factor = barricade.security(barricade.DEFAULTS, door)
+	return factor ~= nil and (factor > 1 or barricade.isLockedShut(door))
+		and barricade.isShut(door) and try(door, 'isValid') ~= false
 end
 
 --- De quel côté du panneau (prolongé) est ce point : 1 ou -1.
@@ -193,6 +214,7 @@ end
 --- Résistance d'une porte sans planche, selon ses enfoncements passés.
 function barricade.doorPoints(cfg, door)
 	return cfg.doorPoints * cfg.bashedFactor ^ math.max(0, tonumber(door.bashes) or 0)
+		* (barricade.security(cfg, door) or 1)
 end
 
 function barricade.new(cfg, deps)
@@ -250,6 +272,7 @@ function barricade.new(cfg, deps)
 		local record = state.records[door]
 		if not record then
 			record = { door = door, points = barricade.doorPoints(cfg, door), planks = {},
+				security = barricade.security(cfg, door) or 1,
 				attackers = {}, assault = 0, quiet = 0, idle = 0 }
 			state.records[door] = record
 		end
@@ -316,7 +339,12 @@ function barricade.new(cfg, deps)
 					if actor.addAvoidObject then actor:addAvoidObject(door) end
 				end
 			end
-			npc:bashDoor(door)
+			if barricade.security(cfg, door) ~= 1 then
+				door.lockBroken, door.unbreakableWhenLocked = false, false
+				if door.locked and door.setLocked then door:setLocked(false) end
+				door.locked = false
+			end
+			if door.class == 'door_garage' then door:makeOpened() else npc:bashDoor(door) end
 		end)
 		settleDamage(record)
 		if not ok then report('enfoncement : ' .. tostring(err)) end
@@ -387,7 +415,6 @@ function barricade.new(cfg, deps)
 			record.planks[top], amount, top = nil, -left, top - 1
 			doorSound('door_break', record.door)
 		end
-		if barricade.isUnyielding(record.door) then return end -- des coups, du bruit, aucun dégât
 		record.points = record.points - amount
 		if record.points <= 0 then burst(record, entry.npc) end
 	end
@@ -526,8 +553,14 @@ function barricade.new(cfg, deps)
 			record.releasedUntil = nil
 			return swinging
 		end
-		local locked = barricade.isUnyielding(door)
+		local locked = barricade.isSecured(door)
 		if locked then record.releasedUntil = nil end
+		-- Une scène peut la verrouiller ou la libérer : l'usure déjà faite est gardée.
+		local security = barricade.security(cfg, door)
+		if security and security ~= record.security then
+			record.points = record.points * security / record.security
+			record.security = security
+		end
 		if not locked and not barricade.isEligible(door) then
 			record.attackers = {}
 			return #record.planks > 0
@@ -555,20 +588,15 @@ function barricade.new(cfg, deps)
 		end
 		if (record.releasedUntil or 0) > state.time then return true end
 		record.idle = 0
-		-- Verrouillée : ni délai, ni reprise par le jeu, qui ne saurait pas l'ouvrir.
-		if locked then
-			record.assault, record.quiet = 0, 0
-			return true
-		end
 		record.assault = record.assault + dt
 		record.quiet = hasStriker(record) and record.quiet + dt or 0
-		if record.quiet >= cfg.noStrikeMax or record.assault >= cfg.maxHold then
+		if record.quiet >= cfg.noStrikeMax or record.assault >= cfg.maxHold * record.security then
 			for npc in pairs(record.attackers) do
 				local x, y = centerOf(npc)
 				local distance = x and barricade.distanceTo(door, x, y) or math.huge
 				if distance < best then nearest, best = npc, distance end
 			end
-			if record.assault >= cfg.maxHold then
+			if record.assault >= cfg.maxHold * record.security then
 				if best <= cfg.reach then burst(record, nearest)
 				else release(record, 'délai maximal') end
 			elseif best <= cfg.reach then
@@ -600,7 +628,7 @@ function barricade.new(cfg, deps)
 		if not z or type(door) ~= 'table' or door.opened then return false end
 		local calm = (z.dormant or z.senses) and not searching(z, npc)
 		if state.stayOut and calm then return true end
-		local locked = barricade.isUnyielding(door)
+		local locked = barricade.isSecured(door)
 		if not locked and not (barricade.isEligible(door) and barricade.isShut(door)) then
 			return false
 		end
