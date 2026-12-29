@@ -1,9 +1,11 @@
 # Zombie Mode - Intrabrainous
 
-Mod de survie zombie pour **Intravenous 2** (Steam, appid 2608270) : trois cartes
-(deux arènes de vagues et une carte à histoire), une arbalète comme nouvelle arme,
+Mod de survie zombie pour **Intravenous 2** (Steam, appid 2608270) : deux arènes de vagues,
+deux histoires (ANTIDOTE et la campagne SOURDINE), une arbalète comme nouvelle arme,
 un drone tactique en second mod, et un site vitrine. Version **0.10.0** — rien n'a
 encore été publié sur le Steam Workshop.
+
+Une grande partie des ajouts récents n'a été vérifiée que hors du jeu.
 
 Menus et messages en français et en anglais ; histoire d'ANTIDOTE dans les douze
 langues du jeu. Cartes, images et sons livrés sont originaux ou libres de droits
@@ -13,7 +15,7 @@ langues du jeu. Cartes, images et sons livrés sont originaux ou libres de droit
 
 | Dossier | Contenu | README |
 | --- | --- | --- |
-| [`dead_signal/`](./dead_signal/) | Le mod principal (nom de dossier historique, gardé pour les sauvegardes et les installations déjà faites) : les 3 cartes, l'arbalète, les scripts Lua, `install.sh` / `uninstall.sh` | [dead_signal/README.md](./dead_signal/README.md) |
+| [`dead_signal/`](./dead_signal/) | Le mod principal (nom de dossier historique, gardé pour les sauvegardes et les installations déjà faites) : les cartes, l'arbalète, les scripts Lua, `install.sh` / `uninstall.sh` | [dead_signal/README.md](./dead_signal/README.md) |
 | [`drone/`](./drone/) | Second mod, autonome : un quadricoptère télépiloté choisi comme gadget, qui fonctionne seul et avec le mod principal | [drone/README.md](./drone/README.md) |
 | [`site/`](./site/) | Site vitrine one-page FR/EN (Astro, 100 % statique) déployé sur GitHub Pages | [site/README.md](./site/README.md) |
 | [`concept_art/`](./concept_art/) | Concept art des cartes et générateurs Python (plans, rendu pixel, vérification) | — |
@@ -31,6 +33,13 @@ langues du jeu. Cartes, images et sons livrés sont originaux ou libres de droit
   jusqu'à une base militaire chercher l'antidote pour Steve, qui s'est fait
   mordre — puis a 20 minutes pour le rapporter. Cinq illustrations et des
   dialogues introductifs, objectifs guidés, environ 420 infectés.
+- **SOURDINE**, une campagne en trois chapitres sur des cartes du jeu retouchées,
+  avec Steve en tireur sur le toit.
+- **Les missions d'Intravenous 1 et 2** en mode zombie : plus d'indications de
+  mission tant qu'il reste un zombie vivant.
+- **Percée**, un modificateur : traverser la carte par une route infestée avant que
+  la horde arrive par derrière.
+- **Trois boss** en Ravitaillement éloigné : la Couveuse, le Blindé et l'Écorché.
 - **L'arbalète** : une arme ajoutée au jeu, avec ou sans le mode zombie — un
   carreau à la fois, presque sans bruit, long à réarmer ; les carreaux plantés
   se récupèrent en passant dessus.
