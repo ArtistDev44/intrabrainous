@@ -1,5 +1,5 @@
 -- DEAD SIGNAL — IA de horde : réveil, comportement simplifié du goon, chasse et
--- encerclement, attaque au contact et piles de ralentissement du joueur.
+-- place au contact, attaque et piles de ralentissement du joueur.
 --
 -- LOGIQUE PURE (testable sans le moteur) : ce module ne connaît ni le jeu
 -- ni les acteurs pour sa partie décisnelle. Le contrôleur lui fournit les
@@ -198,10 +198,9 @@ end
 -- Chasse directe : la position ACTUELLE du joueur, individuellement
 -- ---------------------------------------------------------------------------
 
---- Destination de chasse d'un zombie seul ou loin du joueur.
+--- Destination de chasse.
 -- Tout zombie connu et ÉVEILLÉ reçoit EXACTEMENT la position actuelle du
--- joueur ; le pathfinding moteur calcule le chemin. À courte distance et à
--- plusieurs, le contrôleur y ajoute le décalage d'encerclement ci-dessous.
+-- joueur, seul ou à plusieurs ; le pathfinding moteur calcule le chemin.
 -- @param px, py position monde actuelle du joueur (px)
 -- @return px, py — ou nil si le zombie est inconnu/dormant ou si la position
 --         du joueur est invalide.
@@ -212,171 +211,9 @@ function horde_ai:chaseTarget(id, px, py)
 	return px, py
 end
 
--- ---------------------------------------------------------------------------
--- Encerclement : répartition des angles d'approche (logique pure)
--- ---------------------------------------------------------------------------
-
-local TAU = 2 * math.pi
-
---- Ramène un angle dans [0, 2*pi).
-local function positiveAngle(a)
-	a = a % TAU
-	if a < 0 then a = a + TAU end
-	return a
-end
-
 --- Ramène un angle dans [-pi, pi].
 local function signedAngle(a)
 	return math.atan2(math.sin(a), math.cos(a))
-end
-
---- Apparie des zombies et des angles libres, tous deux triés dans le sens de
--- rotation, avec le détour total le plus court. L'ordre est conservé : deux
--- trajectoires ne se croisent jamais sans raison. Un maximum de paires est
--- toujours formé ; les zombies en trop restent sans angle.
--- @return table indice de zombie -> indice d'angle
-local function matchInOrder(bearings, angles)
-	local UNMATCHED = 1000 -- bien plus cher que n'importe quel détour
-	local cost, choice = {}, {}
-	for i = 0, #bearings do
-		cost[i], choice[i] = {}, {}
-		for j = 0, #angles do
-			if i == 0 then
-				cost[i][j], choice[i][j] = 0, 'angle'
-			else
-				local best, pick = cost[i - 1][j] + UNMATCHED, 'zombie'
-				if j > 0 then
-					local pair = cost[i - 1][j - 1] + math.abs(bearings[i] - angles[j])
-					if pair < best then best, pick = pair, 'pair' end
-					if cost[i][j - 1] < best then best, pick = cost[i][j - 1], 'angle' end
-				end
-				cost[i][j], choice[i][j] = best, pick
-			end
-		end
-	end
-	local matched, i, j = {}, #bearings, #angles
-	while i > 0 do
-		local pick = choice[i][j]
-		if pick == 'pair' then
-			matched[i] = j
-			i, j = i - 1, j - 1
-		elseif pick == 'zombie' then
-			i = i - 1
-		else
-			j = j - 1
-		end
-	end
-	return matched
-end
-
---- Attribue à chaque zombie proche un angle d'approche autour du joueur.
--- Le meneur (le plus proche au départ) fonce toujours droit ; les autres se
--- partagent les angles libres. Tant que les membres et leurs côtés restent
--- valables, la répartition précédente est rendue telle quelle : aucun
--- tremblement.
--- @param members liste {id=, x=, y=} des zombies éveillés proches
--- @param prev résultat précédent (ou nil)
--- @param opts minCount, maxSlots, isOpen(angle) -> booléen (nil = tout ouvert)
--- @return {leader=id, angles={id -> radians}, count=n} ou nil si trop peu
-function horde_ai.assignSurround(members, px, py, prev, opts)
-	opts = opts or {}
-	local count = #members
-	if count < (opts.minCount or 3) then return nil end
-	local slots = math.min(count, opts.maxSlots or 12)
-	local isOpen = opts.isOpen or function() return true end
-
-	-- Le meneur précédent garde son rôle tant qu'il est membre, et l'axe de la
-	-- répartition ne suit son déplacement qu'au-delà de 60 degrés.
-	local leader, best = nil, math.huge
-	for _, m in ipairs(members) do
-		if prev and m.id == prev.leader then leader = m break end
-		local dx, dy = m.x - px, m.y - py
-		local d2 = dx * dx + dy * dy
-		if d2 < best then leader, best = m, d2 end
-	end
-	local base = math.atan2(leader.y - py, leader.x - px)
-	local kept = prev and prev.leader == leader.id
-		and math.abs(signedAngle(base - prev.base)) <= math.pi / 3
-	if kept then base = prev.base end
-
-	if kept and prev.count == count then
-		local same = true
-		for _, m in ipairs(members) do
-			if not prev.members[m.id] then same = false break end
-		end
-		for _, slot in ipairs(prev.slots) do
-			if not same then break end
-			-- Seuls comptent un côté utilisé qui se ferme, ou un côté qui s'ouvre
-			-- alors qu'un zombie attend une place.
-			if slot.used then
-				same = isOpen(slot.angle) == true
-			elseif not slot.open and prev.waiting > 0 then
-				same = isOpen(slot.angle) ~= true
-			end
-		end
-		if same then return prev end
-	end
-
-	local others = {}
-	local result = {
-		leader = leader.id, base = base, count = count, waiting = 0,
-		members = {}, angles = {}, slots = {},
-	}
-	for order, m in ipairs(members) do
-		result.members[m.id] = true
-		if m ~= leader then
-			others[#others + 1] = {
-				id = m.id, order = order,
-				bearing = positiveAngle(math.atan2(m.y - py, m.x - px) - base),
-			}
-		end
-	end
-	table.sort(others, function(a, b)
-		if a.bearing == b.bearing then return a.order < b.order end
-		return a.bearing < b.bearing
-	end)
-	local bearings, free = {}, {}
-	for i, m in ipairs(others) do bearings[i] = m.bearing end
-	for k = 1, slots - 1 do
-		local relative = k * TAU / slots
-		local open = isOpen(base + relative) == true
-		local slot = { angle = base + relative, relative = relative, open = open, used = false }
-		result.slots[k] = slot
-		if open then free[#free + 1] = slot end
-	end
-	local relatives = {}
-	for j, slot in ipairs(free) do relatives[j] = slot.relative end
-	local matched = matchInOrder(bearings, relatives)
-	for i, m in ipairs(others) do
-		local slot = free[matched[i] or 0]
-		if slot then
-			slot.used = true
-			result.angles[m.id] = signedAngle(slot.angle)
-		else
-			result.waiting = result.waiting + 1
-		end
-	end
-	return result
-end
-
---- Point à viser maintenant pour rejoindre un angle d'approche.
--- Le point est toujours plus près du joueur que le zombie
--- (approachFactor < 1) et ne tourne que de maxTurn par étape : la trajectoire
--- est une spirale qui se referme, jamais un cercle. Près du joueur ou dans la
--- bonne direction, le point EST le joueur.
--- @return x, y, true si c'est la position du joueur
-function horde_ai.surroundPoint(zx, zy, px, py, angle, opts)
-	opts = opts or {}
-	local dx, dy = zx - px, zy - py
-	local dist = math.sqrt(dx * dx + dy * dy)
-	if type(angle) ~= 'number' or dist <= (opts.commitRange or 48) then return px, py, true end
-	local bearing = math.atan2(dy, dx)
-	local turn = signedAngle(angle - bearing)
-	if math.abs(turn) <= math.rad(opts.tolerance or 20) then return px, py, true end
-	local maxTurn = math.rad(opts.maxTurn or 45)
-	turn = math.max(-maxTurn, math.min(maxTurn, turn))
-	local r = math.min(dist * math.min(0.95, opts.approachFactor or 0.92), opts.approachMax or 150)
-	return px + math.cos(bearing + turn) * r, py + math.sin(bearing + turn) * r, false
 end
 
 -- ---------------------------------------------------------------------------
@@ -1017,6 +854,29 @@ local function simplifyState(npc, state)
 	end
 end
 
+--- En chasse, il vise la case du joueur telle quelle. Le jeu l'aurait décalée : dans
+-- base_goon_state.addToPathQueue (285), adjustDestinationCoords (actor_tile_occupancy.lua:131)
+-- envoie tout PNJ dont la case est déjà réservée deux cases plus loin, dans un ordre fixe, sans
+-- regarder d'où il vient. Dès le deuxième, il passait devant le joueur ou de l'autre côté, puis
+-- attendait là sans frapper : à 45 px en diagonale, son coup ne porte pas (meleeRange 33).
+-- Aux aguets, la réservation du jeu reste : ils ne vont pas tous écouter au même point.
+local FREE_TILES = { adjustDestinationCoords = function(_, gx, gy) return gx, gy end }
+
+local function aimStraight(npc)
+	if npc.__dsStraight or type(npc.getTileOccupancy) ~= 'function'
+		or type(npc.reserveDestinationIndex) ~= 'function' then return end
+	npc.__dsStraight = true
+	local occupancy, reserve = npc.getTileOccupancy, npc.reserveDestinationIndex
+	npc.getTileOccupancy = function(self)
+		if self.__dsSenses then return occupancy(self) end
+		return FREE_TILES
+	end
+	npc.reserveDestinationIndex = function(self, index)
+		if self.__dsSenses then return reserve(self, index) end
+		if self.unreserveDestinationCoordinates then self:unreserveDestinationCoordinates() end
+	end
+end
+
 --- Réduit un goon au comportement d'un zombie, par instance et une seule fois.
 -- setState est le passage obligé de toutes les transitions (actor.lua:822).
 -- @return true si l'enveloppe est en place.
@@ -1024,6 +884,7 @@ function horde_ai.glueSimplify(npc)
 	if type(npc) ~= 'table' then return false end
 	npc.CAN_TALK_TO, npc.CAN_BE_QUERIED = false, false
 	npc.CAN_QUERY, npc.CAN_FOLLOW = false, false
+	aimStraight(npc)
 	if type(npc.getInfoDisplay) == 'function' then
 		local ok, display = pcall(npc.getInfoDisplay, npc)
 		if ok and type(display) == 'table' and not display.__dsSimple then
@@ -1358,6 +1219,9 @@ horde_ai.contactCfg = {
 	playerHalf = 15, -- px : demi-corps du joueur (player_controller, hitbox 30)
 	margin = 2,      -- px : sous meleeRange, sinon le coup ne trouve plus sa cible
 	step = 6,        -- px : recul maximal par image, jamais un saut visible
+	crowd = 70,      -- px : à moins du joueur, les corps ne se recouvrent plus...
+	overlap = 2,     -- px : ...au-delà de ce frottement
+	slide = 1.2,     -- px : pas de côté maximal par image (environ 70 px/s)
 }
 
 --- Distance de centre à centre à garder : les bras selon la taille, jamais moins
@@ -1396,6 +1260,54 @@ function horde_ai.glueKeepApart(npc, px, py, isFree)
 		if toward < 0 then body:setLinearVelocity(vx - toward * ux, vy - toward * uy) end
 	end
 	return true
+end
+
+--- Au contact, chacun se fait sa place : deux corps qui se recouvrent glissent le long du
+-- cercle autour du joueur, chacun de son côté, juste assez pour être côte à côte. Le jeu coupe la
+-- collision entre deux PNJ après 0,5 s de frottement (goon.lua:5570) : allant tous droit au
+-- joueur, ils finiraient en un seul point. Personne ne va chercher une place plus loin.
+-- @param list acteurs en chasse ; isFree(x, y) refuse un pas dans un mur
+function horde_ai.glueShoulder(list, px, py, isFree)
+	local c = horde_ai.contactCfg
+	local near = {}
+	for _, npc in ipairs(list) do
+		if npc.body and px and py then
+			local x, y = npc.body:getPosition()
+			local dx, dy = x - px, y - py
+			if dx * dx + dy * dy <= c.crowd * c.crowd then
+				near[#near + 1] = { body = npc.body, x = x, y = y, angle = math.atan2(dy, dx),
+					half = (tonumber(npc.hitboxW) or 24) / 2, push = 0 }
+			end
+		end
+	end
+	for i = 1, #near do
+		local a = near[i]
+		for j = i + 1, #near do
+			local b = near[j]
+			local dist = math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2)
+			local lack = a.half + b.half - c.overlap - dist
+			if lack > 0 then
+				local side = signedAngle(b.angle - a.angle) < 0 and -1 or 1
+				a.push, b.push = a.push - side * lack / 2, b.push + side * lack / 2
+			end
+		end
+	end
+	for _, m in ipairs(near) do
+		local move = math.max(-c.slide, math.min(c.slide, m.push))
+		if math.abs(move) > 0.05 then
+			local ux, uy = -math.sin(m.angle), math.cos(m.angle)
+			if not isFree or isFree(m.x + ux * move, m.y + uy * move) then
+				m.body:setPosition(m.x + ux * move, m.y + uy * move)
+				-- son chemin passe par la case voisine du joueur, la même pour tous ceux de ce côté :
+				-- sans cela il l'y ramènerait à chaque image
+				if m.body.getLinearVelocity and m.body.setLinearVelocity then
+					local vx, vy = m.body:getLinearVelocity()
+					local along = vx * ux + vy * uy
+					if along * move < 0 then m.body:setLinearVelocity(vx - along * ux, vy - along * uy) end
+				end
+			end
+		end
+	end
 end
 
 --- Branche un callback sur chaque son que le MOTEUR délivre à ce zombie.

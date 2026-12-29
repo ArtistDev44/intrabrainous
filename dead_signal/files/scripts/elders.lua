@@ -6,7 +6,7 @@
 -- Réglages : config.elders ; le joueur peut couper (Options, « chassent au bruit »).
 --
 -- COMMENT. Ce sont des zombies classiques (mêmes vie, dégâts, score et place dans la vague),
--- marqués z.elder. Calmes, ils restent « aux aguets » (z.senses) et aveugles : ni encerclement,
+-- marqués z.elder. Calmes, ils restent « aux aguets » (z.senses) et aveugles :
 -- ni coup, ni traque. Quand ils entendent le joueur tout près ou le touchent, la chasse
 -- ordinaire reprend (controller:wakeZombie) ; dès qu'il se tait, ils le perdent.
 local config = require('scripts/config')

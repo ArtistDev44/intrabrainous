@@ -90,7 +90,7 @@ function debug_waves.clearField(owner)
 		end
 	end
 	owner.zombies = kept
-	owner.sleeperQueue, owner.reachable, owner.surround = {}, nil, nil
+	owner.sleeperQueue, owner.reachable = {}, nil
 	if owner.boss then owner.boss.active, owner.boss.pending = {}, nil end
 	if owner.special then
 		owner.special.kind, owner.special.next, owner.special.announced = nil, nil, false

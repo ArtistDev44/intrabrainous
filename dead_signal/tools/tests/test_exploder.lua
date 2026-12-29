@@ -155,7 +155,8 @@ local function harness(cfg, options)
 	env.effects = death_effects.new({}, function() return 0 end)
 	local settings = {}
 	for k, v in pairs(config.exploder) do settings[k] = v end
-	settings.fuseTime = 0.9   -- chronologie des essais ; la valeur du mod est vérifiée à part
+	-- chronologie des essais ; les valeurs du mod sont vérifiées à part
+	settings.fuseTime, settings.shotFuse = 0.9, 0.8
 	for k, v in pairs(cfg or {}) do settings[k] = v end
 	env.api = exploder.new(settings, {
 		game = env.game, world = { BITMASK_WORLD = 3 }, priorityRenderer = env.renderer,
@@ -417,8 +418,78 @@ end)
 local TYPES = { BULLET = 1, EXPLOSION = 2, MELEE = 3, LETHAL = 4, FIRE = 6 }
 _G.actor = { DAMAGE_TYPE = TYPES }
 
-T.test('mèche du mod : 1,6 s, le temps d agir', function()
-	T.assertEqual(config.exploder.fuseTime, 1.6)
+T.test('mèche du mod : 3,6 s à portée, 2 s une fois touché ; dégâts et rayon inchangés', function()
+	local cfg = config.exploder
+	T.assertEqual(cfg.fuseTime, 3.6)
+	T.assertEqual(cfg.shotFuse, 2)
+	T.assertEqual(exploder.DEFAULTS.shotFuse, cfg.shotFuse, 'repli identique')
+	T.assertEqual(exploder.DEFAULTS.fuseTime, cfg.fuseTime, 'repli identique')
+	T.assertEqual(cfg.radius, 130)
+	T.assertEqual(cfg.playerCap, 0.80)
+	local env = harness({ fuseTime = cfg.fuseTime })
+	env.add(60, 0)
+	env.step(3.5)
+	T.assertEqual(kinds(env), 'fuse', 'encore en préparation à 3,5 s')
+	env.step(0.2)
+	T.assertEqual(kinds(env), 'fuse,burst')
+	T.assertNear(env.events[2].at - env.events[1].at, 3.6, 0.05)
+	for _, down in ipairs({ false, true }) do -- debout, puis assommé au sol par un projectile
+		local e = harness({ fuseTime = cfg.fuseTime, shotFuse = cfg.shotFuse })
+		local z = e.add(300, 0)
+		e.step(0.1)
+		z.actor:takeDamage(500, TYPES.BULLET, e.player, {})
+		if down then
+			z.actor.unconscious, z.knockedOutAt = true, 1
+			z.actor:die(e.player)
+		end
+		e.step(1.9)
+		T.assertEqual(kinds(e), 'fuse', 'encore en préparation à 1,9 s')
+		e.step(0.3)
+		T.assertEqual(kinds(e), 'fuse,burst')
+		T.assertNear(e.events[2].at - e.events[1].at, 2, 0.05)
+		T.assertEqual(#e.blasts, 1)
+	end
+end)
+
+T.test('mèche du mod : le corps enfle tout du long, sans palier ni reprise', function()
+	local env = harness({ fuseTime = config.exploder.fuseTime })
+	local z, sums, frames = env.add(60, 0), {}, 0
+	env.step(DT)
+	for part = 1, 6 do -- moyenne par tranche de 0,58 s : le tremblement s'y annule
+		local sum = 0
+		for _ = 1, 35 do env.step(DT) sum, frames = sum + z.actor.swell, frames + 1 end
+		sums[part] = sum / 35
+		if part > 1 then
+			T.assertTrue(sums[part] > sums[part - 1] + 0.03, 'tranche ' .. part .. ' : ' .. sums[part])
+		end
+	end
+	T.assertEqual(#env.blasts, 0)
+end)
+
+T.test('mèche coupée court : son arrêté, une seule fois ; allée au bout, elle finit seule', function()
+	local stopped
+	local function lit()
+		local env = harness()
+		stopped = 0
+		env.api:configure(nil, { onStop = function() stopped = stopped + 1 end })
+		local z = env.add(60, 0)
+		env.step(0.3)
+		return env, z
+	end
+	local env, z = lit()
+	z.actor:takeDamage(1, TYPES.EXPLOSION, env.player) -- souffle : il éclate tout de suite
+	env.step(0.1)
+	T.assertEqual(#env.blasts, 1)
+	T.assertEqual(stopped, 1)
+	env, z = lit()
+	z.lastHit = 'shot'
+	z.actor:die(env.player)
+	env.step(0.1)
+	T.assertEqual(stopped, 1)
+	env = lit()
+	env.step(1)
+	T.assertEqual(#env.blasts, 1)
+	T.assertEqual(stopped, 0)
 end)
 
 T.test('nature du coup : projectile ou corps à corps', function()
@@ -465,18 +536,110 @@ T.test('mêlée fatale pendant la ruée : aucune explosion', function()
 	T.assertEqual(#env.blasts, 0)
 end)
 
-T.test('balle pendant la mèche : explosion immédiate, même sans le tuer', function()
+T.test('touché de loin, même mortellement : il s arrête, se prépare, puis éclate', function()
 	for _, amount in ipairs({ 5, 500 }) do
 		local env = harness()
-		local z = env.add(60, 0)
-		env.step(0.3)
+		local z = env.add(300, 0)
+		env.step(0.1)
 		z.actor:takeDamage(amount, TYPES.BULLET, env.player, {})
-		env.step(DT * 3)
+		env.step(DT * 2)
+		T.assertFalse(z.actor.dead, 'la balle ne le couche pas avant l heure')
+		T.assertEqual(z.actor.health, 48, 'un point : ce qui surveille sa santé le sait blessé')
+		T.assertTrue(env.api:isBusy(z.actor), 'il s arrête')
+		T.assertTrue(z.actor.__dsBursting, 'les tourelles le laissent')
+		T.assertEqual(kinds(env), 'fuse')
+		env.step(0.6)
+		T.assertEqual(kinds(env), 'fuse', 'il se prépare encore')
+		T.assertTrue(z.actor.swell > 1.15, 'il enfle : ' .. z.actor.swell)
+		env.step(0.3)
+		T.assertEqual(kinds(env), 'fuse,burst')
 		T.assertEqual(#env.blasts, 1)
-		T.assertEqual(z.selfDestruct, nil, 'score gardé')
+		T.assertEqual(#env.died, 1)
+		T.assertEqual(env.died[1].attacker, env.player, 'mort au crédit du joueur')
+		T.assertEqual(z.selfDestruct, nil, 'score et butin gardés')
 		env.step(2)
 		T.assertEqual(#env.blasts, 1)
 	end
+end)
+
+T.test('rafale : les balles suivantes ne changent rien au délai', function()
+	local env = harness()
+	local z = env.add(300, 0)
+	env.step(0.1)
+	for _ = 1, 7 do
+		z.actor:takeDamage(31, TYPES.BULLET, env.player, {})
+		env.step(0.1)
+		T.assertEqual(#env.blasts, 0)
+	end
+	env.step(0.2)
+	T.assertEqual(kinds(env), 'fuse,burst')
+	T.assertNear(env.events[2].at - env.events[1].at, 0.8, 0.03)
+end)
+
+T.test('touché pendant sa mèche : elle est raccourcie, le corps ne dégonfle pas', function()
+	local env = harness({ fuseTime = 3.6, shotFuse = 2 })
+	local z = env.add(60, 0)
+	env.step(1)
+	local before = z.actor.__dsExploderZ and env.api:getState().entries[z.actor].progress
+	z.actor:takeDamage(500, TYPES.BULLET, env.player, {})
+	env.step(DT)
+	local after = env.api:getState().entries[z.actor].progress
+	T.assertTrue(after >= before, before .. ' puis ' .. after)
+	env.step(1.9)
+	T.assertEqual(#env.blasts, 0)
+	env.step(0.15)
+	T.assertEqual(#env.blasts, 1, '2 s après le coup')
+	-- mèche presque au bout : une balle ne la rallonge pas
+	local e = harness({ fuseTime = 3.6, shotFuse = 2 })
+	local late = e.add(60, 0)
+	e.step(3)
+	late.actor:takeDamage(500, TYPES.BULLET, e.player, {})
+	e.step(0.7)
+	T.assertEqual(#e.blasts, 1)
+end)
+
+T.test('explosion ou feu pendant la préparation : il éclate aussitôt', function()
+	for _, kind in ipairs({ TYPES.EXPLOSION, TYPES.FIRE }) do
+		local env = harness()
+		local z = env.add(300, 0)
+		env.step(0.1)
+		z.actor:takeDamage(5, TYPES.BULLET, env.player, {})
+		env.step(0.2)
+		z.actor:takeDamage(1, kind, env.player, {})
+		env.step(DT * 3)
+		T.assertEqual(#env.blasts, 1)
+	end
+end)
+
+T.test('mêlée pendant la préparation d un blessé : désamorcé', function()
+	local env = harness()
+	local z = env.add(30, 0)
+	env.step(DT)
+	z.actor:takeDamage(5, TYPES.BULLET, env.player, {})
+	env.step(0.2)
+	z.actor:onHitMelee(env.player, 500, TYPES.MELEE)
+	env.step(2)
+	T.assertEqual(#env.blasts, 0)
+end)
+
+T.test('endormi touché par une balle : il se prépare aussi', function()
+	local env = harness()
+	local z = env.add(300, 0)
+	z.dormant = true
+	env.step(0.1)
+	z.actor:takeDamage(500, TYPES.BULLET, env.player, {})
+	z.dormant = false -- le contrôleur le réveille : sa santé a baissé
+	env.step(1)
+	T.assertEqual(kinds(env), 'fuse,burst')
+end)
+
+T.test('module remis à zéro : une balle redevient une balle', function()
+	local env = harness()
+	local z = env.add(300, 0)
+	env.step(0.1)
+	env.api:reset()
+	z.actor:takeDamage(500, TYPES.BULLET, env.player, {})
+	T.assertTrue(z.actor.health <= 0, 'dégâts reçus')
 end)
 
 T.test('blessé en mêlée puis abattu : il explose', function()
@@ -485,7 +648,7 @@ T.test('blessé en mêlée puis abattu : il explose', function()
 	env.step(0.1)
 	z.actor:onHitMelee(env.player, 5, TYPES.MELEE)
 	z.actor:takeDamage(500, TYPES.BULLET, env.player, {})
-	env.step(0.5)
+	env.step(1)
 	T.assertEqual(#env.blasts, 1)
 end)
 
@@ -631,8 +794,8 @@ local function graphics(calls)
 	return g
 end
 
-T.test('rendu : rien sans mèche ; allumée, sac de spores et cercle du rayon, état restitué', function()
-	local env = harness()
+T.test('rendu : le corps et quelques spores, aucun cercle ni trait autour ; état restitué', function()
+	local env = harness({ fuseTime = config.exploder.fuseTime })
 	local calls = {}
 	env.api:configure(nil, { love = { graphics = graphics(calls) } })
 	T.assertFalse(env.api:drawFrame())
@@ -640,19 +803,29 @@ T.test('rendu : rien sans mèche ; allumée, sac de spores et cercle du rayon, �
 	local object = env.api:getState().object
 	T.assertNear(env.renderer.objects[object], 999999.58)
 	env.add(60, 0)
-	env.step(0.3)
-	for _, layer in ipairs(env.api:getState().objects) do layer:draw() end
-	local radius, fill = false, false
-	for _, call in ipairs(calls) do
-		if call[1] == 'circle' then
-			-- les cloques du sac sont posées autour du centre ; les cercles du souffle, dessus
-			if call[2] == 'line' then T.assertEqual(call[3], 60) end
-			if call[2] == 'line' and call[5] == config.exploder.radius then radius = true end
-			if call[2] == 'fill' then fill = true end
+	local first, last
+	for _ = 1, 7 do
+		env.step(0.5)
+		for i = #calls, 1, -1 do calls[i] = nil end
+		for _, layer in ipairs(env.api:getState().objects) do layer:draw() end
+		local sac, dust, far = 0, 0, 0
+		for _, call in ipairs(calls) do
+			if call[1] == 'circle' then
+				T.assertEqual(call[2], 'fill', 'ni cercle du souffle, ni compte à rebours')
+				T.assertTrue(call[5] < 16, 'rien de plus grand que le sac : ' .. call[5])
+				sac = math.max(sac, call[5])
+			elseif call[1] == 'rectangle' then
+				T.assertTrue(call[5] <= 2 and call[6] <= 2, 'des grains')
+				dust, far = dust + 1, math.max(far, math.sqrt((call[3] - 60) ^ 2 + call[4] ^ 2))
+			end
 		end
+		T.assertTrue(far <= config.exploder.radius + 2, 'jamais au-delà du souffle')
+		last = { sac = sac, dust = dust, far = far }
+		first = first or last
 	end
-	T.assertTrue(radius, 'le cercle montre le rayon exact')
-	T.assertTrue(fill)
+	T.assertTrue(last.sac > first.sac + 4, 'le sac enfle')
+	T.assertTrue(last.dust > first.dust * 3, 'les spores s accumulent')
+	T.assertTrue(last.far > config.exploder.radius * 0.9, 'à la fin elles montrent où va le souffle')
 	T.assertEqual(calls[#calls][2], 'ombre', 'shader rendu')
 	T.assertEqual(calls[#calls - 1][2], 7, 'épaisseur de trait rendue')
 end)
@@ -689,32 +862,43 @@ end)
 -- Vagues, conversion et apparence
 -- ---------------------------------------------------------------------------
 
-T.test('vagues : aucun en vague 1, puis 1 à 3, environ 8 % du budget', function()
+T.test('vagues : aucun avant la 6e, puis 1 ou 2, et le dernier ferme la vague', function()
 	local cfg = config.waves
-	local function count(wave)
+	for wave = 1, 100 do
+		local list = wave_director.composeWave(cfg, wave, T.makeRng(wave))
 		local n = 0
-		for _, c in ipairs(wave_director.composeWave(cfg, wave, T.makeRng(wave))) do
-			if c == 'exploder' then n = n + 1 end
+		for i, c in ipairs(list) do
+			if c == 'exploder' then
+				n = n + 1
+				T.assertTrue(i > #list * 0.7, 'vague ' .. wave .. ' : au rang ' .. i .. ' sur ' .. #list)
+			end
 		end
-		return n
+		if wave < 6 then T.assertEqual(n, 0, 'vague ' .. wave)
+		else
+			T.assertTrue(n >= 1 and n <= 2, 'vague ' .. wave .. ' : ' .. n)
+			T.assertEqual(list[#list], 'exploder')
+		end
 	end
-	T.assertEqual(count(1), 0)
-	T.assertEqual(count(2), 1)
-	for wave = 2, 100 do
-		local n = count(wave)
-		T.assertTrue(n >= 1 and n <= 3, 'vague ' .. wave .. ' : ' .. n)
-		T.assertTrue(n <= math.max(1, wave_director.budgetForWave(cfg, wave) * 0.08))
-	end
-	T.assertEqual(count(20), 3)
 end)
 
-T.test('conversion : un ennemi de la map peut devenir explosif', function()
-	local rng, seen = T.makeRng(3), {}
-	for _ = 1, 1200 do
-		local c = global_mode.pickCategory(rng, config.global.weights)
-		seen[c] = (seen[c] or 0) + 1
-	end
-	T.assertTrue(seen.exploder > 60 and seen.exploder < 140, tostring(seen.exploder))
+T.test('missions : deux explosifs au plus, loin du départ et éloignés l un de l autre', function()
+	T.assertEqual(config.global.weights.exploder or 0, 0, 'plus de tirage au hasard')
+	local cfg, points = config.global.lateExploders, {}
+	for i = 1, 60 do points[i] = { x = i * 50, y = (i % 5) * 40, key = 'g' .. i } end
+	local picked, n = global_mode.lateExploders(points, 0, 0, cfg)
+	T.assertEqual(n, 2)
+	local kept = {}
+	for _, p in ipairs(points) do if picked[p.key] then kept[#kept + 1] = p end end
+	T.assertEqual(#kept, 2)
+	for _, p in ipairs(kept) do T.assertTrue(p.x >= 0.6 * 3000, 'dans le dernier tiers : ' .. p.x) end
+	T.assertTrue(math.abs(kept[1].x - kept[2].x) >= 380)
+	local _, few = global_mode.lateExploders({ points[1], points[2] }, 0, 0, cfg)
+	T.assertEqual(few, 0, 'petite carte : aucun')
+	local _, none = global_mode.lateExploders(points, nil, nil, cfg)
+	T.assertEqual(none, 0, 'départ inconnu : aucun')
+end)
+
+T.test('un explosif déjà placé est reconnu', function()
 	T.assertEqual(global_mode.knownCategory({ animVar = 'ds_zombie_exploder' }), 'exploder')
 end)
 
@@ -825,13 +1009,29 @@ T.test('contrôleur : abattu, il compte une fois, avec score et butin', function
 	T.assertEqual(#controller.zombies, 0)
 end)
 
+T.test('contrôleur : touché de loin, il prépare 2 s avec son propre son, puis compte une fois', function()
+	local env = wired()
+	local z = env.add(300, 0)
+	env.step(0.1)
+	z.actor:takeDamage(500, TYPES.BULLET, env.player, {})
+	env.step(0.1)
+	T.assertEqual(env.heard('ds_exploder_shot'), 1)
+	T.assertEqual(env.heard('ds_exploder_fuse'), 0, 'pas le son long')
+	T.assertEqual(#env.kills, 0)
+	env.step(config.exploder.shotFuse + 0.3)
+	T.assertEqual(#env.kills, 1)
+	T.assertEqual(env.kills[1].score, config.zombies.exploder.score)
+	T.assertEqual(env.drops, 1)
+	T.assertEqual(#env.blasts, 1)
+end)
+
 T.test('contrôleur : parti tout seul, il compte pour la vague mais sans score ni butin', function()
 	local env = wired()
 	local z = env.add(60, 0)
 	env.step(DT)
 	T.assertEqual(env.heard('ds_exploder_fuse'), 1)
 	T.assertTrue(controller:isZombieBusy(z), 'ni redirigé ni en train de frapper')
-	env.step(1.9)
+	env.step(config.exploder.fuseTime + 0.3)
 	T.assertEqual(#env.kills, 1)
 	T.assertEqual(env.kills[1].score, 0)
 	T.assertEqual(env.drops, 0)

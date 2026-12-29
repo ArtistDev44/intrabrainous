@@ -248,8 +248,7 @@ local function worn(integrity, hidden)
 	local m = model(integrity)
 	m.hidden, m.reduced = hidden, true
 	m.spores = { stuck = { [1] = 0 }, falling = {}, clock = 1 }
-	m.signs = { time = 1, infection = 0, reduced = true, hit = 0, hitAngle = 0,
-		marks = { { kind = 'hand', angle = 0, born = 0, life = 10, flip = 1 } } }
+	m.signs = { time = 1, infection = 0, reduced = true, hit = 0, hitAngle = 0 }
 	return m
 end
 
@@ -492,6 +491,28 @@ T.test('le sang se peint par petits morceaux, le palier de la blessure en premie
 	T.assertNear(rows[1], math.ceil(v.damage(m) * v.RED_LEVELS) / v.RED_LEVELS)
 	painted(v)
 	T.assertTrue(made.image >= before + v.RED_LEVELS)
+	v.stop()
+end)
+
+T.test('le sang de la visière laisse passer les autres préparations, sauf si le joueur est blessé', function()
+	local spread = require('scripts/spread')
+	local v, _, g = freshView()
+	local rows, redAt, busy = 0, v.redAt, spread.busy
+	v.redAt = function(x, y, damage)
+		if x == 0 then rows = rows + 1 end
+		return redAt(x, y, damage)
+	end
+	spread.busy = function() return true end
+	local m = model(1)
+	m.health, m.time = 1, 1
+	v.set(m)
+	v.attach()
+	for _ = 1, 5 do m.time = m.time + 1 / 60 v.set(m) v.draw(g, m) end
+	T.assertEqual(rows, 0, 'une préparation à la fois')
+	m.health = 0.35
+	for _ = 1, 5 do m.time = m.time + 1 / 60 v.set(m) v.draw(g, m) end
+	T.assertTrue(rows > 0, 'blessé : le sang n attend plus')
+	spread.busy = busy
 	v.stop()
 end)
 

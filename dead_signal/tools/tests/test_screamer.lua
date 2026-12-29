@@ -283,26 +283,18 @@ T.test('deux hurleurs : jamais ensemble, minGap entre deux préparations', funct
 	T.assertTrue(who[env.zombies[1].actor] and who[env.zombies[2].actor], 'chacun son tour')
 end)
 
-T.test('en recharge : il tient sa distance, puis repart quand le joueur s éloigne', function()
+T.test('en recharge : il avance sur le joueur, sans garder ses distances', function()
 	local env = harness()
 	local z = env.add(300, 0)
 	env.step(3)
-	T.assertFalse(env.api:isBusy(z.actor), 'trop loin : il se rapproche')
+	T.assertFalse(env.api:isBusy(z.actor), 'cri fini : il repart')
 	T.assertEqual(z.actor.pathUseDelay, 0, 'course rendue')
-	env.player.x = 300 - config.screamer.standoff + 10
-	env.step(0.5)
-	T.assertTrue(env.api:isBusy(z.actor))
-	T.assertTrue(z.actor.pathUseDelay > 0)
-	env.player.x = 300 - config.screamer.standoff - 20
-	env.step(0.5)
-	T.assertTrue(env.api:isBusy(z.actor), 'petite marge : pas de va-et-vient')
-	env.player.x = 0
-	env.step(0.5)
-	T.assertFalse(env.api:isBusy(z.actor))
-	T.assertEqual(z.actor.pathUseDelay, 0)
-	env.player.x, env.wall = 300 - 100, true
-	env.step(1)
-	T.assertFalse(env.api:isBusy(z.actor), 'proche mais caché : il vient voir')
+	for _, d in ipairs({ 250, 210, 150, 60 }) do
+		env.player.x = 300 - d
+		env.step(0.5)
+		T.assertFalse(env.api:isBusy(z.actor), 'à ' .. d .. ' px')
+		T.assertEqual(z.actor.pathUseDelay, 0, 'à ' .. d .. ' px')
+	end
 end)
 
 T.test('coût : quelques lancers de rayon par seconde, aucun hors de portée', function()

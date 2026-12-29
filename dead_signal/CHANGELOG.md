@@ -20,19 +20,38 @@
 - Les grenades éclair et de gaz agissent sur tous les infectés : l'éclair les aveugle et les empêche
   de frapper quelques secondes (moins longtemps pour les tanks et les boss), le gaz les ralentit,
   les fait suffoquer à genoux puis les met hors de combat ; les boss y sont seulement ralentis.
-- Le verre du masque s'entend de nouveau casser : chaque coup qui l'abîme craque aussitôt, de plus
-  en plus lourd, jusqu'à l'éclatement.
+- Le verre du masque casse avec le vrai bruit des vitres du jeu : chaque coup qui l'abîme s'entend
+  par-dessus les cris et les tirs, de plus en plus fort et grave, jusqu'à l'éclatement.
+- Changer de masque se voit : l'ancienne visière se décolle et sort par le haut, un instant à visage
+  nu, puis la neuve descend et se cale (1,1 s). Le masque neuf protège dès le premier instant ; un
+  coup le plaque aussitôt.
 - Rampants : leurs coups blessent de nouveau, un coup au corps à corps les touche, et ils ne perdent
   plus de vue le joueur qui leur fait face. La zone de tir ajoutée devant eux arrêtait tout cela.
+- « Achever » un zombie à terre : la touche ne disparaît plus quand vous visez le corps, et elle passe
+  avant les munitions ou la carte tombées à côté. Le coup de pied part chaque fois qu'elle s'affiche.
 - Un zombie à terre que vous visez garde le contour orangé du jeu, même de tout près.
+- Un zombie couché ne disparaît plus par à-coups : le jeu le redessinait debout le temps d'une image.
+  Même défaut corrigé pour les dormeurs, les amputés, les sorties de mur et le Lanceur.
 - Le bond de l'Écorché et la charge du Blindé ne blessent plus à travers un mur. Le bond dure un
   peu plus longtemps (0,35 s au lieu de 0,25) : on a le temps de sortir du cercle.
+- Zombie explosif : il met 3,6 s à éclater au lieu de 1,6 s, son animation et son bruit ralentis
+  d'autant. Plus de cercles autour de lui : il enfle, rougit, tremble de plus en plus fort, et des
+  spores tombent au sol jusqu'où ira le souffle.
+- L'explosif est bien plus rare, et réservé à la fin : un ou deux par niveau, loin du départ (jusqu'à
+  neuf avant), six sur ANTIDOTE au lieu de 56, et par vagues seulement à partir de la 6e, en dernier.
+- Une balle ne le fait plus sauter d'un coup : il s'arrête et se prépare 2 s, avec son propre bruit,
+  avant d'éclater. Le score et le butin restent les vôtres. Les tourelles l'ignorent pendant ce temps.
+- Visière : les traces de dents et de main laissées par un infecté qui vous agrippe sont retirées ; le
+  verre qui plie, les sons et la secousse suffisent.
 - L'explosif ne tue plus à lui seul un joueur à pleine santé : 80 % de la vie au plus, même quand
   plusieurs sautent ensemble et quelle que soit la difficulté.
 - Campagne : quand les flèches sont revenues parce que plus personne ne mourait, elles se masquent
   à nouveau dès que vous recommencez à tuer.
 - ANTIDOTE est plus fluide : le mod ne s'occupe plus à chaque image des centaines d'infectés endormis
   loin de vous, et plusieurs à-coups pendant la partie ont disparu.
+- Sur les grandes cartes, l'arrivée d'un infecté ne provoque plus d'à-coup : 0,5 ms au lieu de 17 sur
+  ANTIDOTE. Les premières secondes de la partie sont aussi plus légères : une seule préparation
+  avance à la fois.
 - Les sons empruntés au jeu s'entendent enfin : 22 bruits de fond de SOURDINE (vent, grillons, feu,
   tonnerre, gouttes, radio…) et la musique des égouts d'ANTIDOTE. Le mod les croyait absents.
 - En mode Zombie, le jeu ne se fige plus dans les premières secondes d'une grande carte : le sang de la
@@ -41,12 +60,25 @@
 
 ### Portes de mission et infectés indécis (29/12/2026)
 
-- En mission, une porte simplement verrouillée cède comme les autres : trois coups, un seul pour
-  un tank. Avant, les infectés la frappaient sans fin. Les portes à clé, à carte, de garage,
-  blindées ou utiles à l'histoire tiennent toujours ; ANTIDOTE et SOURDINE ne changent pas.
+- Les infectés vont droit sur vous et frappent dès qu'ils sont à portée : plus d'encerclement, de guet,
+  d'embuscade ni de distance gardée. Le Lanceur ne s'arrête que pour lancer, le Hurleur que pour crier.
+- Un infecté ne reste plus planté à côté de vous sans frapper : le jeu d'origine l'envoyait deux cases
+  plus loin quand un autre visait déjà votre place.
+- Au contact, ils se serrent côte à côte au lieu de se superposer. Un groupe frappe donc plus souvent
+  qu'avant ; les dégâts et la cadence de chacun ne changent pas.
+- En mode Zombie, aucune porte n'est incassable : à clé, à carte, blindée ou de garage, elle cède en
+  trois coups, un seul pour un tank. Avant, les infectés la frappaient sans fin. Celles dont une
+  scène ou un objectif a besoin s'ouvrent au lieu d'être détruites.
+- En mode Zombie, vous ouvrez toutes les portes sans clé, sans carte d'accès et sans crochetage.
+- ANTIDOTE et SOURDINE gardent leurs portes fermées : leur parcours en dépend.
+- Porte de garage : les infectés la frappent à sa vraie place. Le mod la croyait à une demi-largeur
+  de là.
 - Un infecté qui vous traque vient droit à la porte qui vous sépare et la défonce. Avant, il
   visait parfois un point de son propre côté du mur : il faisait des allers-retours, puis
   restait planté.
+- Un infecté coincé dans l'angle d'une porte fermée la force après une seconde. Avant, il cherchait à la
+  contourner sans pouvoir bouger et restait collé.
+- Un hurleur seul derrière une porte l'enfonce à l'épaule en six secondes environ, au lieu d'y rester.
 - Un infecté qui marche sans jamais se rapprocher de vous à cause d'un verrou va le forcer.
 
 ### Verre brisé « grandes plaques » (choisi sur planche le 29/12/2026)

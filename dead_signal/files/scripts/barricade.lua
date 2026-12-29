@@ -16,11 +16,10 @@
 --
 -- Porte qui ne peut pas s'ouvrir pour lui (battant ouvert en travers, porte fermée qui s'ouvre
 -- de son côté, enfoncement sans effet) : elle est brisée puis franchie (scripts/door_breach.lua).
--- Campagne et scénarios (ctx.story) : une porte à clé, à carte, blindée, de garage ou d'histoire
--- ne cède jamais, et les portes des cinématiques, nommées ou à dialogue ne sont pas détruites.
--- Campagne seule (ctx.stayOut) : une porte simplement verrouillée (plainLock : que le joueur
--- crochète ou enfonce) cède comme les autres. ANTIDOTE et SOURDINE, dont les verrous font le
--- trajet, les gardent.
+-- Aucune n'est incassable (scripts/open_doors.lua), sauf dans ANTIDOTE et SOURDINE (ctx.sealed),
+-- dont les verrous font le trajet.
+-- Campagne et scénarios (ctx.story) : les portes des cinématiques, nommées ou à dialogue s'ouvrent
+-- mais ne sont pas détruites, le jeu les cherche.
 --
 -- API réelle, prouvée par désassemblage (_reference/api_dump/game/) :
 --   Rencontre : goon.usePath (actors/goon.lua:5758) demande chaque porte à
@@ -82,6 +81,7 @@ barricade.DEFAULTS = {
 	crowdMax = 2,          -- ...jusqu'à ce multiplicateur (atteint à cinq)
 	memory = 2.5,          -- s sans revoir la porte avant de quitter l'assaut
 	noStrikeMax = 5,       -- s sans aucun coup : un coup d'épaule, ou l'assaut est abandonné
+	loneStrike = 1.6,      -- s entre deux coups d'épaule de qui ne frappe pas, seul (hurleur)
 	loneDamage = 4,        -- qui ne frappe pas (hurleur), seul devant une porte sans planche
 	maxHold = 40,          -- s : au-delà la porte cède (relance de vague : 45 s)
 	releaseTime = 10,      -- s laissées au comportement du jeu
@@ -90,6 +90,8 @@ barricade.DEFAULTS = {
 	doubtStill = 2,        -- idem pour un zombie calme (le temps que le jeu cherche un chemin)
 	heardMemory = 30,      -- s : au-delà, un bruit entendu n'est plus une destination
 	seekTimeout = 8,       -- s pour l'atteindre, sinon il reprend sa chasse
+	detourStuck = 1.2,     -- s sans avancer sur un détour, une porte fermée contre lui : il la force
+	stubborn = 12,         -- s pendant lesquelles, ensuite, plus aucun détour ne l'en éloigne
 	seekStray = 3,         -- s à marcher sans se rapprocher de sa cible : idem, il cherche la porte
 	burstDamage = 20,      -- à qui est contre la porte quand elle cède (jeu : 80 / 100)
 	-- Porte à briser
@@ -166,13 +168,18 @@ local function centerOf(object)
 	return nil, nil
 end
 
+--- Demande-t-elle encore sa clé ? Plus quand sa serrure est brisée, ou neutralisée par open_doors.
+local function needsKey(door)
+	return door.key ~= nil and door.key ~= '' and not door.lockBroken
+end
+
 --- Porte ordinaire : ni à carte, coulissante, de garage ou scellée (autres
 -- classes), ni verrouillée, à clé, indestructible ou liée à un dialogue.
 -- Les cartes notent « pas de clé » par key = '' (une porte du jeu sur cinq,
 -- toutes celles d'ANTIDOTE) : en Lua, ce texte vide est vrai.
 function barricade.isEligible(door)
 	return type(door) == 'table' and door.class == 'door' and door.body ~= nil
-		and not (door.locked or (door.key and door.key ~= '') or door.interactDialogue or door.unbreakable)
+		and not (door.locked or needsKey(door) or door.interactDialogue or door.unbreakable)
 		and try(door, 'isValid') ~= false
 end
 
@@ -182,7 +189,7 @@ function barricade.isShut(door)
 end
 
 --- Verrouillée, ou à carte (un zombie n'en a pas : keycard_door.interactDoor ne fait rien),
--- et fermée : le jeu ne l'ouvre pas pour eux, et eux ne la cassent pas.
+-- et fermée : le jeu ne l'ouvre pas pour eux, ils la défoncent.
 function barricade.isLockedShut(door)
 	return type(door) == 'table' and door.body ~= nil
 		and (door.class == 'keycard_door' or door.class == 'door_garage'
@@ -211,7 +218,7 @@ function barricade.security(cfg, door)
 	elseif class == 'keycard_door' then factor = levels.keycard
 	elseif class == 'door_garage' then factor = levels.garage
 	else return nil end
-	if door.locked or (door.key and door.key ~= '') or door.interactDialogue then
+	if door.locked or needsKey(door) or door.interactDialogue then
 		factor = math.max(factor, levels.locked)
 	end
 	if door.unbreakable then factor = math.max(factor, levels.reinforced) end
@@ -225,27 +232,20 @@ function barricade.isSecured(door)
 		and barricade.isShut(door) and try(door, 'isValid') ~= false
 end
 
---- Verrou ordinaire d'une carte de campagne : ni clé, ni blindage, ni rôle dans l'histoire. Le
--- joueur la crochète ou l'enfonce sans rien casser à la mission ; les infectés aussi.
-function barricade.plainLock(mapID, door)
-	return door.class == 'door' and not (door.key and door.key ~= '') and not (door.interactDialogue
-		or door.unbreakable or door.unbreakableWhenLocked or door.noLockpicking or door.lockedDaytime
-		or door_breach.protected(mapID, door))
-end
-
 --- De quel côté du panneau (prolongé) est ce point : 1 ou -1.
 function barricade.side(door, x, y)
-	local angle = door.body:getAngle()
-	return (x - door.x) * -math.sin(angle) + (y - door.y) * math.cos(angle) >= 0 and 1 or -1
+	local angle, mx, my = door.body:getAngle(), door_breach.middle(door)
+	return (x - mx) * -math.sin(angle) + (y - my) * math.cos(angle) >= 0 and 1 or -1
 end
 
 --- Distance d'un point au panneau, et point le plus proche.
 function barricade.distanceTo(door, x, y)
 	local angle, half = door.body:getAngle(), (door.width or 48) / 2
 	local ux, uy = math.cos(angle), math.sin(angle)
-	local along = (x - door.x) * ux + (y - door.y) * uy
+	local mx, my = door_breach.middle(door)
+	local along = (x - mx) * ux + (y - my) * uy
 	along = math.max(-half, math.min(half, along))
-	local nx, ny = door.x + ux * along, door.y + uy * along
+	local nx, ny = mx + ux * along, my + uy * along
 	return math.sqrt((x - nx) ^ 2 + (y - ny) ^ 2), nx, ny
 end
 
@@ -287,6 +287,7 @@ function barricade.new(cfg, deps)
 			routes = setmetatable({}, { __mode = 'k' }), -- [acteur] = dernier chemin calculé
 			routeSlot = 0, routeCount = 0,
 			detours = setmetatable({}, { __mode = 'k' }), -- [entrée] engagée sur un détour
+			stuck = setmetatable({}, { __mode = 'k' }), -- [npc] { door =, till = } : détour impossible
 			breaches = 0,
 			strikes = 0, bursts = 0, releases = 0,
 		}
@@ -428,7 +429,9 @@ function barricade.new(cfg, deps)
 		local x, y = centerOf(npc)
 		if not (x and door.body) then return false end
 		local side, dx, dy, angle = -barricade.side(door, x, y), door.x, door.y, door.body:getAngle()
-		if not door_breach.smash(door, side) then return false end
+		local ran, smashed = pcall(door_breach.smash, door, side)
+		if not ran then report('casse : ' .. tostring(smashed)) end
+		if not (ran and smashed) then return false end
 		doorSound('door_break', { x = dx, y = dy }, npc)
 		doorSound('door_body_impact', { x = dx, y = dy }, npc)
 		door_breach.quake(dx, dy, state.px, state.py, 7, 0.3)
@@ -449,11 +452,9 @@ function barricade.new(cfg, deps)
 		return true
 	end
 
-	--- Porte d'histoire qui ne cède jamais : clé, carte, garage, blindée... ; hors campagne,
-	-- tout verrou.
+	--- Porte du trajet d'ANTIDOTE ou de SOURDINE : elle ne cède jamais.
 	local function holdsForGood(door)
-		return state.story and (barricade.security(cfg, door) or 1) > 1 and not door.opened
-			and not (state.stayOut and barricade.plainLock(state.mapID, door))
+		return state.sealed and (barricade.security(cfg, door) or 1) > 1 and not door.opened
 	end
 
 	--- Doit-elle être brisée plutôt qu'enfoncée ? Son battant barre le passage, ou il
@@ -490,18 +491,22 @@ function barricade.new(cfg, deps)
 				end
 			end
 			if barricade.security(cfg, door) ~= 1 then
-				door.lockBroken, door.unbreakableWhenLocked = false, false
 				if door.locked and door.setLocked then door:setLocked(false) end
-				door.locked = false
+				door.locked, door.lockBroken, door.unbreakableWhenLocked = false, true, false
 			end
 			if door.class == 'door_garage' then door:makeOpened() else npc:bashDoor(door) end
 		end)
 		settleDamage(record)
 		if not ok then report('enfoncement : ' .. tostring(err)) end
 		if barricade.isShut(door) and try(door, 'isValid') ~= false then
-			if not (state.story and door_breach.protected(state.mapID, door))
-				and breach(record, npc) then return true end
-			return release(record, 'enfoncement sans effet')
+			if not (state.story and door_breach.protected(state.mapID, door)) then
+				if breach(record, npc) then return true end
+			elseif door.doInteractDoor then
+				-- qu'une scène cherchera : ouverte comme on ouvre une porte, faute de la briser
+				local opened, why = pcall(door.doInteractDoor, door, npc)
+				if not opened then report('ouverture : ' .. tostring(why)) end
+			end
+			if barricade.isShut(door) then return release(record, 'enfoncement sans effet') end
 		end
 		record.forced = nil
 		state.bursts = state.bursts + 1
@@ -566,8 +571,9 @@ function barricade.new(cfg, deps)
 					local cost = breakCost(door, z)
 					if door == current then cost = cost * cfg.stick end
 					if door == avoid then cost = cost / cfg.stick end
-					if holdsForGood(door) then cost = false end -- porte de mission : un mur
-					list[#list + 1] = { door = door, cost = cost }
+					if holdsForGood(door) then cost = false end -- porte du trajet : un mur
+					local mx, my = door_breach.middle(door)
+					list[#list + 1] = { door = door, cost = cost, x = mx, y = my }
 				end
 			end
 		end
@@ -656,6 +662,12 @@ function barricade.new(cfg, deps)
 		return false
 	end
 
+	--- Il a essayé de contourner cette porte sans pouvoir avancer : plus de détour pour l'instant.
+	local function insists(npc, door)
+		local s = state.stuck[npc]
+		return s ~= nil and s.door == door and s.till > state.time and barricade.isShut(door)
+	end
+
 	--- Engage le zombie sur un détour : `door` = la porte écartée (nil si aucune).
 	local function detour(z, npc, route, door)
 		local x, y = centerOf(npc)
@@ -670,14 +682,17 @@ function barricade.new(cfg, deps)
 		if damage <= 0 and #record.planks == 0 and not hasStriker(record) then damage = cfg.loneDamage end
 		local amount = damage * crowdFactor(record)
 		state.strikes, record.quiet = state.strikes + 1, 0
+		if insists(entry.npc, record.door) then state.stuck[entry.npc].till = state.time + cfg.stubborn end
 		record.shakeUntil = state.time + 0.12
 		local x, y = centerOf(entry.npc)
 		if x and record.door.body then
 			local side, angle = -barricade.side(record.door, x, y), record.door.body:getAngle()
 			local left = (record.points - (#record.planks > 0 and 0 or amount))
 				/ barricade.doorPoints(cfg, record.door)
-			local split = door_breach.hit(record.door, left, -math.sin(angle) * side,
+			-- un souci de dessin ne doit jamais arrêter l'assaut
+			local drawn, split = pcall(door_breach.hit, record.door, left, -math.sin(angle) * side,
 				math.cos(angle) * side, entry.heavy)
+			if not drawn then report('éclats : ' .. tostring(split)) split = false end
 			if split or entry.heavy then
 				doorSound('door_body_impact', record.door, entry.npc)
 				door_breach.quake(record.door.x, record.door.y, state.px, state.py, 3, 0.14)
@@ -850,6 +865,7 @@ function barricade.new(cfg, deps)
 				if state.time - entry.idleSince > cfg.lostDoubt then return true end
 			elseif stale then return true end
 		end
+		if insists(npc, door) then return false end
 		local tx, ty = targetOf(z, npc)
 		local route, at = routeOf(z, npc, tx, ty, door)
 		if route then
@@ -962,8 +978,10 @@ function barricade.new(cfg, deps)
 		if (record.releasedUntil or 0) > state.time then return true end
 		record.idle = 0
 		record.assault = record.assault + dt
-		record.quiet = hasStriker(record) and record.quiet + dt or 0
-		if record.quiet >= cfg.noStrikeMax or record.assault >= cfg.maxHold * record.security then
+		-- que des hurleurs, et pas de planche : à l'épaule, aucune porte ne les arrête
+		local alone = not hasStriker(record) and #record.planks == 0
+		record.quiet = (alone or hasStriker(record)) and record.quiet + dt or 0
+		if record.quiet >= (alone and cfg.loneStrike or cfg.noStrikeMax) or record.assault >= cfg.maxHold * record.security then
 			for npc in pairs(record.attackers) do
 				local x, y = centerOf(npc)
 				local distance = x and barricade.distanceTo(door, x, y) or math.huge
@@ -1017,7 +1035,8 @@ function barricade.new(cfg, deps)
 		if not locked and record and (record.releasedUntil or 0) > state.time then return false end
 		-- La porte rencontrée le sépare-t-elle de sa cible ? Sinon : l'autre porte, ou le
 		-- passage libre, sans s'en prendre à celle-ci.
-		if not (record and record.attackers[npc] and record.attackers[npc].reached) then
+		if not insists(npc, door)
+			and not (record and record.attackers[npc] and record.attackers[npc].reached) then
 			local tx, ty = targetOf(z, npc)
 			local known = state.detours[z]
 			local avoid = known and known.door
@@ -1087,6 +1106,13 @@ function barricade.new(cfg, deps)
 			return
 		end
 		if state.detours[z] then return end -- engagé : stepDetours le mène
+		local held = state.stuck[npc]
+		if held and insists(npc, held.door) then
+			if held.door.body and barricade.distanceTo(held.door, x, y) <= cfg.reach then
+				engage(npc, recordOf(held.door))
+			end
+			return
+		end
 		local door = s.door
 		if door and s.blocked then
 			-- Battant en travers : il reste dessus tant qu'il le gêne.
@@ -1165,8 +1191,8 @@ function barricade.new(cfg, deps)
 				local wall = route.door
 				local angle, side = wall.body:getAngle(), barricade.side(wall, x, y)
 				s.door, s.side, s.since, s.routed, s.closest = wall, side, state.time, true, nil
-				z.doorGoal = { x = wall.x - math.sin(angle) * side * 20,
-					y = wall.y + math.cos(angle) * side * 20 }
+				local mx, my = door_breach.middle(wall)
+				z.doorGoal = { x = mx - math.sin(angle) * side * 20, y = my + math.cos(angle) * side * 20 }
 				sendToDoor(z, npc, calm, true)
 				return
 			end
@@ -1215,9 +1241,25 @@ function barricade.new(cfg, deps)
 		local angle, side = door.body:getAngle(), barricade.side(door, x, y)
 		s.door, s.side, s.since = door, side, state.time
 		s.routed = s.routed and door == (route and route.door) or nil
-		z.doorGoal = { x = door.x - math.sin(angle) * side * 20,
-			y = door.y + math.cos(angle) * side * 20 }
+		local mx, my = door_breach.middle(door)
+		z.doorGoal = { x = mx - math.sin(angle) * side * 20, y = my + math.cos(angle) * side * 20 }
 		sendToDoor(z, npc, calm, true)
+	end
+
+	--- La porte fermée, à portée de coup, entre lui et sa cible : `first` d'abord.
+	local function doorAgainst(first, x, y, tx, ty)
+		local function bars(door)
+			if not (door and door.body) or try(door, 'isValid') == false or not barricade.isShut(door)
+				or not barricade.security(cfg, door) or holdsForGood(door)
+				or barricade.distanceTo(door, x, y) > cfg.reach then return false end
+			local record = state.records[door]
+			return barricade.side(door, x, y) ~= barricade.side(door, tx, ty)
+				and not (record and (record.releasedUntil or 0) > state.time)
+		end
+		if bars(first) then return first end
+		for _, door in ipairs(state.doors or {}) do
+			if bars(door) then return door end
+		end
 	end
 
 	--- Détours en cours : la destination est tenue et recalculée tous les `rethink`, jusqu'à
@@ -1234,6 +1276,15 @@ function barricade.new(cfg, deps)
 				if (x - d.x) ^ 2 + (y - d.y) ^ 2 > 64 then d.x, d.y, d.moved = x, y, state.time end
 				-- immobile trop longtemps : ce détour ne mène nulle part
 				done = state.time - d.moved > cfg.seekTimeout
+				-- coincé (un angle, un corps trop gros, d'autres devant) : la porte contre lui cède
+				local door = not done and state.time - d.moved > cfg.detourStuck
+					and doorAgainst(d.door, x, y, tx, ty)
+				if door then
+					state.stuck[npc] = { door = door, till = state.time + cfg.stubborn }
+					engage(npc, recordOf(door)) -- met fin au détour
+					state.seekers[npc] = nil
+					done = true
+				end
 			end
 			if not done then
 				local route = routeOf(z, npc, tx, ty, nil, d.door)
@@ -1673,7 +1724,7 @@ function barricade.new(cfg, deps)
 		state.unattended, state.active = 0, true
 		state.dark, state.goggles = ctx.dark == true, ctx.goggles == true
 		state.stayOut = ctx.stayOut == true
-		state.story, state.mapID = ctx.story == true, ctx.mapID
+		state.story, state.sealed, state.mapID = ctx.story == true, ctx.sealed == true, ctx.mapID
 		state.px, state.py = centerOf(ctx.player)
 		state.attachIn = state.attachIn - dt
 		if state.attachIn <= 0 then
@@ -1688,7 +1739,8 @@ function barricade.new(cfg, deps)
 		end
 		followWave(ctx.wave)
 		unaim() -- reposé ci-dessous pour ceux qui attaquent encore
-		door_breach.update(dt)
+		local drawn, why = pcall(door_breach.update, dt)
+		if not drawn then report('éclats : ' .. tostring(why)) end
 		stepLurch()
 		stepDetours()
 		stepSeek(dt, ctx)

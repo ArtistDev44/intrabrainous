@@ -80,8 +80,8 @@ d'un autre jeu.
 
 - `files/music/ds_ambience_{calm,combat,tank}.ogg` (boucles de 72 s)
 - `files/sounds/**.ogg`, hors les trente-sept fichiers `ds_external_*.ogg`
-  ci-dessous (la mèche et l'éclatement de l'explosif, `ds_exploder_fuse.ogg` et
-  `ds_exploder_burst.ogg`, l'inspiration et le cri de secours du hurleur,
+  ci-dessous (la mèche et l'éclatement de l'explosif, `ds_exploder_fuse.ogg`,
+  `ds_exploder_shot.ogg` et `ds_exploder_burst.ogg`, l'inspiration et le cri de secours du hurleur,
   `ds_screamer_inhale.ogg` et `ds_screamer_scream.ogg`, sont donc originaux ; son explosion est le son du jeu,
   joué par le jeu et non copié)
 
@@ -236,11 +236,15 @@ externes, et `pickVariant` rend le nom demandé (synthétique) quand aucune
 variante externe n'est chargée. Attribution : CC0 n'exige pas de crédit, les
 auteurs sont néanmoins crédités ci-dessus et dans `tools/fetch_external_audio.py`.
 
-## Musique du jeu, référencée et non livrée
+## Musique et sons du jeu, référencés et non livrés
 
 Dans les égouts d'ANTIDOTE, le mod joue `music/gameplay/iv2/13_side_s4.ogg`, une musique
 d'Intravenous 2, lue dans le jeu installé chez le joueur. Le mod n'en contient aucune copie ;
 elle reste la propriété de ses auteurs. Fichier absent : la musique en cours continue.
+
+Quand le masque se fêle, le mod joue de même les vitres du jeu, `sounds/impact/window1.ogg` à
+`window3.ogg`, et `sounds/ambient/glass_break.ogg`, lus dans l'installation du joueur. Aucun de ces
+fichiers n'est copié ni retouché. S'ils manquent, les fêlures de synthèse du mod les remplacent.
 
 ## Cartes QUARANTAINE et ANTIDOTE — originales
 

@@ -648,12 +648,50 @@ T.test('nextCategory : carte de 24 ennemis, toutes les varietes, pas de serie de
 			run = cat == 'normal' and run + 1 or 0
 			longest = math.max(longest, run)
 		end
-		for _, cat in ipairs({ 'normal', 'sprinter', 'tank', 'spitter', 'exploder', 'screamer' }) do
+		for _, cat in ipairs({ 'normal', 'sprinter', 'tank', 'spitter', 'screamer' }) do
 			T.assertTrue((count[cat] or 0) >= 1, 'graine ' .. seed .. ' sans ' .. cat)
 		end
+		T.assertEqual(count.exploder, nil, 'les explosifs ne sont pas tires au hasard')
 		T.assertTrue(longest <= 2, 'graine ' .. seed .. ' : ' .. longest .. ' normaux de suite')
-		T.assertTrue(count.normal >= 10 and count.normal <= 13, 'part des normaux : ' .. count.normal)
+		T.assertTrue(count.normal >= 11 and count.normal <= 15, 'part des normaux : ' .. count.normal)
 	end
+end)
+
+--- Trente ennemis en ligne ; le joueur part de x = 0.
+local function row(change)
+	local npcs = {}
+	for i = 1, 30 do
+		local npc = newMockNPC({ x = i * 100, y = 0, id = 'goon_u_' .. i })
+		function npc:getCenter() return self.x, self.y end
+		function npc:getID() return self.id end
+		npcs[i] = npc
+	end
+	if change then change(npcs) end
+	return npcs
+end
+
+local function exploders(source, npcs)
+	local c, out = newMockController(), {}
+	function c:getPlayerPos() return 0, 0 end
+	gm.convertExistingEnemies(c, { npcs = npcs, player = {}, source = source })
+	for _, z in ipairs(c.zombies) do
+		if z.category == 'exploder' then out[#out + 1] = z.actor end
+	end
+	return out
+end
+
+T.test('explosifs d\'un niveau : deux au plus, au bout du parcours, jamais un personnage nomme', function()
+	local found = exploders('start', row())
+	T.assertEqual(#found, 2)
+	for _, npc in ipairs(found) do T.assertTrue(npc.x >= 1950, 'au bout : ' .. npc.x) end
+	T.assertTrue(math.abs(found[1].x - found[2].x) >= 400)
+	for _, npc in ipairs(exploders('start', row(function(npcs) npcs[30].id = 'prisonguard6' end))) do
+		T.assertTrue(npc.id ~= 'prisonguard6', 'une scene peut se servir de lui')
+	end
+	T.assertEqual(#exploders('scan', row()), 0, 'aucun parmi les renforts')
+	T.assertEqual(#exploders('start', row(function(npcs)
+		npcs[3].animVar = 'ds_zombie_normal' -- partie rechargee : les especes sont deja la
+	end)), 0, 'une sauvegarde garde les siens')
 end)
 
 T.test('convertExistingEnemies : la repartition continue d\'un scan a l\'autre et repart au reset', function()

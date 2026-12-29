@@ -270,4 +270,39 @@ T.test('installation : idempotente, silencieuse hors jeu, préserve les retours'
 	T.assertTrue(ok, 'champs absents : pas d erreur : ' .. tostring(err))
 end)
 
+T.test('deuxième ennemi annoncé : l allié ne regarde plus seulement le premier', function()
+	local goon = makeGoonClass()
+	_G.actor = { registeredByID = { goon = goon } }
+	T.assertTrue(vision_guard.install())
+	local function body(id) return { getID = function() return id end } end
+	local ally = setmetatable({}, { __index = goon })
+	ally:filterEnemies({ body(1) }, nil, function() return true end)
+	T.assertTrue(ally.singleEnemy)
+	ally:addEnemy(body(2))
+	T.assertEqual(#ally.enemies, 2)
+	T.assertFalse(ally.singleEnemy)
+	_G.actor = nil
+end)
+
+T.test('changer de camp : jamais le grand recalcul pour rien', function()
+	local all, base = 0, 0
+	_G.actor = { RELATIONSHIP_BITVALUES = { NPC_ENEMY = 4 },
+		setRelationshipBitmask = function(npc, camp) base = base + 1 npc.relationshipBitmask = camp end }
+	local function make(fields)
+		local npc = { setRelationshipBitmask = function(self, camp) all = all + 1 self.relationshipBitmask = camp end }
+		for k, v in pairs(fields) do npc[k] = v end
+		return npc
+	end
+	local fresh = make({ relationshipBitmask = 1 })
+	vision_guard.makeHostile(fresh)
+	T.assertEqual(fresh.relationshipBitmask, 4)
+	T.assertEqual(all, 0, 'pas encore sur la carte')
+	T.assertEqual(base, 1)
+	vision_guard.makeHostile(make({ relationshipBitmask = 4, IN_NPC_LIST = true }))
+	T.assertEqual(all, 0, 'déjà de ce camp')
+	vision_guard.makeHostile(make({ relationshipBitmask = 1, IN_NPC_LIST = true }))
+	T.assertEqual(all, 1, 'déjà sur la carte et d un autre camp : le jeu recalcule tout')
+	_G.actor = nil
+end)
+
 T.run()

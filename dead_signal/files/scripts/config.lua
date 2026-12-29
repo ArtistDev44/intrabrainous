@@ -94,10 +94,10 @@ config.waves = {
 	spitterMinCount = 1,       -- au moins un par vague dès l'introduction
 	spitterShare = 0.12,       -- 12 % du budget de la vague...
 	spitterCountCap = 5,       -- ...sans jamais dépasser ce nombre
-	exploderIntroWave = 2,     -- des explosifs dès la vague 2
-	exploderMinCount = 1,      -- au moins un par vague dès l'introduction
-	exploderShare = 0.08,      -- 8 % du budget de la vague...
-	exploderCountCap = 3,      -- ...sans jamais dépasser ce nombre
+	exploderIntroWave = 6,     -- les plus dangereux : aucun avant la vague 6, un seul ensuite...
+	exploderMinCount = 1,      -- ...et toujours en fin de vague (wave_director.composeWave)
+	exploderShare = 0.03,      -- 3 % du budget de la vague...
+	exploderCountCap = 2,      -- ...deux au plus (à partir de la vague 12 environ)
 	screamerIntroWave = 3,     -- des hurleurs dès la vague 3
 	screamerMinCount = 1,      -- au moins un par vague dès l'introduction
 	screamerShare = 0.04,      -- 4 % du budget de la vague...
@@ -265,16 +265,18 @@ config.screamer = {
 	minGap = 4,             -- s entre deux préparations, tous hurleurs confondus
 	noiseRange = 700,       -- px : LE CRI PORTE jusque-là (comme horde.hearZone)...
 	wallTravel = 0.6,       -- ...et à cette part de la distance derrière des murs
-	standoff = 220,         -- px : il voit le joueur, il n'approche pas davantage
-	retreat = 180,          -- px : en deçà il ne reste pas planté, il s'éloigne
 }
 
 -- --- Explosif : mèche et explosion (scripts/exploder.lua) --------------------
--- Abattu, il explose aussitôt ; à triggerRange, il s'arrête et explose après
--- fuseTime, sauf désamorçage sans arme à feu (mêlée, katana, égorgement...).
+-- À triggerRange, il s'arrête et explose après fuseTime ; touché par une balle, de
+-- n'importe où, après shotFuse. Sauf désamorçage sans arme à feu (mêlée, katana, égorgement...).
+-- C'est l'infecté le plus dangereux : peu nombreux, et vers la fin des niveaux (config.global.lateExploders,
+-- exploderIntroWave et exploderCountCap des vagues, exploders de la horde des égouts).
 config.exploder = {
 	triggerRange = 70,        -- px : distance d'allumage, avec vue dégagée
-	fuseTime = 1.6,           -- s : le temps de le frapper, ou de sortir du rayon
+	fuseTime = 3.6,           -- s : le temps de le frapper, ou de sortir du rayon ; le corps, le
+	                          -- sac et le son (tools/generate_exploder_audio.py) s'y étalent
+	shotFuse = 2.0,           -- s : touché par une balle, il se prépare puis explose (son : ds_exploder_shot)
 	radius = 130,             -- px ; murs et meubles hauts protègent
 	fullRadius = 35,          -- px : dégâts maximaux en deçà (contact)
 	playerPercent = 0.765,    -- part de la santé max du joueur au contact...
@@ -322,9 +324,8 @@ config.stallGuard = true
 
 -- --- Portes qui résistent et barricades (scripts/barricade.lua) -------------
 -- Trois coups au plus ouvrent une porte (maxBlows), un seul pour un tank : environ 4 s contre un
--- classique seul. Les planches encaissent en plus. En mission, une porte simplement verrouillée
--- cède ; à clé, à carte, de garage, blindée ou utile à l'histoire, elle tient
--- (barricade.plainLock, broken_doors.SCRIPTED).
+-- classique seul. Les planches encaissent en plus. Aucune porte n'est incassable, et aucune ne
+-- demande de carte au joueur (scripts/open_doors.lua), sauf dans ANTIDOTE et SOURDINE.
 config.barricade = {
 	enabled = true,
 	doorPoints = 120,      -- résistance d'une porte intacte...
@@ -450,7 +451,7 @@ config.supplies = {
 		-- vague 1 = 35 infectés, vague 5 = 85, vague 10 = 147 (450 au plus)
 		budgetBase = 22.5, budgetSlope = 12.5, budgetCap = 450,
 		-- un colosse de plus toutes les deux vagues à partir de la 4, dix au plus
-		spitterCountCap = 12, exploderCountCap = 8, tankCountBase = 2, tankCountCap = 10,
+		spitterCountCap = 12, exploderCountCap = 4, tankCountBase = 2, tankCountCap = 10,
 		tankCountSlopeDiv = 2,
 		-- Pour la fluidité, 36 vivants au plus : le reste arrive par flots.
 		maxAliveBase = 18, maxAliveCap = 36, sleeperShare = 0, statueShare = 0,
@@ -571,7 +572,12 @@ config.global = {
 	maxSpawnDist = 1400,           -- distance max d'apparition (px)
 	pfScanRadius = 6,              -- rayon de scan getBestPFPoint (tuiles)
 	-- repartition des categories (poids relatives)
-	weights = { normal = 6, sprinter = 3, tank = 1, spitter = 1, exploder = 1, screamer = 0.5 },
+	-- (exploder à 0 : les explosifs sont placés à part, en fin de niveau)
+	weights = { normal = 7, sprinter = 3, tank = 1, spitter = 1, exploder = 0, screamer = 0.5 },
+	-- Explosifs d'une carte : un pour `per` ennemis convertis, `max` au plus, aucun sous `least`
+	-- ennemis ; parmi les plus éloignés du départ (au-delà de `from` de la distance du plus
+	-- lointain), espacés de `spacing` px.
+	lateExploders = { per = 25, least = 8, max = 2, from = 0.65, spacing = 400 },
 	-- caisses d'armement a risque
 	crates = {
 		enabled = false,           -- plus d'embuscades hors mutator Waves
@@ -655,12 +661,12 @@ config.sewerHorde = {
 	enabled = true,
 	waves = { -- tanks, exploders : nombre par vague ; sprinters : part du reste
 		{ size = 27, alive = 18, every = 0.35, sprinters = 0.2 },
-		{ size = 40, alive = 24, every = 0.28, sprinters = 0.3, exploders = 1 },
-		{ size = 53, alive = 30, every = 0.22, sprinters = 0.4, exploders = 2, tanks = 1 },
+		{ size = 40, alive = 24, every = 0.28, sprinters = 0.3 },
+		{ size = 53, alive = 30, every = 0.22, sprinters = 0.4, tanks = 1 },
 		-- breath : une accalmie au milieu de la vague.
-		{ size = 70, alive = 36, every = 0.18, sprinters = 0.45, exploders = 3, tanks = 2, breath = true },
+		{ size = 70, alive = 36, every = 0.18, sprinters = 0.45, exploders = 1, tanks = 2, breath = true },
 		-- Le sommet : `surge` = débit jusqu'à ce que la galerie soit pleine, une fois.
-		{ size = 92, alive = 40, every = 0.14, surge = 0.06, sprinters = 0.55, exploders = 3, tanks = 3, breath = true },
+		{ size = 92, alive = 40, every = 0.14, surge = 0.06, sprinters = 0.55, exploders = 2, tanks = 3, breath = true },
 	},
 	damage = 0.5,           -- part des coups ordinaires : ils sont très nombreux
 	tankPace = 1.8,         -- les colosses courent aussi
@@ -733,7 +739,7 @@ config.fx = {
 	},
 }
 
--- --- Horde : endormis, chasse, encerclement et ralentissement ---------------
+-- --- Horde : endormis, chasse et ralentissement ------------------------------
 -- Deux groupes dorment sur la map (parts dans config.waves : sleeperShare pour
 -- les rôdeurs, statueShare pour les statues — mode zombie : 1 statue sur 7 de
 -- tous les zombies) :
@@ -791,26 +797,6 @@ config.horde = {
 	sleeperCandidates = 14,      -- emplacements comparés pour chaque endormi
 	sleeperRetries = 4,          -- échecs avant de rendre l'ennemi à la vague
 	maxPathWritesPerFrame = 10,  -- destinations réécrites au plus par frame
-	-- Encerclement : à courte distance, les zombies se répartissent autour du
-	-- joueur au lieu d'arriver tous du même côté.
-	surround = {
-		enabled = true,
-		radius = 220,            -- px : au-delà, ligne droite vers le joueur
-		leaveFactor = 1.25,      -- hystérésis : sortie du groupe à radius * facteur
-		minCount = 3,            -- en dessous, ligne droite
-		maxSlots = 12,           -- directions distinctes ; les autres foncent droit
-		commitRange = 48,        -- px : à cette distance, droit sur le joueur
-		-- Spirale : le point visé est tourné de maxTurn au plus et ramené à
-		-- approachFactor de la distance restante. Plus le facteur approche de 1,
-		-- plus le zombie contourne avant d'attaquer (0.92 et 45 degrés : environ
-		-- 130 degrés entre 220 px et le contact ; 0.6 : à peine 50 degrés).
-		approachFactor = 0.92,
-		approachMax = 150,       -- px : point visé jamais plus loin du joueur
-		maxTurn = 45,
-		tolerance = 20,          -- degrés : direction atteinte, droit sur le joueur
-		interval = 0.25,         -- s entre deux recalculs
-		blockedTime = 2.0,       -- s de ligne droite imposée après un blocage
-	},
 	hearRadius = 600,            -- repli si le moteur ne fournit pas le rayon
 	playerStimulusRadius = 120,  -- bruit placé près du joueur = stimulus joueur
 	contactRange = 36,           -- distance de contact du gate de frappe (px)
@@ -863,23 +849,19 @@ end
 -- notifierQuad : quad d'icone enregistre du jeu (bs_ui.txt). Un quad invalide
 --   fait planter la boucle de dessin de facon asynchrone.
 -- --- La façon de chasser de chaque espèce (scripts/species.lua), mode zombie --------
--- step / burst : multiplicateurs du pas ; near / far : px du joueur ; durées en s ;
--- turn : degrés de contournement. Ni dégâts ni vies ici.
+-- Toutes vont droit sur le joueur : seul leur pas change. step / burst : multiplicateurs
+-- du pas ; distances en px, durées en s. Ni dégâts ni vies ici.
 config.species = {
 	enabled = true,
 	sourdine = false,        -- SOURDINE garde ses propres poursuites
-	contact = 90,            -- px : au contact, plus de ruse
+	contact = 90,            -- px : si près, il fonce
 	hitRush = 3,             -- s : touché, il fonce
 	sightEvery = 0.3,
-	normal = { step = 0.85, turn = 55, flankFrom = 220, follow = 220 },
-	soldier = { step = 0.9, advance = 2.4, listen = 1.0, near = 180, sweep = 60, doorRange = 160,
-		searches = 2, searchRadius = 130 },
-	sprinter = { lurk = 1.3, charge = 1.2, burst = 1.3, turn = 60, near = 150, far = 520 },
+	normal = { step = 0.85 },
+	soldier = { step = 0.9, searches = 2, searchRadius = 130 },
 	tank = { step = 0.9, stubborn = 3, searches = 3 },
-	spitter = { keepMin = 170, keepMax = 320, back = 130, turn = 25, shift = 2.5 },
-	screamer = { flee = 180, back = 150, step = 1.2 },
-	exploder = { step = 0.6, burst = 1.15, dash = 240, group = 220 },
-	crawler = { near = 110, far = 420, wait = 5, pounce = 1.2, creep = 2.5, burst = 2.2 },
+	exploder = { step = 0.6, burst = 1.15, dash = 240 },     -- au pas, puis il se jette
+	crawler = { creep = 2.5, pounce = 1.2, burst = 2.2 },    -- se traîne par à-coups
 }
 
 -- --- Les vieux infectés (scripts/elders.lua), mode zombie ---------------------------
@@ -943,17 +925,13 @@ config.hunt = {
 	fuzz = 160,              -- px : imprécision
 	giveUp = 12,             -- s sans avancer : il renonce...
 	cooldown = 40,           -- ...et ne repart pas avant (aussi après une chasse)
-	-- L'approche de chaque espèce. step : pas ; go / halt : marche puis arrêt ;
-	-- standoff : il s'arrête à cette distance ; stubborn : ne renonce jamais.
+	-- L'approche de chaque espèce, sans pause. step : pas ; stubborn : ne renonce jamais.
 	species = {
 		normal = {},
-		soldier = { go = 3, halt = 1.4, sweep = 1.0, fuzz = 90 },
-		sprinter = { go = 1.0, halt = 2.6, haltFirst = true, step = 2 },
+		soldier = { fuzz = 90 },
+		sprinter = { step = 1.3 },
 		tank = { stubborn = true, fuzz = 40 },
-		spitter = { standoff = 300 },
 		exploder = { step = 0.75, fuzz = 60 },
-		screamer = { standoff = 380 },
-		crawler = { go = 2.5, halt = 3, standoff = 160 },
 	},
 }
 
@@ -1308,7 +1286,7 @@ config.infection = {
 	blurAt = 50,             -- bords de l'écran voilés
 	blur = 0.3,              -- opacité du voile à 100 % ; 0 = aucun
 	slowAt = 75,             -- course plus lente
-	slow = 0.88,             -- vitesse gardée ; se multiplie avec l'encerclement
+	slow = 0.88,             -- vitesse gardée ; se multiplie avec le ralentissement de la horde
 	drainEvery = 2,          -- à 100 % : s entre deux pertes de santé
 	drainShare = 0.01,       -- part de la santé max perdue à chaque fois
 	drainFloor = 0.25,       -- plancher : l'infection seule ne tue jamais

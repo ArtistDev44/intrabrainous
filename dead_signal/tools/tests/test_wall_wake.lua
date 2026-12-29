@@ -96,7 +96,11 @@ wake.setDeps(deps())
 
 local function fakeZombie(x, y)
 	local npc = { health = 100, drawnAt = nil, x = x, y = y, taken = 0 }
-	npc.avatar = { advanceAnimations = function(_, dx) npc.drawnAt = dx end }
+	npc.avatar = { advanceAnimations = function(_, dx, _, _, anims)
+		local shown = anims and anims[1]
+		if shown and shown.pickFrame then shown:pickFrame() end
+		npc.drawnAt, npc.drawn = dx, shown and shown.curFrame
+	end }
 	function npc:getCenter() return self.x, self.y end
 	function npc:takeDamage(n) self.health = self.health - n end
 	function npc:die() self.dead = true end
@@ -243,6 +247,8 @@ T.test('il tombe devant le pan, puis la planche du zombie est dessinée', functi
 	z.actor.avatar:advanceAnimations(10, 10, 0, { torso })
 	T.assertEqual(asked[#asked], wake.FALLING)
 	T.assertEqual(torso.curFrame, 'debout', 'animation rendue telle quelle')
+	z.actor.avatar:advanceAnimations(10, 10, 0, { T.advancing(torso) })
+	T.assertEqual(z.actor.drawn, wake.FALLING, 'image du jeu qui change')
 	z.actor.avatar:advanceAnimations(10, 10, 0, { { images = { baseSpriteName = 'legs_walk' } } })
 	T.assertTrue(z.actor.drawnAt > 1000, 'couché : les jambes du jeu sortent du champ')
 	wake.setDeps(deps())

@@ -5,7 +5,9 @@ local T = require('test_harness')
 
 local missing = {}
 package.loaded['scripts/log'] = { write = function() end }
-package.loaded['scripts/audio_director'] = { isLoaded = function(name) return not missing[name] end }
+local inGame = true
+package.loaded['scripts/audio_director'] = { isLoaded = function(name) return not missing[name] end,
+	gameFileExists = function() return inGame end }
 
 local played, stopped, clock = {}, {}, 0
 local broken = false
@@ -63,6 +65,11 @@ local function last(pattern)
 	end
 end
 
+--- Le verre du jeu n'est pas là : les fêlures de synthèse.
+local function withoutGameGlass()
+	for _, s in ipairs(audio.GAME_GLASS) do missing[s[1]] = true end
+end
+
 local function mean(pattern)
 	local sum, n = 0, 0
 	for _, c in ipairs(played) do
@@ -83,6 +90,26 @@ T.test('tous les sons sont sur le disque et enregistrés sans position', functio
 		T.assertTrue(f ~= nil, 'fichier absent : ' .. name)
 		f:close()
 	end
+end)
+
+T.test('le verre est celui du jeu : référencé, jamais copié, sous une source à nous', function()
+	for _, present in ipairs({ true, false }) do
+		inGame = present
+		local defs, copies = {}, {}
+		audio.registerSounds(function(name, def, n) defs[name], copies[name] = def, n end,
+			function(name, file) return { name = name, sound = { 'mods/dead_signal/files/' .. file } } end)
+		for _, s in ipairs(audio.GAME_GLASS) do
+			local def = defs[s[1]]
+			T.assertEqual(def ~= nil, present, s[1])
+			if def then
+				T.assertEqual(def.sound[1], s[2], 'chemin du jeu, pas du mod')
+				T.assertTrue(s[2]:find('//', 1, true) ~= nil, 'la source du jeu n\'est pas partagée')
+				T.assertTrue(def.noSpatial == true and copies[s[1]] >= 2, s[1])
+			end
+			T.assertEqual(io.open('../../files/' .. s[2], 'rb'), nil, 'copié dans le mod : ' .. s[2])
+		end
+	end
+	inGame = true
 end)
 
 T.test('masque intact : souffle calme et discret, inspiration puis expiration', function()
@@ -129,19 +156,38 @@ T.test('la réserve d’air et la course essoufflent aussi', function()
 	T.assertEqual(last('_in_').name:find('calme') ~= nil, true, 'on récupère')
 end)
 
-T.test('un coup : un seul bruit de verre, plus lourd à chaque palier, puis l’éclatement', function()
+T.test('un coup : une vitre et le grand bris, plus fort et plus grave à chaque palier', function()
 	local mask = reset()
 	run(mask, 1)
+	T.assertEqual(count('vitre') + count('bris'), 0)
+	local volume, pitch, pane = 0, 9, nil
+	for i, integrity in ipairs({ 0.85, 0.55, 0.15, 0 }) do
+		mask.integrity = integrity
+		run(mask, 0.02)
+		local now, body = last('vitre'), last('bris')
+		T.assertEqual(count('vitre'), i)
+		T.assertEqual(count('bris'), i)
+		T.assertTrue(now.name ~= pane, 'deux fois la même vitre')
+		T.assertTrue(body.volume > volume * 1.2 and body.pitch < pitch, 'palier ' .. i)
+		T.assertTrue(now.at == body.at and now.pitch == body.pitch, 'un seul bruit')
+		volume, pitch, pane = body.volume, body.pitch * 1.03, now.name
+		run(mask, 2)
+	end
+	T.assertEqual(count('crack') + count('shatter'), 0)
+end)
+
+T.test('sans les fichiers du jeu : la synthèse, plus lourde à chaque palier, puis l’éclatement', function()
+	local mask = reset()
+	withoutGameGlass()
+	run(mask, 1)
 	T.assertEqual(count('crack'), 0)
-	local volumes = {}
 	for i, case in ipairs({ { 0.85, 'light' }, { 0.55, 'heavy' }, { 0.15, 'severe' } }) do
 		mask.integrity = case[1]
 		run(mask, 2)
 		T.assertEqual(count('crack'), i)
 		T.assertTrue(last('crack').name:find(case[2]) ~= nil, last('crack').name)
-		volumes[i] = last('crack').volume
+		T.assertEqual(last('crack').volume, 1)
 	end
-	T.assertTrue(volumes[1] < volumes[2] and volumes[2] < volumes[3])
 	mask.integrity = 0
 	run(mask, 0.1)
 	T.assertEqual(count('shatter'), 1)
@@ -152,11 +198,11 @@ T.test('un masque déjà fêlé au chargement ne claque pas, un masque neuf non 
 	local mask = reset()
 	mask.integrity = 0.4
 	run(mask, 3)
-	T.assertEqual(count('crack'), 0)
+	T.assertEqual(count('vitre') + count('bris') + count('crack'), 0)
 	mask.integrity = 1
 	local before = clock
 	run(mask, 0.4)
-	T.assertEqual(count('crack'), 0)
+	T.assertEqual(count('vitre') + count('bris') + count('crack'), 0)
 	T.assertEqual(count('_in_', before), 1, 'une bouffée d’air')
 end)
 
@@ -175,16 +221,16 @@ T.test('sans masque : hoquets et toux, de plus en plus serrés', function()
 	T.assertTrue(count('cough', before) > 0)
 end)
 
-T.test('mort, cinématique et fin : tout s’arrête ; la pause ne lance rien', function()
+T.test('mort et cinématique : plus un souffle, les éclats finissent ; fin : tout s’arrête', function()
 	local mask = reset()
 	run(mask, 1)
 	mask.integrity = 0.5
 	run(mask, 0.02)
-	local breath, glass = last('_in_'), last('crack')
+	local breath, pane, body = last('_in_'), last('vitre'), last('bris')
 	local n = #played
 	run(mask, 10, true)
 	T.assertEqual(#played, n)
-	T.assertTrue(stopped[breath] and stopped[glass])
+	T.assertTrue(stopped[breath] and not stopped[pane] and not stopped[body])
 	run(mask, 2)
 	T.assertTrue(#played > n, 'le souffle revient')
 	n = #played

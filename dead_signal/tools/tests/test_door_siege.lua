@@ -267,7 +267,7 @@ T.test('un bruit derrière la porte verrouillée : il va la défoncer', function
 	T.assertTrue(t ~= nil, 'porte intacte, x = ' .. npc.x .. ', ' .. npc.hits .. ' coups')
 end)
 
-T.test('porte d histoire (clé, blindée, scénario) : elle tient toujours, et il ne fait pas la navette', function()
+T.test('clé, blindée, horaire, nommée, dialogue : aucune ne tient, et il ne fait pas la navette', function()
 	for name, fields in pairs({ cle = { key = 'office' }, blindee = { unbreakableWhenLocked = true },
 		histoire = { noLockpicking = true }, heure = { lockedDaytime = true }, nommee = { id = 'jacob_door' },
 		dialogue = { interactDialogue = 'x' } }) do
@@ -275,16 +275,25 @@ T.test('porte d histoire (clé, blindée, scénario) : elle tient toujours, et i
 		local z, npc = add(EAST, DOOR_Y)
 		chase(z)
 		local track = play(30)
-		T.assertFalse(door.opened or door.gone or false, name)
+		T.assertTrue(door.opened or door.gone or false, name .. ' : elle a cédé')
 		T.assertTrue(track[z].turns <= 1, name .. ' : ' .. track[z].turns .. ' demi-tours')
-		T.assertTrue(barricade.distanceTo(door, npc.x, npc.y) < 45, name .. ' : il reste sur la porte')
-		reset(fields)
-		local s, stalker = add(EAST, DOOR_Y)
-		controller.gameTime = H.grace
-		track = play(40)
-		T.assertEqual(stalker.hits, 0, name .. ' : le traqueur ne s y acharne pas')
-		T.assertTrue(track[s].turns <= 1, name .. ' traqueur : ' .. track[s].turns .. ' demi-tours')
 	end
+end)
+
+T.test('porte du trajet d ANTIDOTE : elle tient, il reste dessus, le traqueur ne s y acharne pas', function()
+	reset({ key = 'labo' }, 'antidote')
+	local z, npc = add(EAST, DOOR_Y)
+	chase(z)
+	local track = play(30)
+	T.assertFalse(door.opened or door.gone or false)
+	T.assertTrue(track[z].turns <= 1, track[z].turns .. ' demi-tours')
+	T.assertTrue(barricade.distanceTo(door, npc.x, npc.y) < 45, 'il reste sur la porte')
+	reset({ key = 'labo' }, 'antidote')
+	local s, stalker = add(EAST, DOOR_Y)
+	controller.gameTime = H.grace
+	track = play(40)
+	T.assertEqual(stalker.hits, 0)
+	T.assertTrue(track[s].turns <= 1, 'traqueur : ' .. track[s].turns .. ' demi-tours')
 end)
 
 T.test('ANTIDOTE et SOURDINE : leurs verrous tiennent le trajet, rien ne change', function()

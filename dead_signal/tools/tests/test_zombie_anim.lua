@@ -28,7 +28,10 @@ local function zombie(variant)
 	function torso:drawAnimation(x, y, rot) drawn[#drawn + 1] = { self.curFrame, self.origOffX, x, y, rot } end
 	local npc = { animVar = variant or VARIANT, avatar = {}, strikes = 0, meleeCooldown = 0,
 		updated = 0, id = 'goon_alert' }
-	function npc.avatar:advanceAnimations(x, y, rot, anims) anims[1]:drawAnimation(x, y, rot) end
+	function npc.avatar:advanceAnimations(x, y, rot, anims)
+		if anims[1].pickFrame then anims[1]:pickFrame() end
+		anims[1]:drawAnimation(x, y, rot)
+	end
 	function npc:isDead() return self.dead == true end
 	function npc:isUnconscious() return false end
 	function npc:getCenter() return 0, 0 end
@@ -328,6 +331,45 @@ T.test('réveil : ni sursaut ni temps d\'arrêt, la démarche tout de suite', fu
 	T.assertTrue(not anim.locked(npc))
 end)
 
+T.test('explosif : il tremble de plus en plus fort à mesure qu il va éclater', function()
+	local function reach(left)
+		anim.reset({ quads = quads })
+		local npc, draw = zombie()
+		local entry = { fuse = 3.6 }
+		local o = owner({ actor = npc, category = 'exploder' },
+			{ exploder = { getState = function() return { entries = { [npc] = entry } } end } })
+		anim.update(o, 0.05)
+		entry.fuse = left
+		local most = 0
+		for _ = 1, 40 do
+			anim.update(o, 0.017)
+			most = math.max(most, math.abs(draw()[3] - 100))
+		end
+		return most
+	end
+	local early, late = reach(3.4), reach(0.1)
+	T.assertTrue(early < 0.8, 'à peine au début : ' .. early)
+	T.assertTrue(late > 1.6 and late < 2.1, 'nettement à la fin : ' .. late)
+end)
+
+T.test('explosif touché par une balle : il tremble selon son avancement, pas selon le temps restant', function()
+	local function most(progress)
+		anim.reset({ quads = quads })
+		local npc, draw = zombie()
+		local entry = { fuse = 2, progress = progress }
+		local o = owner({ actor = npc, category = 'exploder' },
+			{ exploder = { getState = function() return { entries = { [npc] = entry } } end } })
+		local far = 0
+		for _ = 1, 40 do
+			anim.update(o, 0.017)
+			far = math.max(far, math.abs(draw()[3] - 100))
+		end
+		return far
+	end
+	T.assertTrue(most(0.05) < 0.8)
+	T.assertTrue(most(0.95) > 1.6, 'mèche déjà avancée : il ne se calme pas')
+end)
+
 T.test('annonces : cracheur, explosif et hurleur avant leur action', function()
 	local function module(field, npc, entry)
 		local state = { [field] = { [npc] = entry } }
@@ -385,7 +427,8 @@ T.test('lanceur : sa pose remplace l\'image du jeu, manchot tant que le bras man
 	end
 	T.assertEqual(shown(), 'pose_fung_1')
 	entry.windup = 0.05
-	T.assertEqual(shown(), 'pose_fung_3')
+	T.advancing(torso)
+	T.assertEqual(shown(), 'pose_fung_3', 'image du jeu qui change')
 	entry.windup, arm = nil, 'gone'
 	T.assertEqual(shown(), 'pose_fung_4')
 	run(o, 0.5)

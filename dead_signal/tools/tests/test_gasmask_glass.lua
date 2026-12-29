@@ -26,9 +26,13 @@ cache = { cachedSounds = setmetatable({}, { __index = function() return {} end }
 sound = { VOLUME_TYPES = { EFFECTS = 'effects' }, manager = { pitch = 1, stopSound = function() end } }
 function sound:play(name, _, _, _, volume)
 	played[#played + 1] = { name = name, frame = frame, volume = (defs[name].volume or 1) * (volume or 1) }
-	return { setPitch = function() end }, true
+	local s = played[#played]
+	return { setPitch = function(_, p) s.pitch = p end }, true
 end
 function sound:playWorld(name, _, _, _, volume) return self:play(name, nil, nil, nil, volume) end
+
+-- Les vitres du jeu sont là, vues comme un mod les voit : par la fonction du jeu pour ses cartes.
+game = { getMapExists = function(path) return path:find('^sounds/') ~= nil end }
 
 local config = require('scripts/config')
 local audio_director = require('scripts/audio_director')
@@ -44,7 +48,7 @@ audio.rng = T.makeRng(5)
 
 actor = { DAMAGE_TYPE = { LETHAL = 'lethal' } }
 camera = { addRecoil = function() end }
-game = { worldObject = { objects = {} } }
+game.worldObject = { objects = {} }
 
 local player
 getPlayerActor = function() return player end
@@ -85,7 +89,7 @@ local function hit(damage)
 	local glass, others = {}, {}
 	for _, s in ipairs(played) do
 		if s.frame == frame then
-			local list = (s.name:find('crack') or s.name:find('shatter')) and glass or others
+			local list = (s.name:find('vitre') or s.name:find('bris')) and glass or others
 			list[#list + 1] = s
 		end
 	end
@@ -100,8 +104,12 @@ end
 
 local function dump(scene, list)
 	if not releve then return end
-	for _, s in ipairs(list) do print(('SON %s %d %s %.4f'):format(scene, s.frame, s.name, s.volume)) end
+	for _, s in ipairs(list) do
+		print(('SON %s %d %s %.4f %.3f %s'):format(scene, s.frame, s.name, s.volume, s.pitch or 1, defs[s.name].sound[1]))
+	end
 end
+
+local function isGlass(name) return name:find('vitre') ~= nil or name:find('bris') ~= nil end
 
 T.test('chaque coup s\'entend à l\'image même, de la première fêlure à l\'éclatement', function()
 	for class, damage in pairs({ normal = 20, coureur = 13, cracheur = 15, colosse = 63, egouts = 7 }) do
@@ -110,9 +118,8 @@ T.test('chaque coup s\'entend à l\'image même, de la première fêlure à l\'�
 		while not ends and blows < 40 do
 			local glass, others = hit(damage)
 			blows = blows + 1
-			T.assertEqual(#glass, 1, class .. ' : un bruit de verre au coup ' .. blows)
-			ends = glass[1].name == audio.SHATTER
-			T.assertTrue(glass[1].volume >= 0.85, class .. ' : ' .. glass[1].name .. ' à ' .. glass[1].volume)
+			T.assertEqual(#glass, 2, class .. ' : une vitre et le grand bris au coup ' .. blows)
+			ends = glass[2].volume >= audio.GLASS[audio.SHATTER].smash
 			for _, s in ipairs(others) do
 				T.assertTrue(not s.name:find('scrape'), class .. ' : un raclement couvre le verre')
 			end
@@ -134,7 +141,7 @@ T.test('une fêlure de plus s\'entend même si l\'image du verre ne change pas',
 		local before = view.level(1 - mask.integrity)
 		mask:hit(3 / 105)
 		if view.level(1 - mask.integrity) == before then same = same + 1 end
-		heard = heard + #(hit(3))
+		heard = heard + #(hit(3)) / 2
 		heal()
 	end
 	T.assertTrue(same >= 6, 'coups sans changement d\'image : ' .. same)
@@ -153,11 +160,12 @@ T.test('la morsure : le verre passe devant les dents et la coque', function()
 		for _, s in ipairs(played) do
 			if s.frame == frame then
 				now[#now + 1] = s
-				if s.name:find('crack') then glass = glass + 1 end
+				if isGlass(s.name) then glass = glass + 1 end
 			end
 		end
-		T.assertEqual(glass, 1, 'coup de dents ' .. i)
-		table.sort(now, function(a, b) return a.name:find('crack') ~= nil and not b.name:find('crack') end) -- le verre en tête
+		T.assertEqual(glass, 2, 'coup de dents ' .. i)
+		local function rank(s) return s.name:find('vitre') and 1 or isGlass(s.name) and 2 or 3 end
+		table.sort(now, function(a, b) return rank(a) < rank(b) end) -- le verre en tête
 		dump('morsure', now)
 		step(20)
 	end
@@ -188,7 +196,7 @@ end)
 if releve then -- les cris d'attaque, au contact : volume de l'enregistrement x volume général
 	for name, def in pairs(defs) do
 		if name:find('^ds_attack_') then
-			print(('CRI %s %.4f'):format(name, def.volume * config.audio.voiceVolume))
+			print(('CRI %s %.4f %s'):format(name, def.volume * config.audio.voiceVolume, def.sound[1]))
 		end
 	end
 end

@@ -812,7 +812,7 @@ local function findTarget(turret, owner)
 	local s = turrets.stats(turret.kind, turret.level)
 	local best, bestDistance, bx, by = nil, math.huge, nil, nil
 	for _, z in ipairs(owner.zombies or {}) do
-		if awake(owner, z) then
+		if awake(owner, z) and not z.actor.__dsBursting then -- il va éclater (scripts/exploder.lua)
 			local x, y = position(z.actor)
 			if x then
 				local d = distance(turret.x, turret.y, x, y)
@@ -983,7 +983,7 @@ local function think(owner, player, px, py)
 			end
 		end
 		if target then
-			z.turretTarget, z.aimX, z.aimY = target, nil, nil
+			z.turretTarget = target
 		else
 			release(z)
 		end

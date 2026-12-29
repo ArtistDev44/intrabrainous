@@ -292,8 +292,8 @@ le verre de leur sang vert, en petites éclaboussures qui coulent puis s'effacen
 | Prêt à céder (sous 30 %) | La santé baisse, de plus en plus vite, jusqu'à la mort |
 | Détruit ou absent | 20 s pour en trouver un, puis vous étouffez (environ 12 s) |
 
-Des masques de rechange sont posés près du matériel et des morts : passez dessus. Un masque
-encore en bon état reste au sol. S'il n'y en a plus à portée quand vous en avez besoin, un
+Des masques de rechange sont posés près du matériel et des morts : passez dessus,
+le changement se fait en une seconde et le neuf vous protège aussitôt. Un masque encore en bon état reste au sol. S'il n'y en a plus à portée quand vous en avez besoin, un
 autre apparaît ; entre deux vagues, ceux que vous avez pris reviennent. Soigner vos blessures ne
 répare pas le masque. Réglages : `config.gasmask` (`scripts/gasmask.lua`).
 
@@ -428,20 +428,24 @@ le bonus des vagues (voir « Difficulté et réglages »), dégâts doublés com
 - **Sprinter** : dès la vague 1 (au moins 2 par vague).
 - **Lanceur** : dès la vague 1 (12 % de la vague, 5 au plus). Il alterne son bras arraché
   (repoussé par les champignons) et une grappe de polypores, qui éclate en spores et laisse 2,5 s un
-  tapis toxique. Un coup retire 34 % de santé, une seule fois par lancer.
+  tapis toxique. Un coup retire 34 % de santé, une seule fois par lancer. Il avance sur vous comme les
+  autres et ne s'arrête que pour lancer.
 - **Tank** : dès la vague 4, deux au plus par vague. Une fois sur trois, il explose en mourant.
 
-- **Explosif** : dès la vague 2 (de 1 à 3 par vague), et parmi les ennemis du niveau.
-  - À 70 px de vous, il s'arrête, grince et gonfle : il explose 1,6 s après. Un cercle au
-    sol montre la zone dangereuse (130 px).
-  - Abattu, il explose aussitôt : tirez de loin. Assommé par un projectile, il explose au sol après 1,6 s.
+- **Explosif** : le plus dangereux, donc rare et en fin de parcours. Dans un niveau, un ou deux au
+  plus, loin du départ ; sur ANTIDOTE, quatre au dernier étage du bunker et deux avant la sortie des
+  égouts. Par vagues, à partir de la 6e, un ou deux qui ferment la marche.
+  - À 70 px de vous, il s'arrête, grince et gonfle : il explose 3,6 s après. Son sac
+    rougit et se fend, il tremble, et des spores tombent au sol jusqu'où ira le souffle (130 px).
+  - Touché par une balle, il ne tombe pas : il s'arrête, se prépare 2 s, puis explose. Tirez de loin,
+    et reculez. Les balles suivantes n'y changent rien ; assommé par un projectile, il fait de même au sol.
   - Mêlée, katana, égorgement, étranglement ou tranquillisant le désamorcent, même mèche allumée ;
-    une balle ou une explosion le font toujours sauter.
+    une autre explosion ou le feu le font sauter aussitôt.
   - Il éclate en spores et en champignons, sans flamme (le nuage n'a pas d'effet de jeu).
   - En Normal et sans armure, l'explosion retire 80 % de votre santé de près, 67 % à 100 px et 27 % au bord. À pleine santé, elle ne tue jamais à elle seule. Elle blesse ou tue les zombies voisins.
     Les murs protègent. S'il explose de lui-même, il ne laisse ni score ni munitions.
 - **Hurleur** : dès la vague 3, deux au plus à la fois, et rarement parmi les ennemis du
-  niveau. Le plus fragile : il ne frappe jamais, il appelle les autres.
+  niveau. Le plus fragile : il ne frappe jamais, il appelle les autres. Entre deux cris, il marche sur vous.
   - S'il vous voit à moins de 420 px, il s'arrête, inspire 1 s (des cercles se referment sur
     lui), puis hurle. Il recommence au plus toutes les 14 s.
   - Les zombies qui l'entendent (700 px, moins derrière un mur) viennent voir d'où vient le
@@ -469,15 +473,15 @@ Chaque vague se partage en trois groupes :
    sur vous, eux aussi par 2 à 4. Un tir proche les attire à l'endroit du bruit ;
 3. un tiers reste immobile jusqu'à ce que chacun vous voie lui-même.
 
-À partir de trois zombies proches, l'un fonce et les autres passent par les côtés et
-dans votre dos. Chaque zombie au contact vous ralentit un moment.
+Tous vont droit sur vous et frappent dès qu'ils sont à portée : ni attente, ni contournement. Au
+contact, ils se serrent côte à côte. Chaque zombie au contact vous ralentit un moment.
 
 Les zombies endormis ne bloquent pas la fin d'une vague : ils restent sur place.
 
 ### La visière
 
-La morsure se lit sur le verre (mâchoire), tout comme l'infection (veines, avec le mutator
-Infection). Le sang des infectés y coule. La batterie des lunettes se lit à la couleur de l'image et
+La morsure ne dessine rien sur le verre : il plie et grince, l'image tremble, le cœur s'emballe.
+L'infection, elle, s'y lit (veines, avec le mutator Infection). Le sang des infectés y coule. La batterie des lunettes se lit à la couleur de l'image et
 à ses sons.
 
 ### Portes et barricades
@@ -485,9 +489,12 @@ Infection). Le sang des infectés y coule. La batterie des lunettes se lit à la
 Avec Zombie, une porte fermée retient les zombies en chasse : ils la frappent avec les bras
 jusqu'à ce qu'elle cède, tournés vers elle. Ils n'ouvrent jamais une porte ; un battant qui les bloque est brisé et
 traversé. Ils choisissent la porte sur leur chemin et renoncent si un passage plus court s'ouvre.
-En mission, une porte simplement verrouillée cède comme les autres ; celles à clé, à carte, de garage,
-blindées ou utiles à l'histoire tiennent. Sur ANTIDOTE et SOURDINE, tous les verrous tiennent. Devant une porte fermée, la touche **Interagir** du jeu y cloue une
-planche, trois par porte. Vous récupérez les planches si vous rouvrez la porte vous-même.
+Devant une porte fermée, la touche **Interagir** du jeu y cloue une planche, trois par porte. Vous
+récupérez les planches si vous rouvrez la porte vous-même.
+
+**Aucune porte n'est incassable, et vous les ouvrez toutes** sans clé, sans carte d'accès et sans
+crochetage. Celles dont une scène ou un objectif a besoin s'ouvrent au lieu d'être détruites.
+ANTIDOTE et SOURDINE font exception : leurs portes fermées font le parcours, elles le restent.
 
 **Trois coups au plus** ouvrent une porte, quel que soit le zombie ; **un tank l'ouvre du premier coup**.
 Chaque planche clouée encaisse en plus.
@@ -496,8 +503,8 @@ Chaque planche clouée encaisse en plus.
   derrière, jusqu'au double à cinq.
 - 4 planches au départ, 8 au plus. Puis 2 par vague, ou une tous les 6 zombies tués sans Waves.
 - Les planches ne sont pas enregistrées dans les sauvegardes. Réglages : `config.barricade`.
-- Hors mission, les portes sûres (coulissantes, verrouillées, à carte, de garage) cèdent aussi en trois
-  coups. On n'y cloue pas de planches.
+- Les portes sûres (coulissantes, à carte, de garage) cèdent aussi en trois coups. On n'y cloue pas
+  de planches.
 - Les fausses portes (hors service), les ascenseurs et la porte de la planque restent fermés.
 
 ### Bruit et rampants
@@ -655,8 +662,8 @@ les radios et les rondes des ennemis ne les concernent pas. « Ennemis toujours 
 retire tout délai de réaction, sans les faire quitter leur poste.
 
 En campagne et sur ANTIDOTE, les infectés proches vous **traquent** : ils viennent au pas, puis courent
-dès qu'ils vous voient (option « Infectés en traque » ; `config.hunt`). Chaque espèce chasse à sa
-manière (`config.species`).
+dès qu'ils vous voient (option « Infectés en traque » ; `config.hunt`). Seule l'allure
+change selon l'espèce (`config.species`).
 
 Tous les réglages sont dans **`files/scripts/config.lua`** ; la table ci-dessus est
 `config.difficulty`.
@@ -664,7 +671,7 @@ Tous les réglages sont dans **`files/scripts/config.lua`** ; la table ci-dessus
 Réglages courants : `config.waves` (nombre, rythme, tiers), `config.zombies` (classes),
 `config.spitter` (lanceur), `config.exploder` (explosion), `config.screamer` (cri), `config.battery` (lunettes),
 `config.escape` (Percée), `config.infection`, `config.rising`, `config.barricade` (portes), `config.specialWaves`,
-`config.bonus`, `config.audio` (voix), `config.horde.surround` (encerclement), `config.darkness`
+`config.bonus`, `config.audio` (voix), `config.darkness`
 (largeur et portée du cône). Relancez le jeu après une modification.
 
 ## 8. Installation
@@ -798,7 +805,7 @@ files/
     config.lua              tous les réglages
     controller.lua          relie le jeu et les modules ci-dessous
     wave_director.lua       vagues et répartition en tiers
-    horde_ai.lua            réveil, course, encerclement, ralentissement
+    horde_ai.lua            réveil, course, place au contact, ralentissement
     zombie_ai.lua           détection des zombies bloqués
     zombie_types.lua        les six classes et leur apparence (zombie_painter.lua la peint)
     spitter.lua             lanceur (bras, grappes)
@@ -811,6 +818,8 @@ files/
     infection.lua, infection_hud.lua  mutator Infection et sa jauge
     rising.lua              mutator Morts qui se relèvent
     barricade.lua           portes qui résistent et planches
+    open_doors.lua          portes sans clé ni carte pour le joueur
+    gasmask_swap.lua        animation du changement de masque
     special_waves.lua       vagues spéciales
     wave_bonus.lua, bonus_window.lua  bonus entre les vagues et leur fenêtre
     nvg_battery.lua         batterie des lunettes

@@ -36,6 +36,7 @@ local visor_blood = require('scripts/visor_blood')
 local gasmask_audio = require('scripts/gasmask_audio')
 local signs = require('scripts/visor_signs')
 local visor_spores = require('scripts/visor_spores') -- l'air des colonies de champignons
+local swap = require('scripts/gasmask_swap') -- le geste du changement de masque
 
 local gasmask = {}
 
@@ -551,6 +552,7 @@ local function pickUp(owner, player, px, py)
 	-- Un masque en bon état reste au sol : il servira plus tard.
 	if mask:protecting() and mask.integrity >= (c.swapBelow or 0.75) then return false end
 	table.remove(run.spots, i)
+	swap.begin(mask, run.splats, player, reducedMotion())
 	mask:equip()
 	run.splats = {} -- un masque neuf est propre
 	run.stage = 'fine'
@@ -780,6 +782,7 @@ local function step(owner, dt)
 		if #run.trail > 12 then table.remove(run.trail, 1) end
 	end
 
+	swap.update(dt, frozen)
 	if not frozen then
 		if not run.delay then pickUp(owner, player, px, py) end
 		visor_spores.update(mask, dt, px, py) -- avant : l'usure du filtre en dépend
@@ -810,7 +813,7 @@ local function step(owner, dt)
 
 	-- morsure et infection sur le verre ; la peur presse le souffle
 	local seen = signs.update(dt, { owner = owner, px = px, py = py, frozen = frozen, reduced = reducedMotion(), mask = mask })
-	gasmask_audio.update(dt, mask, player, px, py, frozen) -- verre et respiration
+	gasmask_audio.update(dt, mask, player, px, py, frozen or swap.holding()) -- verre et respiration
 
 	local stage = mask:stage()
 	-- Sans masque, la visière éclatée le dit (gasmask_view) : pas de texte.
@@ -844,7 +847,7 @@ local function step(owner, dt)
 		local i, d = nearest(px, py, run.filters)
 		if i then arrow = { x = run.filters[i].x, y = run.filters[i].y, distance = d } end
 	end
-	view.set({
+	view.set(swap.model({
 		hidden = frozen, signs = seen, time = run.clock, reduced = reducedMotion(), px = px, py = py,
 		air = mask:protecting() and mask.air or 0, blood = run.splats,
 		integrity = mask:level(), exposure = mask:exposure(), grace = mask.grace,
@@ -853,7 +856,7 @@ local function step(owner, dt)
 		flash = run.flash, hitAt = run.hitAt, impacts = run.impacts or 0, seed = run.seed,
 		spots = run.spots, filters = run.filters, figures = run.figures, arrow = arrow, cfg = c,
 		spores = mask.spores,
-	})
+	}))
 	view.attach()
 end
 
@@ -899,6 +902,7 @@ function gasmask.stop()
 	clearPrompt()
 	unhook()
 	showHud()
+	swap.stop()
 	view.stop()
 	signs.stop()
 	gasmask_audio.stop()

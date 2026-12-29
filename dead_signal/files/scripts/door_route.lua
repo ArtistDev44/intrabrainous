@@ -63,17 +63,19 @@ local function pop()
 	return top
 end
 
---- Cases couvertes par les battants. `doors` = { { door =, cost = px ou false (mur) } }.
+--- Cases couvertes par les battants. `doors` = { { door =, cost = px ou false (mur), x =, y = } } ;
+-- x, y : milieu du panneau, quand ce n'est pas door.x, door.y.
 local function stamp(grid, doors)
 	local tile, map = grid.tile, {}
 	for _, d in ipairs(doors) do
 		local door = d.door
+		local px, py = d.x or door.x, d.y or door.y
 		local angle, half = door.body:getAngle(), (door.width or 48) / 2 - 3
 		local ux, uy = math.cos(angle), math.sin(angle)
 		local reach = half + tile
-		for gy = ceil((door.y - reach) / tile), ceil((door.y + reach) / tile) do
-			for gx = ceil((door.x - reach) / tile), ceil((door.x + reach) / tile) do
-				local dx, dy = (gx - 0.5) * tile - door.x, (gy - 0.5) * tile - door.y
+		for gy = ceil((py - reach) / tile), ceil((py + reach) / tile) do
+			for gx = ceil((px - reach) / tile), ceil((px + reach) / tile) do
+				local dx, dy = (gx - 0.5) * tile - px, (gy - 0.5) * tile - py
 				local along = max(-half, min(half, dx * ux + dy * uy))
 				if (dx - ux * along) ^ 2 + (dy - uy * along) ^ 2 <= (tile * 0.55) ^ 2 then
 					map[gy * STRIDE + gx] = d

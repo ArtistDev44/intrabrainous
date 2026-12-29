@@ -19,6 +19,8 @@ local pixels = require('scripts/pixels')
 local visor_blood = require('scripts/visor_blood')
 local signs = require('scripts/visor_signs') -- morsure, infection, lunettes
 local visor_spores = require('scripts/visor_spores') -- grains des champignons sur le verre
+local spread = require('scripts/spread')
+local swap = require('scripts/gasmask_swap') -- le changement de masque : m.seat, m.bare, m.fade
 local asset_paths = require('scripts/asset_paths')
 
 local view = {}
@@ -122,7 +124,8 @@ end
 view.LEVELS = 10     -- paliers d'images du verre : un tous les 10 %, le dernier une fois détruit
 view.NETWORKS = 3    -- réseaux de fissures livrés ; chacun sert aussi retourné
 view.RED_LEVELS = 10 -- paliers du sang (en fondu), tous calculés au départ de la mission
-view.RED_ROWS = 8    -- lignes peintes par image du jeu (3 ms) : d'un coup, le jeu se figeait 0,9 s
+view.RED_ROWS = 8    -- lignes peintes par image du jeu, au plus : d'un coup, le jeu se figeait 0,9 s
+view.RED_TIME = 0.0025 -- s par image, au plus : huit lignes prenaient parfois 10 ms et plus
 view.HOLE_LEVEL = 6  -- premier palier où un morceau de verre manque
 view.GLASS_PX = 18   -- px à l'écran (en 1080p) : le plus grand décalage d'une plaque (DECALAGE)
 
@@ -218,14 +221,14 @@ view.BLUR_PX = 11 -- px à l'écran (en 1080p) : le flou dans les coins
 
 --- Force du flou des bords : le verre du masque, ou ce qu'il en reste.
 function view.blur(m)
-	if not m or m.hidden or not m.integrity then return 0 end
-	return math.max(0, (m.cfg and m.cfg.blur) or 1)
+	if not m or m.hidden or m.bare or not m.integrity then return 0 end
+	return math.max(0, (m.cfg and m.cfg.blur) or 1) * (m.fade or 1)
 end
 
 --- Force de la déformation du verre et palier : 0 masque intact.
 function view.glass(m)
-	if not m or m.hidden then return 0, 0 end
-	local strength = (m.cfg and m.cfg.glass) or 1
+	if not m or m.hidden or m.bare then return 0, 0 end
+	local strength = ((m.cfg and m.cfg.glass) or 1) * (m.fade or 1)
 	local level = view.level(view.wear(m))
 	if strength <= 0 or level == 0 then return 0, 0 end
 	-- un sursaut au coup, sans jamais disparaître
@@ -304,15 +307,23 @@ end
 
 --- Tous les paliers, quelques lignes par image dès la pose des couches : aucun à-coup, ni au
 --- départ, ni quand on est touché. Celui de la blessure en cours passe avant les autres.
-local redWork = nil
+local redWork, redUntil = nil, nil
 local woundNow, woundAt = nil, nil -- la blessure montrée (view.set)
+
+local function clockNow()
+	local timer = love and love.timer
+	return timer and timer.getTime and tonumber(timer.getTime()) or 0
+end
 
 local function prepareRed()
 	if redWork then return end
 	local rows = 0
 	local function rowDone()
 		rows = rows + 1
-		if rows % view.RED_ROWS == 0 then coroutine.yield() end
+		if rows >= view.RED_ROWS or redUntil and clockNow() >= redUntil then
+			rows = 0
+			coroutine.yield()
+		end
 	end
 	redWork = coroutine.create(function()
 		for _ = 1, view.RED_LEVELS do
@@ -330,6 +341,9 @@ end
 --- @return vrai quand tout est peint
 function view.stepRed()
 	if not redWork then return true end
+	-- blessé, il faut le voir : le sang n'attend plus les autres préparations
+	if spread.busy() and (woundNow or 0) <= 0.01 then return false end
+	redUntil = clockNow() + view.RED_TIME
 	local ok, err = coroutine.resume(redWork)
 	if not ok then fail('red', err) end
 	if not ok or coroutine.status(redWork) == 'dead' then redWork = nil end
@@ -580,14 +594,19 @@ end
 local function drawVisor(g, m, w, h)
 	local tex = loadTextures()
 	if not tex then return end
-	local opacity = (m.cfg and m.cfg.visorOpacity) or 1
+	local opacity = ((m.cfg and m.cfg.visorOpacity) or 1) * (m.fade or 1)
 	local sx, sy = w / view.W, h / view.H
 	-- les bords sombres du verre, même brisé ; sans masque qui protège, l'air toxique au bord
-	g.setColor(255, 255, 255, 255 * opacity)
-	g.draw(tex.vignette, 0, 0, 0, sx, sy)
-	if m.integrity <= 0 then
+	if not m.bare then
+		swap.apply(g, m.seat, w, h, function()
+			g.setColor(255, 255, 255, 255 * opacity)
+			g.draw(tex.vignette, 0, 0, 0, sx, sy)
+		end)
+	end
+	local air = m.integrity <= 0 and 1 or m.airLeft or 0
+	if air > 0 then
 		local pulse = m.reduced and 0.6 or 0.5 + 0.2 * math.sin(m.time * 5)
-		g.setColor(150, 180, 60, 255 * pulse)
+		g.setColor(150, 180, 60, 255 * pulse * air)
 		g.draw(tex.air, 0, 0, 0, sx, sy)
 	end
 end
@@ -596,7 +615,7 @@ end
 function view.crackAlpha(m)
 	local c = m.cfg and m.cfg.crack or {}
 	local rest, peak = c.rest or 0.95, c.peak or 1
-	return rest + (peak - rest) * view.freshness(m)
+	return (rest + (peak - rest) * view.freshness(m)) * (m.fade or 1)
 end
 
 local function drawCracks(g, m, w, h)
@@ -752,16 +771,27 @@ function view.drawScreen(g, m)
 	local w, h = g.getWidth(), g.getHeight()
 	local light = goggleLight()
 	lit(g, light, function()
-		if m.integrity > 0 then
-			visor_spores.draw(g, m.spores, w, h, m.reduced)
-			visor_blood.draw(g, m.blood, w, h, m.time, m.reduced)
+		if m.integrity > 0 and not m.bare and (m.fade or 1) > 0.5 then
+			swap.apply(g, m.seat, w, h, function()
+				visor_spores.draw(g, m.spores, w, h, m.reduced)
+				visor_blood.draw(g, m.blood, w, h, m.time, m.reduced)
+			end)
 		end
 		drawRed(g, m, w, h) -- la vie : avec ou sans masque
-		signs.draw(g, m.signs, w, h) -- traces des infectés, veines
+		local s = m.signs
+		if m.seat and s then -- les mains sur le verre le suivent ; les veines restent dans l'œil
+			swap.apply(g, m.seat, w, h, function()
+				signs.draw(g, { infection = 0, marks = s.marks, time = s.time, reduced = s.reduced }, w, h)
+			end)
+			s = { infection = s.infection, marks = {}, time = s.time, reduced = s.reduced }
+		end
+		signs.draw(g, s, w, h) -- traces des infectés, veines
 	end)
-	if view.wear(m) > 0.01 then
+	if view.wear(m) > 0.01 and not m.bare then
 		local _, mirror = view.pattern(m.seed)
-		lit(g, light, function() drawCracks(g, m, w, h) end, nil, mirror, canvas and canvas.scene)
+		swap.apply(g, m.seat, w, h, function()
+			lit(g, light, function() drawCracks(g, m, w, h) end, nil, mirror, canvas and canvas.scene)
+		end)
 	end
 	drawTitle(g, m, w, h)
 	g.pop()
@@ -792,7 +822,9 @@ function view.draw(g, m)
 	local w, h = g.getWidth(), g.getHeight()
 	drawTube(g, m, w, h)
 	local glass, mirror = holedGlass(m) -- pas de bord sombre dans la brèche
-	lit(g, goggleLight(), function() drawVisor(g, m, w, h) end, glass, mirror)
+	local light = goggleLight()
+	lit(g, light, function() drawVisor(g, m, w, h) end, glass, mirror)
+	if m.seat then lit(g, light, function() swap.apply(g, m.seat, w, h, function() swap.drawRim(g, w, h) end) end) end
 	g.pop()
 	g.setColor(255, 255, 255, 255)
 	view.drawScreen(g, m)
@@ -878,17 +910,23 @@ view.SHADER_GLSL = [[
 	extern vec4 u_press; // le verre qui plie : point, force, largeur / hauteur
 	extern vec4 u_tube;  // lunettes : allumées (> 0), virage, traîne
 	extern Image u_ghost;
+	extern vec3 u_moveX; // changement de masque : du point de l'écran à celui de la visière
+	extern vec3 u_moveY; // (gasmask_swap.rows) ; à zéro, elle est en place
 
 	#ifdef PIXEL
 		vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)
 		{
 			// le verre manque : l'image nue, à l'air libre
 			vec4 glass = vec4(vec3(128.0 / 255.0), 1.0);
-			if (u_glassOn > 0.5) glass = Texel(u_glass, vec2(0.5 + (uv.x - 0.5) * u_mirror, uv.y));
+			vec2 at = uv + vec2(dot(u_moveX, vec3(uv, 1.0)), dot(u_moveY, vec3(uv, 1.0)));
+			vec2 g = at * 2.0 - vec2(1.0);
+			float rim = pow(pow(abs(g.x), 4.0) + pow(abs(g.y), 4.0), 0.25);
+			float on = step(rim, 1.2); // les coins de l'écran sont à 1,19 ; au-delà, hors du masque
+			if (u_glassOn > 0.5 && on > 0.5) glass = Texel(u_glass, vec2(0.5 + (at.x - 0.5) * u_mirror, at.y));
 			vec3 bare = Texel(tex, uv).rgb;
 			if (glass.a < 0.01) return vec4(bare, 1.0);
 			vec2 d = uv - vec2(0.5);
-			float edge = smoothstep(0.18, 0.62, length(d));
+			float edge = smoothstep(0.18, 0.62, length(at - vec2(0.5))) * on;
 			// les deux mots en bas au centre ne bougent pas
 			vec2 q = uv * 2.0 - vec2(1.0);
 			float keep = smoothstep(1.0, 1.4, pow(q.x / 0.22, 2.0) + pow((q.y - 0.95) / 0.12, 2.0));
@@ -906,8 +944,7 @@ view.SHADER_GLSL = [[
 			off += piece.rg * 0.32 * u_amp;
 			vec3 c = vec3(Texel(tex, p + off).r, Texel(tex, p).g, Texel(tex, p - off).b);
 			// les bords et les coins du verre, flous : deux couronnes de prises autour du point
-			vec2 g = uv * 2.0 - vec2(1.0);
-			float soft = smoothstep(0.7, 1.12, pow(pow(abs(g.x), 4.0) + pow(abs(g.y), 4.0), 0.25)) * keep;
+			float soft = smoothstep(0.7, 1.12, rim) * keep * on;
 			if (soft > 0.01) {
 				vec3 sum = c;
 				for (int i = 0; i < 8; i++) {
@@ -921,9 +958,9 @@ view.SHADER_GLSL = [[
 			}
 			// air vicié : couleurs un peu éteintes, tirées vers le froid
 			float lum = dot(c, vec3(0.299, 0.587, 0.114));
-			c = mix(c, vec3(lum) * vec3(0.92, 1.0, 1.07), u_grade);
+			c = mix(c, vec3(lum) * vec3(0.92, 1.0, 1.07), u_grade * on);
 			// le noir relevé : les infectés restent lisibles sous le masque
-			c = pow(c, vec3(1.0 / (1.0 + u_lift)));
+			c = pow(c, vec3(1.0 / (1.0 + u_lift * on)));
 			c *= 1.0 + bulge * (1.0 - bulge) * 0.5;
 			if (u_tube.x > 0.0) {
 				// lunettes : la traîne et le virage à l'ambre (le champ et le grain sont posés après le noir)
@@ -939,7 +976,7 @@ view.SHADER_GLSL = [[
 			}
 			// plaque sombre, verre sale : jamais sur l'ambre, qui virerait au marron
 			float shade = u_tube.x > 0.0 ? 1.0 - smoothstep(0.34, 0.58, u_tube.y) : 1.0;
-			c *= mix(vec3(1.0), vec3(0.86, 0.915, 0.905), u_dirt * shade);
+			c *= mix(vec3(1.0), vec3(0.86, 0.915, 0.905), u_dirt * shade * on);
 			c *= 1.0 + 1.4 * (piece.b > 0.0 ? piece.b : piece.b * shade);
 			return vec4(mix(bare, c, glass.a), 1.0);
 		}
@@ -948,7 +985,7 @@ view.SHADER_GLSL = [[
 
 --- Force du décalage et de l'ondulation ; 0 tant que le masque tient.
 function view.aberration(m)
-	if not m or m.hidden or (m.cfg and m.cfg.aberration == 0) then return 0, 0 end
+	if not m or m.hidden or m.bare or (m.cfg and m.cfg.aberration == 0) then return 0, 0 end
 	local max = (m.cfg and m.cfg.aberration) or 0.012
 	local shift = max * clamp((m.exposure - 0.15) / 0.85, 0, 1)
 	if m.exposure > 0 and m.flash > 0 then shift = shift + max * 0.5 * m.flash / 0.35 end
@@ -972,6 +1009,8 @@ local function prepareFrame(g)
 		canvas = { w = w, h = h, object = smoothCanvas(g, w, h) }
 	end
 end
+
+local seated = false -- le shader garde la place d'une visière en mouvement
 
 local function composite(original, self, ...)
 	local shift, wave = view.aberration(model)
@@ -1042,6 +1081,13 @@ local function composite(original, self, ...)
 			shader:send('u_amp', { px / canvas.w, px / canvas.h })
 		end
 		shader:send('u_press', { pushX, pushY, push, canvas.w / canvas.h })
+		local seat = model and model.seat
+		if seat or seated then
+			local x, y = swap.rows(seat, canvas.w, canvas.h)
+			shader:send('u_moveX', x)
+			shader:send('u_moveY', y)
+			seated = seat ~= nil
+		end
 		shader:send('u_tube', { field, tint, canvas.ghost and trail or 0, 0 })
 		shader:send('u_ghost', canvas.ghost and canvas.other or canvas.object)
 		g.setShader(shader)
@@ -1115,6 +1161,7 @@ function view.set(m)
 	end
 	woundAt, m.wound = m.time, woundNow
 	-- le palier d'après se lit une seconde après le coup, jamais pendant
+	if m.swapping then return end -- rien à lire sur le disque pendant le geste
 	if warmed and warmed ~= view.level(view.wear(m)) and (not m.hitAt or m.time - m.hitAt > 1) then warmGlass(m) end
 end
 
@@ -1136,8 +1183,8 @@ function view.preload(m)
 	end
 	if not love.image then return end
 	prepareRed()
-	signs.prepare()
 	visor_spores.prepare(g)
+	swap.prepare(view.vignetteAlpha)
 	artImage(g, POINTER_PIXELS, POINTER_COLORS)
 	for _, tip in ipairs(POINTER_TIPS) do artImage(g, tip, POINTER_COLORS) end
 	if not loadTextures() or not m then return end

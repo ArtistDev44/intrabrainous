@@ -463,6 +463,8 @@ local function veil(npc)
 				if name:find('dive', 1, true) then return original(self, x + FAR, y + FAR, rot, anims, ...) end
 				return original(self, x, y, rot, anims, ...)
 			end
+			local loaded, poses = pcall(require, 'scripts/zombie_anim')
+			if loaded then poses.settle(anim) end
 			local frame, ox, oy = anim.curFrame, anim.origOffX, anim.origOffY
 			anim.curFrame, anim.origOffX, anim.origOffY = q.quad, (tonumber(q.w) or 48) / 2,
 				(tonumber(q.h) or 48) / 2

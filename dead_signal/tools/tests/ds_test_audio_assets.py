@@ -81,6 +81,23 @@ class TestZombieAudioAssets(unittest.TestCase):
                 self.assertGreater(duration, 0.1, f'{path.name}: durée {duration}s')
                 self.assertLess(duration, 8.0, f'{path.name}: durée {duration}s')
 
+    def test_meche_de_l_explosif_dure_toute_la_preparation(self):
+        for key, name in (('fuseTime', 'ds_exploder_fuse'), ('shotFuse', 'ds_exploder_shot')):
+            with self.subTest(son=name):
+                self.check_fuse(key, ZOMBIES / f'{name}.ogg')
+
+    def check_fuse(self, key, path):
+        text = (FILES / 'scripts' / 'config.lua').read_text(encoding='utf-8')
+        fuse = float(re.search(key + r' = ([0-9.]+)', text).group(1))
+        self.assertAlmostEqual(probe(path)[2], fuse, delta=0.05)
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(path), '-f', 's16le', '-ac', '1',
+                              '-ar', '8000', '-'], capture_output=True, check=True).stdout
+        samples = memoryview(raw).cast('h')
+        part = len(samples) // 6
+        power = [sum(v * v for v in samples[i * part:(i + 1) * part]) / part for i in range(6)]
+        self.assertGreater(min(power), max(power) / 100, 'ni blanc ni départ inaudible')
+        self.assertEqual(max(power), power[-1], 'il finit au plus fort')
+
     def test_variantes_voiceVariants_ont_leur_fichier(self):
         text = AUDIO_DIRECTOR.read_text(encoding='utf-8')
         block = VOICE_VARIANTS_RE.search(text)

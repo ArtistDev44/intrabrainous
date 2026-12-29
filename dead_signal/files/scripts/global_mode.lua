@@ -47,6 +47,7 @@ local wave_director = require('scripts/wave_director')
 local antidote = require('scripts/antidote')
 local campaign = require('scripts/campaign')
 local spread = require('scripts/spread')
+local vision_guard = require('scripts/vision_guard')
 
 local function dlog(msg)
 	log.write('[DS] ' .. tostring(msg))
@@ -117,6 +118,33 @@ function global_mode.nextCategory(mix, rng, weights)
 	if not best then return 'normal' end
 	mix[best] = mix[best] - total
 	return best
+end
+
+--- Les explosifs d'une carte : peu nombreux, et loin du départ, donc vers la fin du niveau.
+-- Pure. @param points { { x, y, key }, ... } ennemis à convertir ; (px, py) = départ du joueur
+-- @return table { [key] = true }, nombre
+function global_mode.lateExploders(points, px, py, cfg)
+	local picked, spots = {}, {}
+	if not cfg or not px or not py or #points < (cfg.least or 1) then return picked, 0 end
+	local count = math.min(cfg.max or 0, math.ceil(#points / math.max(1, cfg.per or 25)))
+	local list, far = {}, 0
+	for i, p in ipairs(points) do
+		local d = math.sqrt((p.x - px) ^ 2 + (p.y - py) ^ 2)
+		list[i], far = { p = p, d = d, i = i }, math.max(far, d)
+	end
+	table.sort(list, function(a, b) if a.d ~= b.d then return a.d > b.d end return a.i < b.i end)
+	for _, item in ipairs(list) do
+		if #spots >= count or item.d < far * (cfg.from or 0) then break end
+		local clear = true
+		for _, s in ipairs(spots) do
+			if (s.x - item.p.x) ^ 2 + (s.y - item.p.y) ^ 2 < (cfg.spacing or 0) ^ 2 then clear = false break end
+		end
+		if clear then
+			spots[#spots + 1] = item.p
+			picked[item.p.key] = true
+		end
+	end
+	return picked, #spots
 end
 
 --- bit.band sans la lib bit : true si le bit `bit` (puissance de 2) est pose
@@ -433,7 +461,7 @@ local CROSSABLE = { [0] = true, [1] = true, [3] = true, [4] = true }
 function global_mode.reachablePoints(px, py, blocked)
 	local search = global_mode.reachStart(px, py, blocked)
 	while search do
-		local points, failed = global_mode.reachStep(search, 1000)
+		local points, failed = global_mode.reachStep(search, 250)
 		if points or failed then return points end
 		spread.pause()
 	end
@@ -615,11 +643,7 @@ function global_mode.convertNPC(controller, npc, category)
 		if npc.setMaxHealth then npc:setMaxHealth(hp) end
 		if npc.setHealth then npc:setHealth(hp) end
 	end)
-	step('relationship', function()
-		if npc.setRelationshipBitmask and actor and actor.RELATIONSHIP_BITVALUES then
-			npc:setRelationshipBitmask(actor.RELATIONSHIP_BITVALUES.NPC_ENEMY)
-		end
-	end)
+	step('relationship', function() vision_guard.makeHostile(npc) end)
 	-- 3. Aucune mise en alerte : le zombie garde sa ronde et les sens du jeu, il
 	-- ne chasse le joueur qu'apres l'avoir repere (controller:attendZombie).
 	step('filterEnemies', function()
@@ -675,6 +699,33 @@ function global_mode.listEnemyNPCs()
 	return nil
 end
 
+--- Au départ d'une carte : quels ennemis deviennent explosifs. Aucun si la carte dit elle-même
+-- qui est quoi (ANTIDOTE, SOURDINE) ou si la partie vient d'une sauvegarde.
+local function startExploders(controller, npcs, player, playerBit)
+	local ok, picked = pcall(function()
+		local cfg = config.global.lateExploders
+		local points = {}
+		for _, npc in ipairs(npcs) do
+			if global_mode.knownCategory(npc) or antidote.categoryOf(npc, controller.currentMapID) then return {} end
+			-- un ennemi nommé (prisonguard6...) peut servir à une scène ; l'éditeur numérote les autres
+			local id = npc.getID and npc:getID() or npc.id
+			local named = type(id) == 'string' and not id:find('_u_%d+$')
+			if npc ~= player and not named and not global_mode.isAlly(npc, playerBit)
+				and global_mode.shouldConvert(npc, config.global, playerBit)
+				and not (npc.isDead and npc:isDead()) then
+				local x, y
+				if npc.getCenter then x, y = npc:getCenter() elseif npc.getPos then x, y = npc:getPos() end
+				if x and y then points[#points + 1] = { x = x, y = y, key = npc } end
+			end
+		end
+		local px, py
+		if controller.getPlayerPos then px, py = controller:getPlayerPos() end
+		return (global_mode.lateExploders(points, px, py, cfg))
+	end)
+	if not ok then dlog('explosifs du niveau : ' .. tostring(picked)) end
+	return ok and picked or {}
+end
+
 --- Convertit tous les ennemis vanilla presents sur la map en zombies.
 -- Factorise la boucle utilisee au demarrage (ennemis preplaces, appelee par
 -- start) et par le scan periodique (ennemis apparus apres le chargement,
@@ -714,6 +765,7 @@ function global_mode.convertExistingEnemies(controller, opts)
 	local tracked = global_mode.trackedActorSet(controller)
 	local playerBit = global_mode.resolvePlayerBit()
 	controller.zombies = controller.zombies or {}
+	local late = opts.source == 'start' and startExploders(controller, npcs, player, playerBit) or {}
 	for _, npc in ipairs(npcs) do
 		local ok, err = pcall(function()
 			stats.total = stats.total + 1
@@ -743,6 +795,7 @@ function global_mode.convertExistingEnemies(controller, opts)
 			local known = global_mode.knownCategory(npc)
 			local cat = known
 				or antidote.categoryOf(npc, controller.currentMapID)
+				or (late[npc] and 'exploder' or nil)
 			if not cat then
 				controller.categoryMix = controller.categoryMix or {}
 				cat = global_mode.nextCategory(controller.categoryMix, controller.rng, cfg.weights)

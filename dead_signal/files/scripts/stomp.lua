@@ -10,7 +10,16 @@
 -- L'option est celle du goon (actors/goon.lua : interactionList) ; scripts/pace.lua l'aiguille
 -- ici quand le zombie est à terre. Un faux mort qui n'a pas bougé ne propose rien ; pendant le
 -- QTE (scripts/shove.lua) et la morsure non plus. Réglages : config.downed.stomp.
+--
+-- DEUX RÈGLES DU JEU faisaient disparaître la touche, et l'exécution avec elle (vérifié sur son
+-- code) ; elles sont écrites pour des assommés inoffensifs, pas pour un zombie qui va se relever :
+--   - viser un corps le retire des interactions (weapon:getCanInteractAimObject, lu par
+--     objectSelector:update). Or c'est ce qu'on fait en approchant : viser n'empêche plus ;
+--   - un corps passe après tout ce qui se ramasse (entity.INTERACT_PRIORITIES : lui 0, une carte
+--     20, des munitions 30). À terre et vivant, il passe devant ; mort, il reprend sa place.
 local stomp = {}
+
+stomp.PRIORITY = 50 -- au-dessus du plus haut rang du jeu (VHIGH, 40)
 
 local config = require('scripts/config')
 local log = require('scripts/log')
@@ -20,6 +29,7 @@ local bite = require('scripts/bite')
 
 local owned
 local offered = setmetatable({}, { __mode = 'k' }) -- [npc] = vrai : le jeu peut le proposer
+local ranks = setmetatable({}, { __mode = 'k' })   -- [npc] = son rang d'avant, à lui rendre
 local finishing      -- le zombie que le geste du jeu achève
 
 local function cfg() return config.downed.stomp end
@@ -105,10 +115,40 @@ end
 
 -- --- Cycle de vie -------------------------------------------------------------
 
+--- À terre et vivant, il passe devant ce qui traîne à côté de lui ; sinon, son rang d'avant.
+local function putFirst(npc, on)
+	if on then
+		ranks[npc] = ranks[npc] or { value = rawget(npc, 'interactPriority') }
+		npc.interactPriority = stomp.PRIORITY
+	elseif ranks[npc] then
+		npc.interactPriority = ranks[npc].value
+		ranks[npc] = nil
+	end
+end
+
+--- Un zombie couché que le jeu sait achever : à terre, ou assommé (scripts/rising.lua).
+local function finishable(obj)
+	if type(obj) ~= 'table' or obj.dead then return false end
+	return obj.__dsDown ~= nil or (obj.unconscious == true and rawget(obj, '__dsNoCarry') == true)
+end
+
+--- Viser un zombie couché ne retire plus sa touche.
+local function keepWhileAiming(player)
+	if not player or rawget(player, '__dsAimFinish') then return end
+	local original = player.getCanInteractAimObject
+	if type(original) ~= 'function' then return end
+	player.__dsAimFinish = true
+	player.getCanInteractAimObject = function(self, obj, ...)
+		if enabled() and finishable(obj) then return true end
+		return original(self, obj, ...)
+	end
+end
+
 --- Range ce corps parmi ce avec quoi le jeu laisse interagir, ou l'en retire.
 local function offer(npc, on)
 	if (offered[npc] or false) == on then return end
 	offered[npc] = on or nil
+	putFirst(npc, on)
 	-- mort ou assommé : le jeu a déjà réglé son corps
 	if not on and (npc.dead or npc.IN_DEATH_QUEUE or npc.unconscious == true or npc._isValid == false) then
 		return
@@ -120,6 +160,7 @@ local function step(owner)
 	owned = owner
 	if not enabled() then return stomp.reset() end
 	local player = playerNow()
+	keepWhileAiming(player)
 	if finishing then
 		if finishing.dead or finishing.IN_DEATH_QUEUE then
 			impact(finishing) -- le coup porte à la fin du geste

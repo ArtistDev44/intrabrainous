@@ -75,13 +75,22 @@ function door_breach.opensToward(door, x, y)
 	return side * swing > 0
 end
 
+--- Milieu du panneau. Porte de garage : (x, y) est le coin du cadre, à une demi-largeur près.
+function door_breach.middle(door)
+	if door.class == 'door_garage' and type(door.getCenter) == 'function' then
+		local x, y = door:getCenter()
+		if tonumber(x) and tonumber(y) then return x, y end
+	end
+	return door.x, door.y
+end
+
 --- Porte d'histoire qu'on ne détruit jamais : une cinématique ou un objectif s'en sert, nommée,
--- ou liée à un dialogue.
+-- ou liée à un dialogue. L'éditeur du jeu numérote les autres : door_u_12, keycard_door_u_3...
 function door_breach.protected(mapID, door)
 	if door.interactDialogue then return true end
 	local id = door.id
 	if type(id) ~= 'string' then return false end
-	return broken_doors.isKept(mapID, id) or not id:find('^door_u_%d+$')
+	return broken_doors.isKept(mapID, id) or not id:find('^[%a_]*door[%a_]*_u_%d+$')
 end
 
 local function segmentDistance(px, py, ax, ay, bx, by)
@@ -273,12 +282,12 @@ function door_breach.hit(door, ratio, nx, ny, heavy)
 	if split and stage >= 2 and not door.__dsIntactQuad then bruise(door) end
 	door_breach.shake(door, nx, ny, heavy and 4 or 2.2, heavy and 0.36 or 0.22)
 	-- les éclats sautent de l'autre côté, la poussière tombe du cadre des deux
-	local mat = material(door)
+	local mat, x, y = material(door), door_breach.middle(door)
 	if split or heavy then
-		chips(door.x, door.y, nx, ny, split and 6 or 3, 16, mat, door.__dsIntactQuad or door.quad)
-		puff(door.x, door.y, -nx, -ny, 4, 14, mat)
+		chips(x, y, nx, ny, split and 6 or 3, 16, mat, door.__dsIntactQuad or door.quad)
+		puff(x, y, -nx, -ny, 4, 14, mat)
 	else
-		puff(door.x, door.y, -nx, -ny, 2, 9, mat)
+		puff(x, y, -nx, -ny, 2, 9, mat)
 	end
 	return split
 end
@@ -462,7 +471,8 @@ local function drawCracks(g, door, stage)
 	local tones = TONES[material(door)]
 	local s = state.shakes[door]
 	g.push()
-	g.translate(math.floor(door.x + (s and s.x or 0) + 0.5), math.floor(door.y + (s and s.y or 0) + 0.5))
+	local x, y = door_breach.middle(door)
+	g.translate(math.floor(x + (s and s.x or 0) + 0.5), math.floor(y + (s and s.y or 0) + 0.5))
 	g.rotate(door.body:getAngle())
 	-- avec l'image abîmée du jeu, elle montre déjà le gros des dégâts : un seul jeu de traits
 	local metal = material(door) == 'metal' -- le métal se cabosse, il n'éclate pas

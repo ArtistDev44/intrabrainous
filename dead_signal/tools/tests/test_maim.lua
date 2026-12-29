@@ -30,6 +30,7 @@ local function zombie()
 	local drawn = {}
 	local npc = { animVar = VARIANT, avatar = {}, health = 70, maxHealth = 70, meleeDamage = 20, x = 0 }
 	function npc.avatar:advanceAnimations(x, y, rot, anims)
+		if anims[1].pickFrame then anims[1]:pickFrame() end
 		for _, a in ipairs(anims) do drawn[#drawn + 1] = a.curFrame end
 	end
 	function npc:getCenter() return self.x, 0 end
@@ -106,6 +107,7 @@ T.test('bras arraché : il frappe moins fort, dessin amputé, image du jeu rendu
 	T.assertEqual(draw(legs), 'jeu', 'les jambes restent')
 	T.assertEqual(walk.curFrame, 'jeu')
 	T.assertEqual(walk.origOffX, 12)
+	T.assertEqual(draw(T.advancing(anim('unarmed_walk_'))), 'pose_maim_1', 'image du jeu qui change')
 end)
 
 T.test('jambes : rampant lent, ni trébuché, ni assommé, ni égorgé', function()

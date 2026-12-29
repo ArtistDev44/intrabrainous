@@ -2,8 +2,9 @@
 """DEAD SIGNAL : l'éclosion du zombie explosif (scripts/exploder.lua, scripts/spore_burst.lua).
 
 Synthèse originale, mono, dans files/sounds/zombies/ ; aucune ressource tierce.
-  ds_exploder_fuse  : le sac se tend (1,6 s, la durée de config.exploder.fuseTime) : membrane
+  ds_exploder_fuse  : le sac se tend (3,6 s, la durée de config.exploder.fuseTime) : membrane
                       qui grince, bulles, pression qui monte ; finit au plus fort
+  ds_exploder_shot  : le même, resserré en 2 s (config.exploder.shotFuse) : touché par une balle
   ds_exploder_burst : déchirure mouillée, choc sourd, lambeaux qui retombent, souffle de spores
 
 Usage : python3 generate_exploder_audio.py
@@ -14,7 +15,7 @@ import numpy as np
 import generate_audio as ga
 
 SR = ga.SR
-FUSE, BURST = 1.6, 1.8
+FUSE, SHOT, BURST = 3.6, 2.0, 1.8
 
 
 def band(x, low, high, order=3):
@@ -55,23 +56,26 @@ def creak(rng, dur, f0, gain):
     return gain * out * np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 0.7
 
 
-def fuse(seed=61):
+def fuse(dur=FUSE, seed=61):
     rng = np.random.default_rng(seed)
-    t = t_of(FUSE)
-    p = t / FUSE
+    t = t_of(dur)
+    p, k = t / dur, dur / FUSE                           # k : les grincements se resserrent
     out = np.zeros(len(t))
-    for at, dur, f0, gain in ((0.00, 0.45, 340, 0.55), (0.36, 0.40, 430, 0.65), (0.70, 0.42, 520, 0.75),
-                              (1.02, 0.34, 660, 0.85), (1.28, 0.32, 800, 1.0)):
-        add(out, at, creak(rng, dur, f0, gain))
-    for _ in range(46):                                  # bulles de plus en plus serrées
-        at = FUSE * rng.random() ** 0.55 * 0.97
-        add(out, at, bubble(rng, rng.uniform(130, 420), rng.uniform(0.03, 0.07), 0.2 + 0.55 * at / FUSE))
+    # grincements de plus en plus aigus et rapprochés, le dernier jusqu'au bout ; le premier
+    # s'entend bien : c'est lui qui prévient
+    for at, length, f0, gain in ((0.00, 0.70, 300, 1.00), (0.62, 0.62, 345, 0.92), (1.18, 0.56, 400, 0.86),
+                              (1.68, 0.50, 470, 0.84), (2.12, 0.44, 550, 0.86), (2.50, 0.40, 640, 0.90),
+                              (2.84, 0.36, 730, 0.95), (3.14, 0.46, 830, 1.0)):
+        add(out, at * k, creak(rng, length * k, f0, gain))
+    for _ in range(round(100 * k)):                                 # bulles de plus en plus serrées
+        at = dur * rng.random() ** 0.55 * 0.97
+        add(out, at, bubble(rng, rng.uniform(130, 420), rng.uniform(0.03, 0.07), 0.2 + 0.55 * at / dur))
     f = 52 + 70 * p ** 2
     pressure = np.sin(2 * np.pi * np.cumsum(f) / SR) * (0.6 + 0.4 * np.sin(2 * np.pi * np.cumsum(3 + 11 * p) / SR))
     seep = band(rng.standard_normal(len(t)), 1800, 6500) * p ** 3
     out += 0.55 * pressure * p ** 1.3 + 0.5 * seep
     # pas de fondu à la fin : l'éclatement prend le relais
-    return out * np.minimum(1.0, t / 0.03) * (0.35 + 0.65 * p)
+    return out * np.minimum(1.0, t / 0.03) * (0.5 + 0.5 * p)
 
 
 def burst(seed=67):
@@ -102,6 +106,7 @@ def burst(seed=67):
 
 def main():
     ga.save_sfx('ds_exploder_fuse', fuse(), 'zombies', peak=0.85)
+    ga.save_sfx('ds_exploder_shot', fuse(SHOT), 'zombies', peak=0.85)
     ga.save_sfx('ds_exploder_burst', burst(), 'zombies', peak=0.75)
 
 

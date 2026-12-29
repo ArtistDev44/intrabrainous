@@ -1,15 +1,21 @@
 -- DEAD SIGNAL — zombie « explosif » : il faut l'abattre de loin.
 --
 -- Il court vers le joueur. À portée et en vue, il s'arrête, gonfle, et son sac de spores
--- grince et se fend (la « mèche ») : le temps de le désamorcer au corps à corps, sinon il
--- éclate. Abattu, il éclate aussitôt. L'explosion blesse le joueur et les autres
--- zombies ; un mur en protège. Elle ne montre ni feu ni fumée : spores et champignons
--- (scripts/spore_burst.lua, lancé par death_effects).
+-- grince et se fend (la « mèche », fuseTime) : le temps de le désamorcer au corps à corps,
+-- sinon il éclate. Touché par une balle, à n'importe quelle distance, il fait de même en
+-- shotFuse secondes. Rien d'autre à l'écran, ni cercle ni compte à rebours : le corps qui
+-- enfle, le sac qui bat, le son, et quelques spores qui tombent au sol jusqu'où portera le
+-- souffle. L'explosion blesse le joueur et les autres zombies ; un mur en protège. Elle ne
+-- montre ni feu ni fumée : spores et champignons (scripts/spore_burst.lua, lancé par
+-- death_effects).
 --
 -- CE QUI LE FAIT EXPLOSER OU NON
---   balle, carreau, couteau LANCÉ, tourelle, feu, explosion
---                                   -> explosion (mortel : aussitôt ; mèche
---                                      allumée : aussitôt, même sans le tuer)
+--   balle, carreau, couteau LANCÉ, tourelle
+--                                   -> il s'arrête et éclate après shotFuse, avec score et
+--                                      butin. La balle ne le tue pas avant ; les suivantes ne
+--                                      changent rien ; une mèche déjà allumée est raccourcie
+--   feu, explosion                  -> explosion (mortel : aussitôt ; mèche allumée :
+--                                      aussitôt, même sans le tuer)
 --   mèche arrivée au bout           -> explosion, sans butin ni score
 --   mêlée : poing, crosse, katana, lame en main, coup de pied, porte
 --                                   -> désamorcé : mortel à tout moment, ou un
@@ -38,7 +44,8 @@
 --   deps.explode(entry, blastCfg) -> bool   (death_effects.explode)
 --   deps.isEnemy(actor) -> bool             faux : épargné (allié, civil)
 --   deps.swell(actor, facteur)              gonflement du corps, 1 = normal
---   deps.onFuse(x, y, actor), deps.onBurst(x, y, actor)
+--   deps.onFuse(x, y, actor, secondes), deps.onBurst(x, y, actor)
+--   deps.onStop(actor)                      mèche éteinte ou coupée court : son à taire
 --   deps.onDisarm(x, y, actor, meche_allumee)   une fois par explosif
 --
 -- API MOTEUR, prouvées par désassemblage (_reference/api_dump/) :
@@ -69,7 +76,8 @@ exploder.PRIORITY_OFFSET = -0.42  -- avant la composition : lumière et vision n
 exploder.DEFAULTS = {
 	-- mèche
 	triggerRange = 70,       -- px : distance d'allumage, avec vue dégagée
-	fuseTime = 0.9,          -- s entre l'arrêt et l'explosion
+	fuseTime = 3.6,          -- s entre l'arrêt et l'explosion
+	shotFuse = 2.0,          -- s entre une balle et l'explosion
 	losRetry = 0.15,         -- s entre deux tests de vue ratés
 	-- explosion
 	radius = 130,            -- px
@@ -89,7 +97,7 @@ exploder.DEFAULTS = {
 	maxQueue = 12,           -- explosions en attente
 	maxPerFrame = 1,
 	-- signal
-	swell = 0.28,            -- gonflement maximal du corps (+28 %)
+	swell = 0.40,            -- gonflement maximal du corps (+40 %)
 }
 
 -- Couleurs 0-255, dessinées après la vision nocturne : la matière fongique, ocre et rouille
@@ -99,10 +107,11 @@ exploder.COLORS = {
 	rim = { 92, 56, 34 },        -- pli et lèvres de la fente
 	spore = { 238, 226, 186 },   -- spores qui fuient
 	ooze = { 56, 104, 28 },      -- le sang vert dans la fente
-	ring = { 222, 170, 92 },
-	safe = { 170, 220, 235 },   -- désamorçage : un froid, à l'opposé de la mèche
+	hot = { 226, 72, 36 },       -- le sac enflammé, à chaque battement, de plus en plus vif
+	safe = { 170, 220, 235 },    -- désamorçage : un froid, à l'opposé de la mèche
 }
 exploder.PUFF_TIME = 0.7
+exploder.DUST = 130 -- grains au sol quand la mèche arrive au bout
 
 -- États du jeu pendant une exécution discrète.
 local SILENT_STATES = { 'goon_subdued', 'goon_receive_throat_cut' }
@@ -193,8 +202,10 @@ function exploder.new(cfg, deps)
 	local state = {
 		applied = false, failed = false, renderer = nil, object = nil,
 		time = 0,
-		entries = {},       -- [acteur] = { fuse, held, spentAt, retry, x, y }
-		ground = {},        -- mèches des assommés : { fuse, x, y, actor }
+		-- [acteur] = { fuse = temps restant, total, from = avancée au départ, held, spentAt,
+		--   retry, x, y, shot = balle reçue, credited = l'explosion revient au joueur }
+		entries = {},
+		ground = {},        -- mèches des assommés : { fuse, total, from, x, y, actor }
 		blasts = {},        -- explosions en attente : { x, y, depth, delay, actor }
 		puffs = {},         -- signaux de désamorçage : { x, y, left }
 		playerHits = {},    -- { time, amount } dans burstWindow
@@ -324,13 +335,16 @@ function exploder.new(cfg, deps)
 	--- Rend au zombie sa taille et sa course.
 	local function release(npc, entry)
 		if not entry.fuse then return end
-		entry.fuse = nil
+		entry.fuse, entry.credited, npc.__dsBursting = nil, nil, nil
+		notify('onStop', npc)
 		setSwell(npc, 1)
 		if not isDead(npc) and not isKnockedOut(npc) then try(npc, 'setPathUseDelay', 0) end
 	end
 
-	local function progressOf(fuse)
-		return math.max(0, math.min(1, 1 - fuse / cfg.fuseTime))
+	--- Avancée de la préparation, de 0 à 1. Une balle raccourcit la mèche sans faire reculer le corps.
+	local function progressOf(entry)
+		local from, total = entry.from or 0, entry.total or cfg.fuseTime
+		return math.max(0, math.min(1, from + (1 - from) * (1 - entry.fuse / total)))
 	end
 
 	--- Signal de désamorçage, une fois par explosif.
@@ -342,19 +356,28 @@ function exploder.new(cfg, deps)
 	end
 
 	--- Coup reçu par un explosif vivant, AVANT que le jeu ne l'applique.
-	local function noteHit(z, npc, kind)
+	-- @return true si c'est une balle qui le fait se préparer : elle ne le tue pas
+	local function noteHit(z, npc, kind, instant)
 		z.lastHit = kind
 		local entry = state.entries[npc]
-		if not entry then return end
+		if not entry then return false end
 		if kind == 'shot' then
 			entry.disarmedAt = nil
-			if entry.fuse then entry.shot = true end
+			if instant then
+				if entry.fuse then entry.burst = true end
+				return false
+			end
+			-- hors partie (module remis à zéro), une balle reste une balle
+			if entry.held or entry.spentAt or not context.player then return false end
+			entry.shot = true
+			return true
 		elseif entry.fuse then
 			release(npc, entry)
 			entry.disarmedAt = state.time
 			local x, y = centerOf(npc)
 			disarmed(z, x or entry.x, y or entry.y, npc, true)
 		end
+		return false
 	end
 
 	--- Enveloppe les coups reçus par ce zombie, une seule fois.
@@ -376,14 +399,21 @@ function exploder.new(cfg, deps)
 		end
 		npc.takeDamage = function(self, amount, damageType, attacker, inflictor, ...)
 			-- appelé en plein calcul physique : jamais d'erreur vers le jeu
-			local ok, err = pcall(function()
-				if (tonumber(self.health) or 1) <= 0 or (tonumber(amount) or 0) <= 0 then return end
+			local ok, spared = pcall(function()
+				if (tonumber(self.health) or 1) <= 0 or (tonumber(amount) or 0) <= 0 then return false end
 				local actorAPI = deps.actor or actor
-				local kind = inMelee and 'melee' or exploder.hitKind(
-					actorAPI and actorAPI.DAMAGE_TYPE, damageType, attacker, inflictor)
-				noteHit(self.__dsExploderZ, self, kind)
+				local types = actorAPI and actorAPI.DAMAGE_TYPE or {}
+				local kind = inMelee and 'melee' or exploder.hitKind(types, damageType, attacker, inflictor)
+				return noteHit(self.__dsExploderZ, self, kind, damageType ~= nil
+					and (damageType == types.EXPLOSION or damageType == types.FIRE))
 			end)
-			if not ok then report('coup illisible : ' .. tostring(err)) end
+			if not ok then report('coup illisible : ' .. tostring(spared)) end
+			if ok and spared then
+				-- il va éclater : la balle ne le couche pas avant l'heure. Un point de moins, pour que
+				-- ce qui surveille sa santé le sache blessé (réveil d'un endormi : controller:updateHorde)
+				self.health = math.max(1, (tonumber(self.health) or 1) - 1)
+				return
+			end
 			return take(self, amount, damageType, attacker, inflictor, ...)
 		end
 	end
@@ -396,7 +426,8 @@ function exploder.new(cfg, deps)
 			try(npc, 'setTargetViewAngleOverride', math.directiontodeg
 				and math.directiontodeg(dy, dx) or math.deg(math.atan2(dy, dx)) % 360)
 		end
-		local progress = progressOf(entry.fuse)
+		local progress = progressOf(entry)
+		entry.progress = progress -- lu par scripts/zombie_anim.lua
 		setSwell(npc, 1 + cfg.swell * progress
 			+ 0.05 * math.sin(progress * progress * 60) * progress)
 	end
@@ -421,6 +452,14 @@ function exploder.new(cfg, deps)
 		return clear
 	end
 
+	local function light(npc, entry, time, px, py)
+		entry.fuse, entry.total, entry.from = time, time, 0
+		npc.__dsBursting = true -- les tourelles et Steve ne gâchent plus rien sur lui
+		state.totalFuses = state.totalFuses + 1
+		hold(npc, entry, px, py)
+		notify('onFuse', entry.x, entry.y, npc, time)
+	end
+
 	local function tryLight(npc, entry, px, py, ctx)
 		local dx, dy = px - entry.x, py - entry.y
 		if dx * dx + dy * dy > cfg.triggerRange * cfg.triggerRange then return end
@@ -430,18 +469,30 @@ function exploder.new(cfg, deps)
 			entry.retry = cfg.losRetry
 			return
 		end
-		entry.fuse = cfg.fuseTime
-		state.totalFuses = state.totalFuses + 1
-		hold(npc, entry, px, py)
-		notify('onFuse', entry.x, entry.y, npc)
+		light(npc, entry, cfg.fuseTime, px, py)
 	end
 
-	--- Bout de la mèche : l'explosion part, le zombie meurt avec elle.
-	local function detonate(z, npc, entry)
-		entry.fuse, entry.spentAt = nil, state.time
-		z.selfDestruct = true
+	--- Balle reçue : il s'arrête et se prépare shotFuse secondes. Déjà en préparation, il ne lui
+	--- en reste pas davantage ; les balles suivantes n'y changent rien.
+	local function lightByShot(npc, entry, px, py)
+		entry.shot, entry.credited = nil, true
+		if not entry.fuse then
+			light(npc, entry, cfg.shotFuse, px, py)
+		elseif entry.fuse > cfg.shotFuse then
+			entry.from, entry.total, entry.fuse = progressOf(entry), cfg.shotFuse, cfg.shotFuse
+			notify('onStop', npc) -- le son reprend, calé sur la nouvelle fin
+			notify('onFuse', entry.x, entry.y, npc, entry.fuse)
+		end
+	end
+
+	--- Bout de la mèche : l'explosion part, le zombie meurt avec elle. Si une balle l'a
+	--- provoquée, le joueur l'a voulu : score et butin gardés.
+	local function detonate(z, npc, entry, player)
+		local killer = entry.credited and player or nil
+		entry.fuse, entry.spentAt, entry.credited = nil, state.time, nil
+		if not killer then z.selfDestruct = true end
 		queueBlast(entry.x, entry.y, 0, npc)
-		local ok, err = pcall(function() npc:die(nil, nil) end)
+		local ok, err = pcall(function() npc:die(killer, nil) end)
 		if not ok then report('die() a échoué : ' .. tostring(err)) end
 	end
 
@@ -459,7 +510,7 @@ function exploder.new(cfg, deps)
 			-- Mort en file. Toujours debout après une seconde : il a survécu, il
 			-- redevient un explosif ordinaire plutôt qu'un zombie figé.
 			if state.time - entry.spentAt <= 1 then return end
-			entry.spentAt, z.selfDestruct = nil, nil
+			entry.spentAt, z.selfDestruct, npc.__dsBursting = nil, nil, nil
 			setSwell(npc, 1)
 		end
 		local x, y = centerOf(npc)
@@ -469,17 +520,19 @@ function exploder.new(cfg, deps)
 		entry.held = exploder.isSilentlyHeld(npc)
 		if entry.held then
 			release(npc, entry)     -- saisi : la mèche s'éteint
-			entry.shot = nil
-		elseif entry.shot and entry.fuse then
-			-- Touché par un projectile pendant la mèche : elle part tout de suite.
-			-- Le joueur l'a voulu : score et butin gardés.
-			entry.shot, entry.fuse, entry.spentAt = nil, nil, state.time
+			entry.shot, entry.burst = nil, nil
+			return
+		end
+		if entry.shot then lightByShot(npc, entry, px, py) end
+		if entry.burst and entry.fuse then
+			-- Pris dans une autre explosion ou dans le feu pendant la mèche : elle part tout de suite.
+			entry.burst, entry.credited = nil, true
+			notify('onStop', npc)
 			setSwell(npc, 1)
-			queueBlast(x, y, 0, npc)
-			try(npc, 'die', ctx.player)
+			detonate(z, npc, entry, ctx.player)
 		elseif entry.fuse then
 			entry.fuse = entry.fuse - dt
-			if entry.fuse <= 0 then return detonate(z, npc, entry) end
+			if entry.fuse <= 0 then return detonate(z, npc, entry, ctx.player) end
 			hold(npc, entry, px, py)
 		elseif px and z.dormant ~= true and not z.senses then
 			tryLight(npc, entry, px, py, ctx)
@@ -557,15 +610,18 @@ function exploder.new(cfg, deps)
 			return 'defused'
 		end
 		if z.knockedOutAt and finite(x) then
+			-- couché par une balle (caoutchouc) : le même délai que debout
 			state.ground[#state.ground + 1] = {
-				x = x, y = y, actor = npc, fuse = fuse or cfg.fuseTime,
+				x = x, y = y, actor = npc, fuse = fuse or cfg.shotFuse,
+				total = fuse and entry.total or cfg.shotFuse, from = fuse and entry.from or 0,
 			}
 			if not fuse then
 				state.totalFuses = state.totalFuses + 1
-				notify('onFuse', x, y, npc)
+				notify('onFuse', x, y, npc, cfg.shotFuse)
 			end
 			return 'fuse'
 		end
+		if fuse then notify('onStop', npc) end -- abattu en pleine mèche
 		return queueBlast(x, y, depth, npc) and 'blast' or 'spent'
 	end
 
@@ -599,7 +655,7 @@ function exploder.new(cfg, deps)
 		end
 		for i = 2, 6 do -- le fond : des traits verticaux entre les deux lèvres
 			g.setColor(c.ooze[1], c.ooze[2], c.ooze[3], 255)
-			g.setLineWidth(3.5) -- assez large pour que les traits se rejoignent
+			g.setLineWidth(math.max(3.5, half / 3 + 0.5)) -- assez large pour que les traits se rejoignent
 			g.line(top[2 * i - 1], top[2 * i], low[2 * i - 1], low[2 * i])
 		end
 		g.setColor(c.spore[1], c.spore[2], c.spore[3], 255)
@@ -608,27 +664,34 @@ function exploder.new(cfg, deps)
 		g.line(low)
 	end
 
-	--- Le sac gonfle, palpite, puis se fend et laisse fuir ses spores. Le cercle du souffle
-	-- ne change pas : le trait fixe montre où se mettre à l'abri, l'autre se referme quand il
-	-- va éclater.
-	--- which : 'ring' (le souffle, au sol), 'sac' (sur le corps), nil : les deux.
-	local function drawFuse(g, x, y, fuse, which)
-		local c, progress = exploder.COLORS, progressOf(fuse)
+	local function sacRadius(progress) return 4 + 8 * progress end
+
+	--- Le sac gonfle, bat de plus en plus vite et de plus en plus vif, puis se fend.
+	--- which : 'dust' (spores tombées au sol), 'sac' (sur le corps), nil : les deux.
+	local function drawFuse(g, x, y, progress, which)
+		local c = exploder.COLORS
 		local beat = math.sin(progress * (18 + 34 * progress))
-		local lit = beat > -0.2
-		local r = 4 + 6 * progress + 0.9 * beat * progress
+		local r = sacRadius(progress) + 1.2 * beat * progress
 		g.setBlendMode('alpha', 'alphamultiply')
 		if which ~= 'sac' then
-			disc(g, c.ring, 0.08 + 0.08 * progress, x, y, 17 + 9 * progress + 2 * beat)
-			g.setLineWidth(2)
-			g.setColor(c.ring[1], c.ring[2], c.ring[3], 255 * (lit and 0.45 or 0.25))
-			g.circle('line', x, y, cfg.radius, 48)
-			g.setColor(c.ring[1], c.ring[2], c.ring[3], 255 * 0.65)
-			g.circle('line', x, y, math.max(6, cfg.radius * (1 - progress)), 40)
+			-- la poussière gagne peu à peu tout ce que le souffle atteindra : ni trait, ni cercle
+			g.setColor(c.spore[1], c.spore[2], c.spore[3], 255 * 0.5)
+			for i = 1, exploder.DUST do
+				local far = (i / exploder.DUST) ^ 0.4 -- un peu plus serrés au bord : on voit où il s'arrête
+				if far <= progress * 1.15 then
+					local a = i * 2.39996
+					g.rectangle('fill', math.floor(x + math.cos(a) * far * cfg.radius),
+						math.floor(y + math.sin(a) * far * cfg.radius), i % 2 + 1, i % 3 == 0 and 2 or 1)
+				end
+			end
 		end
-		if which == 'ring' then return end
+		if which == 'dust' then return end
+		-- il rougit jusqu'au bout ; le battement s'y ajoute
+		local heat = math.max(0, math.min(1, 0.9 * progress + 0.3 * beat * (0.3 + 0.7 * progress)))
+		local skin = { c.sac[1] + (c.hot[1] - c.sac[1]) * heat, c.sac[2] + (c.hot[2] - c.sac[2]) * heat,
+			c.sac[3] + (c.hot[3] - c.sac[3]) * heat }
 		disc(g, c.rim, 0.95, x, y, r + 1.5)
-		disc(g, c.sac, 1, x, y, r)
+		disc(g, skin, 1, x, y, r)
 		for i = 1, 5 do -- cloques et jeunes chapeaux sur la membrane
 			local a = i * 2.4
 			local cx, cy = x + math.cos(a) * r * 0.85, y + math.sin(a) * r * 0.85
@@ -640,10 +703,10 @@ function exploder.new(cfg, deps)
 			local split = (progress - 0.3) / 0.7
 			drawSlit(g, x, y, r * (0.45 + 0.65 * split), 0.3 + 3.4 * split * split)
 		end
-		-- spores qui fuient : de plus en plus nombreuses, de plus en plus loin
+		-- quelques spores qui fuient, de plus en plus loin
 		g.setColor(c.spore[1], c.spore[2], c.spore[3], 255 * (0.55 + 0.4 * progress))
 		local clock = progress * cfg.fuseTime
-		for i = 1, math.floor(4 + 30 * progress * progress) do
+		for i = 1, math.floor(3 + 13 * progress * progress) do
 			local t = (clock * (1.1 + (i % 5) * 0.22) + i * 0.37) % 1
 			local a = i * 2.39996
 			local d = r * 0.5 + t * (10 + 20 * progress)
@@ -652,20 +715,20 @@ function exploder.new(cfg, deps)
 		end
 	end
 
-	--- Désamorcé : un anneau froid qui se referme, barré d'une croix.
+	--- Désamorcé : le sac se vide d'un souffle froid, quelques grains qui retombent.
 	local function drawPuff(g, puff)
 		local c, t = exploder.COLORS.safe, puff.left / exploder.PUFF_TIME
 		g.setBlendMode('alpha', 'alphamultiply')
-		g.setLineWidth(2)
 		g.setColor(c[1], c[2], c[3], 255 * t)
-		g.circle('line', puff.x, puff.y, 8 + 34 * t, 32)
-		g.line(puff.x - 6, puff.y - 6, puff.x + 6, puff.y + 6)
-		g.line(puff.x - 6, puff.y + 6, puff.x + 6, puff.y - 6)
+		for i = 1, 9 do
+			local a, d = i * 2.39996, 4 + (1 - t) * (6 + i)
+			g.rectangle('fill', puff.x + math.cos(a) * d, puff.y + math.sin(a) * d, 2, 2)
+		end
 	end
 
 	--- Dessin d'une image, appelé par priorityRenderer. Ne modifie jamais la
 	-- liste de rendu : une erreur désactive le dessin, update() fera le retrait.
-	--- part : 'ground' (cercles du souffle), 'body' (sacs des corps au sol), 'air' (sacs des
+	--- part : 'ground' (spores tombées), 'body' (sacs des corps au sol), 'air' (sacs des
 	-- porteurs debout, désamorçages), nil : tout.
 	function api:drawFrame(part)
 		if not state.applied or state.failed then return false end
@@ -680,33 +743,28 @@ function exploder.new(cfg, deps)
 				if g.getLineWidth then width = g.getLineWidth() end
 				g.setShader()
 			end
-			-- dans le noir : le sac et le cercle du souffle
-			local function fuse(x, y, time, which)
+			-- dans le noir, le sac seul luit
+			local function fuse(x, y, entry, which)
 				begin()
-				drawFuse(g, x, y, time, which)
+				local progress = progressOf(entry)
+				drawFuse(g, x, y, progress, which)
+				if which ~= 'sac' then return end
 				-- en vision nocturne tout est déjà amplifié : un trait non éclairé y vire au blanc
 				local okNvg, nvg = pcall(function() return require('scripts/lighting').nvgActive() end)
 				if okNvg and nvg then return end
 				world_layer.emissive(g, function(pen)
-					local progress = progressOf(time)
-					if which == 'sac' then
-						pen.circle('fill', x, y, 4 + 6 * progress, 16)
-						return
-					end
-					pen.setLineWidth(2)
-					pen.circle('line', x, y, cfg.radius, 48)
-					pen.circle('line', x, y, math.max(6, cfg.radius * (1 - progress)), 40)
-				end, which == 'ring')
+					pen.circle('fill', x, y, sacRadius(progress), 16)
+				end)
 			end
 			for _, entry in pairs(state.entries) do
 				if entry.fuse then
-					if part ~= 'air' and part ~= 'body' then fuse(entry.x, entry.y, entry.fuse, 'ring') end
-					if part ~= 'ground' and part ~= 'body' then fuse(entry.x, entry.y, entry.fuse, 'sac') end
+					if part ~= 'air' and part ~= 'body' then fuse(entry.x, entry.y, entry, 'dust') end
+					if part ~= 'ground' and part ~= 'body' then fuse(entry.x, entry.y, entry, 'sac') end
 				end
 			end
 			for _, body in ipairs(state.ground) do
-				if part ~= 'air' and part ~= 'body' then fuse(body.x, body.y, body.fuse, 'ring') end
-				if part ~= 'ground' and part ~= 'air' then fuse(body.x, body.y, body.fuse, 'sac') end
+				if part ~= 'air' and part ~= 'body' then fuse(body.x, body.y, body, 'dust') end
+				if part ~= 'ground' and part ~= 'air' then fuse(body.x, body.y, body, 'sac') end
 			end
 			if part ~= 'ground' and part ~= 'body' then
 				for _, puff in ipairs(state.puffs) do

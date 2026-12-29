@@ -91,8 +91,6 @@ local function restart(owner, z, npc, attempt, px, py)
 	horde_ai.glueUnblock(npc, attempt)
 	try(npc, 'cancelPathfind')
 	try(npc, 'setTargetPos', nil, nil)
-	z.aimX, z.aimY = nil, nil
-	z.directUntil = (owner.gameTime or 0) + 2
 	if owner.reassertDirectChase then owner:reassertDirectChase(z, px, py, true) end
 end
 

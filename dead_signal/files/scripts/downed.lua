@@ -159,6 +159,7 @@ local function wrapDraw(npc)
 		if not (quad and quad.quad) then return original(self, x, y, rot, anims, section, reverse) end
 		-- les jambes debout : la pose couchée a les siennes
 		if isLegs(anim) then return original(self, x + FAR, y + FAR, rot, anims, section, reverse) end
+		zombie_anim.settle(anim)
 		local frame, ox, oy = anim.curFrame, anim.origOffX, anim.origOffY
 		anim.curFrame, anim.origOffX, anim.origOffY = quad.quad, (tonumber(quad.w) or 48) / 2,
 			(tonumber(quad.h) or 48) / 2

@@ -27,6 +27,12 @@ local function heard(name, from)
 end
 
 local function npc(x, y) return { getCenter = function() return x, y end } end
+--- Combien d'images le verre reçoit.
+local function drawn(m)
+	local n = 0
+	signs.draw({ setColor = function() end, draw = function() n = n + 1 end }, m, 1920, 1080)
+	return n
+end
 local mask = {}
 local owner = { zombies = {} }
 local function step(n)
@@ -35,26 +41,30 @@ local function step(n)
 	return m
 end
 
-T.test('morsure : main, mâchoire, peur, sans griffures', function()
+T.test('morsure : peur, verre qui plie et sons, aucune trace dessinée', function()
 	local m = step()
 	signs.struck(npc(0, -30))
 	m = step()
-	check('coup : ni griffure ni raclement, on laisse entendre le verre', #m.marks == 0 and heard('ds_mask_scrape') == 0)
+	check('coup : ni griffure ni raclement, on laisse entendre le verre', heard('ds_mask_scrape') == 0)
 	check('coup : le verre plie', select(3, signs.press(step())) > 0)
 
 	biteState = { phase = 'grab', npc = npc(-30, 0), ticks = 0, t = 0 }
 	m = step(2)
-	check('prise : une main, le cœur, le halètement', m.marks[#m.marks].kind == 'hand' and heard('ds_mask_heart') >= 1
+	check('prise : le grincement, le cœur, le halètement', heard('ds_mask_creak') == 1 and heard('ds_mask_heart') >= 1
 		and mask.fright >= 0.7)
+	check('prise : le verre plie', select(3, signs.press(m)) > 0)
+	check('prise : rien de dessiné sur le verre', drawn(m) == 0)
+	local creaks = heard('ds_mask_creak')
 	biteState.ticks = 1
 	m = step()
-	check('coup de dents : la mâchoire', m.marks[#m.marks].kind == 'bite')
+	check('coup de dents : un raclement et un grincement', heard('ds_mask_scrape') == 1 and heard('ds_mask_creak') == creaks + 1)
+	check('coup de dents : rien de dessiné sur le verre', drawn(m) == 0)
 	soft = 'doux'
 	check('« douces » : le verre ne plie pas', select(3, signs.press(m)) == 0)
 	soft = 'normal'
 	biteState = nil
 	m = step(400)
-	check('les traces s\'effacent et la peur retombe', #m.marks == 0 and mask.fright == 0)
+	check('la peur retombe', mask.fright == 0)
 
 	check('infection : rien, puis la contamination, puis la maladie', signs.infectionShown(nil) == 0
 		and signs.infectionShown({ level = 0, exposure = 100 }) < signs.infectionShown({ level = 1 }))

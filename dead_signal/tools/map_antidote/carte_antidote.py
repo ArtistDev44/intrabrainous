@@ -65,6 +65,10 @@ FRANCHIS = passages.franchissables(C)   # ce qui a l'air d'etre du sol n'arrete 
 RETOUCHES = passages.corriger(C)   # plus aucun intervalle qui a l'air de passer : on le ferme, on l'elargit ou on le bouche (passages.py)
 passages.au_sol(C)   # apres les retouches, qui deplacent les toits avec leur vehicule
 
+# Les explosifs sont les plus dangereux : rares, et seulement en fin de parcours. Quatre au dernier niveau
+# du bunker, deux avant la sortie des egouts ; les autres deviennent des classiques.
+EXPLOSIFS = {"goon_u_%d" % n for n in (94, 105, 111, 124, 424, 506)}
+
 if __name__ == "__main__":
     charpente(C)
     if "--charpente" in sys.argv: sys.exit()  # les seuls passages, sans rien ecrire : pour remplir un troncon
@@ -77,7 +81,7 @@ if __name__ == "__main__":
              playerCapabilities=["LOCKPICK", "NVG"], camera={"mX": .5, "mY": .5, "x": 87 * 16 - 800, "y": 440 * 16 - 500})
     with open(os.path.join(F, "scripts", "antidote_data.lua"), "w", encoding="utf-8", newline="\n") as f:
         f.write("-- Genere par tools/map_antidote/carte_antidote.py : categorie de zombie de chaque ennemi place, ecran d'introduction (scripts/intro.lua), fin heureuse (scripts/ending.lua), remarques et appels radio (scripts/radio.lua), chemin suivi par la fleche (scripts/guide.lua), hordes du retour (scripts/far_sleep.lua), etages du bunker (scripts/floors.lua).\nreturn {\n\tcategories = {\n")
-        for k, v in C.categories.items(): f.write("\t\t%s = '%s',\n" % (k, v))
+        for k, v in C.categories.items(): f.write("\t\t%s = '%s',\n" % (k, "normal" if v == "exploder" and k not in EXPLOSIFS else v))
         f.write("\t},\n\tsoldiers = {\n")
         for k in soldats(C): f.write("\t\t%s = true,\n" % k)
         f.write("\t},\n\tradio = %s,\n\tthoughts = %s,\n\tstory = %s,\n\tending = %s,\n\tguide = %s,\n\treserves = %s,\n\tfloors = %s,\n\tsiege = %s,\n\tmarch = %s,\n}\n" % (radio_lua(), pensees_lua(C), recit_lua(), fin_lua(), guide_lua(C), reserves_lua(C), bunker.etages_lua(), siege.lua(),

@@ -11,6 +11,16 @@ function T.test(name, fn)
 	T.tests[#T.tests + 1] = { name = name, fn = fn }
 end
 
+--- Une animation dont l'image change au prochain dessin : le jeu choisit la sienne (pickFrame)
+-- juste avant de dessiner, et écrase alors ce qu'un module a posé (voir test_real_poses.lua).
+function T.advancing(anim)
+	anim.pending = true
+	function anim:pickFrame()
+		if self.pending then self.pending, self.curFrame = false, 'jeu' end
+	end
+	return anim
+end
+
 function T.fail(msg)
 	error(msg, 2)
 end

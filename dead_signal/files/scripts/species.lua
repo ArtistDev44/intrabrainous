@@ -1,25 +1,26 @@
--- DEAD SIGNAL — chaque espèce chasse à sa façon (mode zombie). Réglages : config.species.
+-- DEAD SIGNAL — l'allure de chaque espèce en chasse (mode zombie). Réglages : config.species.
 --
---   classique  marche lente, arrive de plusieurs côtés, s'engouffre derrière un tank
---   soldat     avance, s'arrête pour écouter (regard vers une porte proche), fouille
---   coureur    guette immobile, puis charge par à-coups en contournant
---   tank       droit devant, hors encerclement, ne lâche pas la piste
---   cracheur   garde ses distances, se décale, recule quand on approche
---   explosif   approche au pas derrière les autres, puis se jette
---   hurleur    reste en retrait (scripts/screamer.lua), fuit si on vient sur lui
---   rampant    attend à plat, puis se jette
+-- Toutes vont DROIT sur le joueur et frappent dès qu'il est à portée : ni guet, ni détour, ni
+-- distance gardée, ni place choisie autour de lui. Seul le pas les distingue :
+--   classique  marche lente
+--   soldat     pas régulier ; fouille autour de la dernière position connue
+--   coureur    court
+--   tank       lent, ne lâche pas la piste
+--   cracheur   avance aussi, ne s'arrête que le temps de tirer (scripts/spitter.lua)
+--   explosif   approche au pas, puis se jette
+--   hurleur    avance aussi, ne s'arrête que pour crier (scripts/screamer.lua)
+--   rampant    se traîne par à-coups
 --
--- Ni dégâts ni vies : seulement le pas (npc.__dsStep, controller:setZombiePace), l'arrêt
--- (npc.__dsStill, lu par controller:isZombieBusy) et le point visé (z.styleGoal, lu par
--- controller:reassertDirectChase). Les boss gardent leurs propres capacités
--- (scripts/boss.lua) ; les tirs et les mèches restent à spitter.lua et exploder.lua.
--- L'approche avant d'avoir vu le joueur : scripts/hunt.lua.
+-- Ni dégâts ni vies : seulement le pas (npc.__dsStep, controller:setZombiePace). L'arrêt
+-- (species.still, lu par controller:isZombieBusy) sert à ceux qui ne chassent pas : anciens à
+-- l'écoute (scripts/elders.lua), adossés (scripts/wall_wake.lua). Les boss gardent leurs propres
+-- capacités (scripts/boss.lua). L'approche avant d'avoir vu le joueur : scripts/hunt.lua.
 local config = require('scripts/config')
 local horde_ai = require('scripts/horde_ai')
 
 local species = {}
 
-local atan2, cos, sin, sqrt, rad, deg = math.atan2, math.cos, math.sin, math.sqrt, math.rad, math.deg
+local cos, sin, sqrt, deg = math.cos, math.sin, math.sqrt, math.deg
 
 local function try(object, method, ...)
 	if not object or type(object[method]) ~= 'function' then return nil end
@@ -75,7 +76,7 @@ end
 
 --- Rend à ce zombie l'allure ordinaire. Sans effet s'il n'avait rien reçu d'ici.
 function species.release(owner, z, hunting)
-	z.style, z.styleGoal = nil, nil
+	z.style = nil
 	if not z.actor then return end
 	species.move(z)
 	species.step(owner, z, nil, hunting)
@@ -87,170 +88,20 @@ function species.stubborn(z)
 	return c and c.enabled and z.category == 'tank' and c.tank.stubborn or 1
 end
 
--- --- Points visés ----------------------------------------------------------------
+-- --- Le pas de chaque espèce --------------------------------------------------------
 
---- Ce point, s'il est praticable et sans mur depuis (fx, fy).
-local function reachable(ctx, x, y, fx, fy)
-	if species.walkable(x, y)
-		and horde_ai.glueClearLine(ctx.npc, fx, fy, x, y, ctx.player) ~= false then
-		return { x = x, y = y }
-	end
-end
-
---- À `radius` du joueur, décalé de `turn` degrés par rapport à sa place actuelle.
-local function flank(ctx, turn, radius)
-	local a = atan2(ctx.y - ctx.py, ctx.x - ctx.px) + rad(turn)
-	return reachable(ctx, ctx.px + cos(a) * radius, ctx.py + sin(a) * radius, ctx.px, ctx.py)
-end
-
---- À l'écart du joueur, `length` px plus loin ; nil s'il est acculé.
-local function away(ctx, length)
-	local base = atan2(ctx.y - ctx.py, ctx.x - ctx.px)
-	for _, turn in ipairs({ 0, 45, -45, 90, -90 }) do
-		local a = base + rad(turn * ctx.st.side)
-		local spot = reachable(ctx, ctx.x + cos(a) * length, ctx.y + sin(a) * length, ctx.x, ctx.y)
-		if spot then return spot end
-	end
-end
-
-local function toPlayer(ctx) return atan2(ctx.py - ctx.y, ctx.px - ctx.x) end
-
-local function phase(st, name, time) st.phase, st.t = name, time end
-
--- --- Espèces ---------------------------------------------------------------------
-
-local STYLE = {}
-
-function STYLE.normal(owner, z, ctx, c)
-	species.step(owner, z, c.step, true)
-	-- de près, l'encerclement de la horde prend le relais
-	if ctx.d <= c.flankFrom then return end
-	for _, tank in ipairs(ctx.tanks) do
-		if tank.d < ctx.d - 40 and (tank.x - ctx.x) ^ 2 + (tank.y - ctx.y) ^ 2 <= c.follow ^ 2 then
-			z.styleGoal = { x = tank.x, y = tank.y } -- dans la brèche
-			return
-		end
-	end
-	z.styleGoal = flank(ctx, c.turn * ctx.st.side, ctx.d * 0.6)
-end
-
-function STYLE.soldier(owner, z, ctx, c)
-	species.step(owner, z, c.step, true)
-	local st = ctx.st
-	if not ctx.sees or ctx.d <= c.near then return species.move(z) end
-	if st.phase == 'listen' then
-		species.still(z, st.look + sin(st.t * 5) * rad(c.sweep))
+--- Multiplicateur du pas, ou nil : le sien.
+local function pace(st, kind, d, c)
+	if kind == 'exploder' then return d <= c.dash and c.burst or c.step end
+	if kind == 'crawler' then
+		-- il se traîne, puis se jette un instant, toujours vers le joueur
 		if st.t <= 0 then
-			species.move(z)
-			phase(st, 'advance', c.advance)
+			st.burst = not st.burst
+			st.t = st.burst and c.pounce or c.creep
 		end
-	elseif st.phase ~= 'advance' then
-		phase(st, 'advance', c.advance)
-	elseif st.t <= 0 then
-		phase(st, 'listen', c.listen)
-		st.look = toPlayer(ctx)
-		for _, door in ipairs(owner.species.doors) do
-			if (door.x - ctx.x) ^ 2 + (door.y - ctx.y) ^ 2 <= c.doorRange ^ 2 then
-				st.look = atan2(door.y - ctx.y, door.x - ctx.x)
-				break
-			end
-		end
+		return st.burst and c.burst or nil
 	end
-end
-
-function STYLE.sprinter(owner, z, ctx, c)
-	local st = ctx.st
-	if not ctx.sees or ctx.d <= c.near or ctx.d > c.far then
-		species.move(z)
-		species.step(owner, z, nil, true)
-		st.phase = nil
-		return
-	end
-	if st.phase == 'charge' and st.t > 0 then
-		z.styleGoal = flank(ctx, c.turn * st.side, ctx.d * 0.45)
-		return
-	end
-	if st.phase == 'lurk' and st.t <= 0 then
-		phase(st, 'charge', c.charge)
-		st.side = -st.side
-		species.move(z)
-		species.step(owner, z, c.burst, true)
-		return
-	end
-	if st.phase ~= 'lurk' then phase(st, 'lurk', c.lurk) end
-	species.step(owner, z, nil, true)
-	species.still(z, toPlayer(ctx))
-end
-
-function STYLE.tank(owner, z, ctx, c)
-	species.step(owner, z, c.step, true)
-	z.directUntil = (owner.gameTime or 0) + 0.5 -- hors encerclement : tout droit
-	z.aimX, z.aimY = nil, nil
-end
-
---- Recule, puis (cracheur) se décale à bonne distance.
-function STYLE.spitter(owner, z, ctx, c)
-	local st = ctx.st
-	if not ctx.sees then return end
-	if ctx.d < c.keepMin then
-		z.styleGoal = away(ctx, c.back)
-	elseif ctx.d <= c.keepMax then
-		if st.t <= 0 then
-			st.side, st.t = -st.side, c.shift
-		end
-		z.styleGoal = flank(ctx, c.turn * st.side, ctx.d)
-	end
-end
-
-function STYLE.screamer(owner, z, ctx, c)
-	if ctx.sees and ctx.d < c.flee then
-		species.step(owner, z, c.step, true)
-		z.styleGoal = away(ctx, c.back)
-	else
-		species.step(owner, z, nil, true)
-	end
-end
-
-function STYLE.exploder(owner, z, ctx, c)
-	if ctx.d <= c.dash then
-		species.step(owner, z, c.burst, true)
-		return
-	end
-	species.step(owner, z, c.step, true)
-	-- collé au plus proche de ceux qui le précèdent
-	local best, range = nil, c.group * c.group
-	for _, other in ipairs(ctx.others) do
-		if other.z ~= z and other.z.category ~= 'exploder' and other.d < ctx.d then
-			local d2 = (other.x - ctx.x) ^ 2 + (other.y - ctx.y) ^ 2
-			if d2 <= range then best, range = other, d2 end
-		end
-	end
-	if best then z.styleGoal = { x = best.x, y = best.y } end
-end
-
-function STYLE.crawler(owner, z, ctx, c)
-	local st = ctx.st
-	if st.phase == 'pounce' then
-		if st.t <= 0 then
-			phase(st, 'creep', c.creep)
-			species.step(owner, z, nil, true)
-		end
-		return
-	end
-	if st.phase == 'creep' and st.t > 0 then return end
-	if not ctx.sees or ctx.d > c.far then
-		species.move(z)
-		st.phase = nil
-		return
-	end
-	if st.phase ~= 'ambush' then phase(st, 'ambush', c.wait) end
-	if ctx.d <= c.near or st.t <= 0 then
-		species.move(z)
-		phase(st, 'pounce', c.pounce)
-		species.step(owner, z, c.burst, true)
-	else
-		species.still(z, toPlayer(ctx))
-	end
+	return c.step
 end
 
 -- --- Boucle ----------------------------------------------------------------------
@@ -274,105 +125,64 @@ local function active(owner)
 	return c.sourdine or not (sourdine and sourdine.isMap and sourdine.isMap(owner.currentMapID))
 end
 
-local function doorsOf(owner)
-	local list = {}
-	for _, o in ipairs(owner.currentWorldObj and owner.currentWorldObj.objects or {}) do
-		if tostring(o.class):find('door', 1, true) and tonumber(o.x) and tonumber(o.y) then
-			list[#list + 1] = { x = o.x, y = o.y }
-		end
-	end
-	return list
-end
-
 --- Fouille de la dernière position connue : le soldat autour, le tank vers le joueur.
-local function search(z, ctx, c)
-	if ctx.sees then ctx.st.sweeps = 0 return end
-	if not z.goalX or (z.goalX - ctx.x) ^ 2 + (z.goalY - ctx.y) ^ 2 > 60 ^ 2 then return end
-	local st = ctx.st
+local function search(z, kind, st, x, y, px, py, c)
+	if st.sees then st.sweeps = 0 return end
+	if not z.goalX or (z.goalX - x) ^ 2 + (z.goalY - y) ^ 2 > 60 ^ 2 then return end
 	if (st.sweeps or 0) >= c.searches then return end
 	st.sweeps = (st.sweeps or 0) + 1
-	if ctx.kind == 'tank' then
-		z.goalX, z.goalY = ctx.px, ctx.py
+	if kind == 'tank' then
+		z.goalX, z.goalY = px, py
 		return
 	end
 	for turn = 0, 3 do
 		local a = (st.sweeps + turn) * 2.2
-		local x, y = z.goalX + cos(a) * c.searchRadius, z.goalY + sin(a) * c.searchRadius
-		if species.walkable(x, y) then
-			z.goalX, z.goalY = x, y
+		local gx, gy = z.goalX + cos(a) * c.searchRadius, z.goalY + sin(a) * c.searchRadius
+		if species.walkable(gx, gy) then
+			z.goalX, z.goalY = gx, gy
 			return
 		end
 	end
 end
 
-local function stateOf(owner)
-	local state = owner.species
-	if not state or state.horde ~= owner.horde or state.world ~= owner.currentWorldObj then
-		state = { horde = owner.horde, world = owner.currentWorldObj, doors = doorsOf(owner), seq = 0 }
-		owner.species = state
+--- Une image d'un poursuivant à la position (x, y).
+local function advance(owner, z, dt, now, x, y, px, py, player)
+	local c, npc, kind = config.species, z.actor, species.kindOf(z)
+	local settings = c[kind] or {}
+	local st = z.style
+	if not st or st.kind ~= kind then
+		st = { kind = kind, t = 0, burst = true, health = tonumber(npc.health), seen = 0 }
+		z.style = st
 	end
-	return state
+	st.t = st.t - dt
+	if settings.searches then
+		if now >= st.seen then
+			st.seen = now + c.sightEvery
+			st.sees = z.sees ~= false and horde_ai.glueClearLine(npc, x, y, px, py, player) ~= false
+		end
+		search(z, kind, st, x, y, px, py, settings)
+	end
+	local health = tonumber(npc.health)
+	if health and st.health and health < st.health then st.angry = now + c.hitRush end
+	st.health = health
+	local d = sqrt((x - px) ^ 2 + (y - py) ^ 2)
+	local step = pace(st, kind, d, settings)
+	-- touché, ou le joueur tout près : il fonce
+	if kind ~= 'tank' and (now < (st.angry or 0) or d <= c.contact) then step = nil end
+	species.step(owner, z, step, true)
 end
 
 --- (px, py) : le joueur. Appelé par controller:updateHorde, après le suivi à vue.
 function species.update(owner, dt, px, py)
 	if not dt or dt <= 0 or not px then return end
-	if not active(owner) then
-		for _, z in ipairs(owner.zombies) do
-			if z.style then species.release(owner, z, true) end
-		end
-		return
-	end
-	local c, now = config.species, owner.gameTime or 0
-	local state = stateOf(owner)
+	local on, now = active(owner), owner.gameTime or 0
 	local player = getPlayerActor and getPlayerActor() or nil
-	local chasing, tanks = {}, {}
 	for _, z in ipairs(owner.zombies) do
-		if controllable(owner, z) then
+		if on and controllable(owner, z) then
 			local x, y = horde_ai.canonicalPlayerPos(z.actor)
-			if x then
-				local entry = { z = z, x = x, y = y, d = sqrt((x - px) ^ 2 + (y - py) ^ 2) }
-				chasing[#chasing + 1] = entry
-				if z.category == 'tank' then tanks[#tanks + 1] = entry end
-			end
+			if x then advance(owner, z, dt, now, x, y, px, py, player) end
 		elseif z.style then
-			species.release(owner, z, not z.senses)
-		end
-	end
-	for _, entry in ipairs(chasing) do
-		local z, npc = entry.z, entry.z.actor
-		local kind = species.kindOf(z)
-		local style, settings = STYLE[kind], c[kind]
-		if style and settings then
-			local st = z.style
-			if not st or st.kind ~= kind then
-				state.seq = state.seq + 1
-				st = { kind = kind, side = state.seq % 2 == 0 and 1 or -1, t = 0, look = 0,
-					health = tonumber(npc.health), seen = 0 }
-				z.style = st
-			end
-			st.t = st.t - dt
-			if now >= st.seen then
-				st.seen = now + c.sightEvery
-				st.sees = z.sees ~= false
-					and horde_ai.glueClearLine(npc, entry.x, entry.y, px, py, player) ~= false
-			end
-			local health = tonumber(npc.health)
-			if health and st.health and health < st.health then st.angry = now + c.hitRush end
-			st.health = health
-			z.styleGoal = nil
-			local ctx = { npc = npc, player = player, st = st, kind = kind, sees = st.sees, x = entry.x,
-				y = entry.y, d = entry.d, px = px, py = py, tanks = tanks, others = chasing }
-			if settings.searches then search(z, ctx, settings) end
-			-- touché, ou le joueur sur lui : plus de ruse, il fonce
-			if kind ~= 'tank' and kind ~= 'spitter' and kind ~= 'screamer'
-				and (now < (st.angry or 0) or entry.d <= c.contact) then
-				species.move(z)
-				species.step(owner, z, nil, true)
-				st.phase = nil
-			else
-				style(owner, z, ctx, settings)
-			end
+			species.release(owner, z, not (on and z.senses))
 		end
 	end
 end

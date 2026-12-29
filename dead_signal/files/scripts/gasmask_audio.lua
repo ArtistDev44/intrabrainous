@@ -2,6 +2,10 @@
 -- Appelé par scripts/gasmask.lua (update à chaque image, stop) ; sons de
 -- tools/generate_gasmask_audio.py, enregistrés par audio_director.registerAll.
 --
+-- Le verre est celui des vitres du jeu, lu chez le joueur : rien n'en est copié dans le mod. Chaque
+-- coup joue une des trois vitres et, dessous, le grand bris de verre, plus fort et plus grave à
+-- mesure que le masque cède. Les fêlures de synthèse ne servent plus que si ces fichiers manquent.
+--
 -- La respiration n'est pas une boucle : une inspiration puis une expiration, chacune lancée seule,
 -- avec une variante, un rythme, une hauteur et un volume tirés à chaque souffle. Elle ne claque
 -- donc pas au raccord, ne se répète pas à l'identique et suit l'état dès le souffle suivant.
@@ -34,6 +38,24 @@ local VARIANTS = {
 gasmask_audio.VARIANTS = VARIANTS
 gasmask_audio.SHATTER = 'ds_mask_shatter'
 
+-- Deux barres dans le chemin : même fichier, mais une source à nous (audio_director.SEWER_LOOP).
+-- { nom, fichier du jeu, copies : un second coup ne coupe pas les éclats du premier }
+local PANES = 3
+gasmask_audio.GAME_GLASS = {
+	{ 'ds_mask_vitre_1', 'sounds/impact//window1.ogg', 2 },
+	{ 'ds_mask_vitre_2', 'sounds/impact//window2.ogg', 2 },
+	{ 'ds_mask_vitre_3', 'sounds/impact//window3.ogg', 2 },
+	{ 'ds_mask_bris', 'sounds/ambient//glass_break.ogg', 3 },
+}
+-- Par bruit de synthèse remplacé : volume de la vitre, du grand bris, et hauteur. Réglés pour
+-- passer par-dessus le cri d'un coureur, le choc et un tir (tools/tests/ds_test_glass_loudness.py).
+gasmask_audio.GLASS = {
+	ds_mask_crack_light = { pane = 0.8, smash = 0.38, pitch = 1.08 },
+	ds_mask_crack_heavy = { pane = 0.85, smash = 0.56, pitch = 1 },
+	ds_mask_crack_severe = { pane = 0.85, smash = 0.75, pitch = 0.95 },
+	ds_mask_shatter = { pane = 0.7, smash = 1, pitch = 0.88 },
+}
+
 local function cfg() return config.gasmaskAudio or {} end
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 local function mix(a, b, t) return a + (b - a) * t end
@@ -54,6 +76,16 @@ function gasmask_audio.registerSounds(register, sfxDef)
 		local def = sfxDef(name, 'sounds/player/' .. name .. '.ogg', 1)
 		def.noSpatial = true
 		register(name, def)
+	end
+	for _, s in ipairs(gasmask_audio.GAME_GLASS) do
+		if audio_director.gameFileExists(s[2]) then
+			local def = sfxDef(s[1], s[2], 1)
+			def.sound = { s[2] } -- chemin du jeu, pas du mod
+			def.noSpatial = true
+			register(s[1], def, s[3])
+		else
+			log.write('[masque] verre du jeu absent, repli sur la synthèse : ' .. s[2])
+		end
 	end
 end
 
@@ -98,8 +130,8 @@ local function fresh()
 end
 
 --- Une variante au hasard, jamais deux fois la même de suite.
-local function variant(family)
-	local count = VARIANTS[family]
+local function variant(family, count)
+	count = count or VARIANTS[family]
 	local last = state.last[family]
 	local i = 1 + math.floor(gasmask_audio.rng() * (last and count - 1 or count))
 	i = math.min(i, last and count - 1 or count)
@@ -108,7 +140,8 @@ local function variant(family)
 	return family .. '_' .. i
 end
 
---- @param slot 'breath' ou 'glass' : ce qui est encore en cours y est retenu pour être coupé
+--- @param slot 'breath', 'glass'… : ce qui est encore en cours y est retenu pour être coupé
+-- @return vrai si le son est parti
 local function play(slot, name, volume, pitch)
 	if volume <= 0 or not (sound and sound.play) or not audio_director.isLoaded(name) then return end
 	local ok, container = pcall(sound.play, sound, name, nil, nil, nil, clamp(volume, 0, 1))
@@ -122,6 +155,7 @@ local function play(slot, name, volume, pitch)
 		pcall(container.setPitch, container, (pitch or 1) * speed)
 	end
 	state.playing[slot] = container
+	return true
 end
 
 local function silence(slot)
@@ -132,9 +166,16 @@ end
 
 local function jitter(amount) return 1 + (gasmask_audio.rng() * 2 - 1) * amount end
 
---- Le verre part à l'image même du coup, avec le choc du jeu et le cri de l'infecté : presque à
--- plein volume dès la première fêlure, c'est le fichier qui s'alourdit avec l'usure. Au-dessous,
--- on ne l'entend plus (tools/tests/ds_test_glass_loudness.py mesure l'écart).
+--- Le verre part à l'image même du coup, avec le choc du jeu et le cri de l'infecté.
+local function smash(family)
+	local gain, mixed = cfg().glass or 1, gasmask_audio.GLASS[family]
+	local pitch = mixed.pitch * jitter(0.04)
+	local pane = play('glass', variant('ds_mask_vitre', PANES), gain * mixed.pane, pitch)
+	local body = play('smash', 'ds_mask_bris', gain * mixed.smash, pitch)
+	if pane or body then return end
+	play('glass', family == gasmask_audio.SHATTER and family or variant(family), gain, jitter(0.04))
+end
+
 local function glass(mask)
 	local now, before = mask:level(), state.level
 	state.level = now
@@ -144,14 +185,13 @@ local function glass(mask)
 		return
 	end
 	if now > before - 0.001 then return end
-	local gain = cfg().glass or 1
 	if now <= 0 then
-		play('glass', gasmask_audio.SHATTER, gain, jitter(0.03))
+		smash(gasmask_audio.SHATTER)
 		-- Le verre d'abord, le premier haut-le-cœur ensuite.
 		silence('breath')
 		state.wait, state.inhale = 0.9, true
 	else
-		play('glass', variant(gasmask_audio.crackFamily(now)), gain * mix(1, 0.9, now), jitter(0.06))
+		smash(gasmask_audio.crackFamily(now))
 	end
 end
 
@@ -195,9 +235,8 @@ end
 
 local function step(dt, mask, player, px, py, frozen)
 	state = state or fresh()
-	if frozen then -- mort ou cinématique : plus un souffle
+	if frozen then -- mort ou cinématique : plus un souffle ; les éclats finissent de tomber
 		silence('breath')
-		silence('glass')
 		state.wait, state.inhale, state.from = 0.6, true, nil
 		return
 	end

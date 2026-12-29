@@ -392,6 +392,7 @@ function audio_director.registerAll()
 		{ 'ds_external_huff_exploder', S .. 'zombies/ds_external_huff_exploder.ogg', 0.85, 'growl', 'exploder', PV_EXPLODER },
 		{ 'ds_external_death_exploder', S .. 'zombies/ds_external_death_exploder.ogg', 0.8, 'cue', 'exploder', { 0.92, 1.05 } },
 		{ 'ds_exploder_fuse',   S .. 'zombies/ds_exploder_fuse.ogg', 1.0, 'fuse', 'exploder' },
+		{ 'ds_exploder_shot',   S .. 'zombies/ds_exploder_shot.ogg', 1.0, 'fuse', 'exploder' },
 		{ 'ds_exploder_burst',  S .. 'zombies/ds_exploder_burst.ogg', 0.9, 'burst', 'exploder', { 0.92, 1.05 } },
 		-- hurleur : plaintes, inspiration, cri (synthétique en repli), mort
 		{ 'ds_external_whimper_screamer', S .. 'zombies/ds_external_whimper_screamer.ogg', 0.8, 'growl', 'screamer', PV_SCREAMER },

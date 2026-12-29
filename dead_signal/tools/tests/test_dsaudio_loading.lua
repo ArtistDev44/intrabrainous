@@ -299,6 +299,7 @@ T.test('registerAll enregistre les trente voix externes reelles', function()
 	T.assertEqual(#audio.voiceVariants.ds_screamer_scream, 2)
 	-- Jouées par leur nom, sans variante : râle, mèche et éclatement de l'explosif.
 	for _, name in ipairs({ 'ds_external_death_exploder', 'ds_exploder_fuse',
+		'ds_exploder_shot',
 		'ds_exploder_burst', 'ds_external_death_screamer', 'ds_screamer_inhale',
 		'ds_screamer_scream' }) do
 		T.assertTrue(captured[name] ~= nil, name .. ' non enregistre')

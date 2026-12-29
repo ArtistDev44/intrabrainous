@@ -356,7 +356,8 @@ local function sway(st, kind, x, y, rot)
 	end
 	if kind == 'legs' then return x, y, rot end
 	if st.tell then
-		x, y = x + sin(clock * 47 + st.seed * 9) * 0.7, y + cos(clock * 53) * 0.7
+		local shake = 0.7 + 1.3 * (st.fuse or 0) ^ 2 -- l'explosif tremble de plus en plus fort
+		x, y = x + sin(clock * 47 + st.seed * 9) * shake, y + cos(clock * 53) * shake
 	end
 	return x, y, rot
 end
@@ -414,6 +415,7 @@ local function wrapDraw(avatar, st)
 			anim.frameAmount or 1)
 		local swap = thrown and st.sheet[thrown]
 		if swap then
+			zombie_anim.settle(anim)
 			local quad, ox, oy = anim.curFrame, anim.origOffX, anim.origOffY
 			anim.curFrame, anim.origOffX, anim.origOffY = swap.quad, swap.w / 2, swap.h / 2
 			local ok, err = pcall(original, self, x, y, rot, anims, section, reverse)
@@ -807,7 +809,7 @@ end
 --- Palier d'annonce (1 à 4) du zombie, ou nil.
 local function tellOf(owner, z, st, dt, boss)
 	local npc = z.actor
-	local left, shape
+	local left, shape, known
 	if z.category == 'spitter' then
 		local e = entryOf(owner.spitter, 'spitters', npc)
 		left = e and e.windup
@@ -820,7 +822,7 @@ local function tellOf(owner, z, st, dt, boss)
 		end
 	elseif z.category == 'exploder' then
 		local e = entryOf(owner.exploder, 'entries', npc)
-		left, shape = e and e.fuse, 'pulse'
+		left, shape, known = e and e.fuse, 'pulse', e and e.progress
 	elseif z.category == 'screamer' then
 		local e = entryOf(owner.screamer, 'entries', npc)
 		if e and e.scream then
@@ -830,9 +832,11 @@ local function tellOf(owner, z, st, dt, boss)
 		left = e and e.windup
 	end
 	if boss and BOSS_TELLS[boss.phase] then left, shape = boss.t, nil end
+	st.fuse = nil
 	if left then
-		local p = progress(st, left)
+		local p = known or progress(st, left)
 		if shape == 'pulse' then
+			st.fuse = p
 			-- bat de plus en plus vite, puis reste plein : il va sauter
 			if p > 0.8 then return 4 end
 			return sin(p * p * 40) > 0 and 3 or 1
@@ -1332,6 +1336,14 @@ zombie_anim.sheetOf = sheetOf
 function zombie_anim.quadOf(variant, name)
 	local quads = quadSource or (quadLoader and quadLoader.allQuads)
 	return quads and quads[variant .. '_' .. name] or nil
+end
+
+--- À appeler avant de poser une autre image sur une animation du jeu. Il choisit la sienne juste
+-- avant de dessiner (pickFrame, engine/anim.lua) et, à chaque changement, écrase la nôtre : dix fois
+-- par seconde, un zombie couché reparaissait debout, le temps d'une image. Choisie d'avance, elle
+-- ne change plus pendant le dessin.
+function zombie_anim.settle(anim)
+	if type(anim.pickFrame) == 'function' then pcall(anim.pickFrame, anim) end
 end
 
 --- État d'un zombie (essais, animations suivantes).

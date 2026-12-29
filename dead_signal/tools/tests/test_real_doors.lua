@@ -8,6 +8,7 @@
 package.path = package.path .. ';../../files/?.lua;./?.lua'
 local T = require('test_harness')
 local barricade = require('scripts/barricade')
+local open_doors = require('scripts/open_doors')
 local zombie_types = require('scripts/zombie_types')
 local horde_ai = require('scripts/horde_ai')
 
@@ -464,13 +465,13 @@ T.test('un zombie qui doute frappe la porte jusqu\'à ce qu\'elle cède', functi
 	end
 end)
 
-T.test('porte à carte et porte verrouillée : en scénario elles ne cèdent jamais', function()
+T.test('porte à carte et porte verrouillée : dans ANTIDOTE et SOURDINE elles ne cèdent jamais', function()
 	for name, door in pairs({ carte = makeDoor(KEYCARD), verrou = makeDoor() }) do
 		door.locked = name == 'verrou'
 		local world = makeWorld(door)
 		local z = makeZombie(world, 20)
 		local module = newModule()
-		for _ = 1, 45 * 60 do step(world, module, { z }, { story = true, mapID = 'iv1_2' }) end
+		for _ = 1, 45 * 60 do step(world, module, { z }, { story = true, sealed = true, mapID = 'antidote' }) end
 		T.assertTrue(module:getState().strikes > 30, name .. ' : frappée ' .. module:getState().strikes)
 		T.assertEqual(door.bashes, 0, name)
 		T.assertTrue(z.actor.x < door.x, name .. ' : toujours derrière')
@@ -507,7 +508,7 @@ T.test('campagne : une porte simplement verrouillée cède (iv2_map15, vidéo du
 	end
 end)
 
-T.test('campagne : clé, carte, blindage, histoire : elles tiennent et sont frappées sans relâche', function()
+T.test('campagne : clé, carte, blindage, histoire : aucune n est incassable (vidéo du 29/12/2026, 22 h 13)', function()
 	for name, fields in pairs({ cle = { key = 'office' }, blindee = { unbreakableWhenLocked = true },
 		crochetage = { noLockpicking = true }, carte = { class = KEYCARD }, nommee = { id = 'jacob_door' },
 		objectif = { id = 'door_u_5', mapID = 'iv2_prologue_4' } }) do
@@ -517,14 +518,43 @@ T.test('campagne : clé, carte, blindage, histoire : elles tiennent et sont frap
 		local world = makeWorld(door)
 		local z = makeZombie(world, 20)
 		local module = newModule({ maxBlows = barricade.DEFAULTS.maxBlows })
-		for _ = 1, 45 * 60 do
-			step(world, module, { z }, { story = true, stayOut = true, mapID = fields.mapID or 'iv2_map15' })
+		local mapID, t = fields.mapID or 'iv2_map15', nil
+		open_doors.free(mapID, door)
+		for i = 1, 15 * 60 do
+			step(world, module, { z }, { story = true, stayOut = true, mapID = mapID })
+			if z.actor.x > 200 then t = i / 60 break end
 		end
-		T.assertEqual(door.bashes, 0, name)
-		T.assertTrue(z.actor.x < door.x, name)
-		T.assertTrue(module:getState().strikes > 30, name .. ' : ' .. module:getState().strikes .. ' coups')
-		T.assertEqual(module:getState().releases, 0, name .. ' : jamais abandonnée puis reprise')
+		T.assertTrue(t ~= nil, name .. ' : bloqué en x = ' .. z.actor.x .. ', '
+			.. module:getState().strikes .. ' coups')
+		-- celles qu'une scène ou un objectif cherche restent dans le monde
+		if name == 'nommee' or name == 'objectif' then T.assertTrue(door._isValid, name) end
 	end
+end)
+
+T.test('joueur sans carte ni clé : toutes s ouvrent, et plus rien ne les reverrouille', function()
+	local player = { PLAYER = true, hasKey = function() return false end }
+	for name, fields in pairs({ carte = { class = KEYCARD, key = 'warehouse' }, cle = { key = 'office' },
+		verrou = {}, blindee = { unbreakableWhenLocked = true, noLockpicking = true } }) do
+		local door = makeDoor(fields.class)
+		door.id, door.locked = 'door_u_9', not fields.class
+		for k, v in pairs(fields) do if k ~= 'class' then door[k] = v end end
+		local before = door:getCanOpen(player) and (not door.verifyKeycard or door:verifyKeycard(player, true))
+		T.assertFalse(before and true or false, name .. ' : fermée dans le jeu')
+		T.assertTrue(open_doors.free('iv2_map15', door), name)
+		door:setLocked(true)
+		T.assertTrue(door:getCanOpen(player) and (not door.verifyKeycard or door:verifyKeycard(player, true)), name)
+		T.assertFalse(door:getShouldPreventBashOpen(player) and true or false, name .. ' : coup de pied')
+		T.assertFalse(door.unbreakable, name)
+		T.assertEqual(barricade.isEligible(door), fields.class == nil, name .. ' : on peut y clouer une planche')
+	end
+	T.assertTrue(open_doors.keeps('antidote') and open_doors.keeps('sourdine_1'))
+	T.assertFalse(open_doors.keeps('iv2_map10_side_1') or open_doors.keeps('quarantine'))
+	local door = makeDoor()
+	door.locked = true
+	T.assertEqual(open_doors.apply({ objects = { door, {} } }, 'antidote'), 0)
+	T.assertTrue(door.locked, 'une carte par étage : ANTIDOTE garde les siennes')
+	T.assertEqual(open_doors.apply({ objects = { door, {} } }, 'iv2_map15'), 1)
+	T.assertFalse(door.locked)
 end)
 
 T.test('porte qui s ouvre vers le zombie : retirée par la vraie classe, il passe à pied', function()

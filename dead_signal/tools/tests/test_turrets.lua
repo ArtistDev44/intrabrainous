@@ -206,6 +206,17 @@ T.test('la mitraillette ne tire que dans son arc ; un infecté repéré est pris
 	T.assertTrue(far.actor.health < 70)
 end)
 
+T.test('un explosif qui va éclater n est plus une cible : la tourelle passe au suivant', function()
+	local o = begin()
+	deploy()
+	local bursting, other = zombie(120, 0), zombie(200, 0)
+	bursting.actor.__dsBursting = true
+	o.zombies = { bursting, other }
+	run(o, 1)
+	T.assertEqual(bursting.actor.health, 70)
+	T.assertTrue(other.actor.health < 70)
+end)
+
 T.test('chaque tir vide le chargeur ; vide, la tourelle se tait et le dit une fois', function()
 	local o, s = begin()
 	deploy()

@@ -4,7 +4,8 @@
 -- secondes (cercles qui se referment sur sa bouche, corps qui gonfle, plainte
 -- qui monte), puis hurle. Le cri est un BRUIT du jeu, émis à sa position : les
 -- zombies qui l'entendent viennent voir là, ils n'apprennent pas où est le
--- joueur. Il recharge ensuite et garde ses distances.
+-- joueur. Entre deux cris il avance sur le joueur comme les autres : il ne s'arrête que pour
+-- crier.
 --
 -- CE QUI L'EMPÊCHE DE CRIER, pendant la préparation :
 --   mort ou assommé                 -> cri annulé
@@ -19,7 +20,7 @@
 --   api:apply() / restore() / isApplied()   enregistrement du rendu (facultatif :
 --                             sans lui, le son et le gonflement préviennent encore)
 --   api:update(dt, ctx)       ctx = { zombies, player, world }
---   api:isBusy(actor)         il prépare, hurle ou garde ses distances
+--   api:isBusy(actor)         il prépare ou hurle
 --   api:isEmitting(actor)     vrai pendant l'émission du bruit : le filtre
 --                             d'audition du contrôleur laisse passer ce cri-là
 --   api:reset() / configure(cfg, callbacks) / getState()
@@ -65,9 +66,6 @@ screamer.DEFAULTS = {
 	minGap = 4,              -- s entre deux préparations, tous hurleurs
 	noiseRange = 700,        -- px : distance à laquelle le cri est entendu
 	wallTravel = 0.6,        -- part de cette distance franchie malgré les murs
-	standoff = 170,          -- px : en vue, il n'approche pas davantage
-	retreat = 0,             -- px : en deçà il ne tient pas sa place, il s'éloigne
-	standoffLeave = 1.35,    -- il repart au-delà de standoff x cette valeur
 	losRetry = 0.2,          -- s entre deux tests de vue (coût des raycasts)
 	swell = 0.16,            -- gonflement du corps pendant l'inspiration
 	drawRadius = 52,         -- px : taille des ondes dessinées, près de lui seulement
@@ -129,7 +127,7 @@ function screamer.new(cfg, deps)
 	local state = {
 		applied = false, failed = false, renderer = nil, object = nil,
 		time = 0, gap = 0, seq = 0,
-		-- [acteur] = { cooldown, offset, windup | scream, holding, look, sees, x, y }
+		-- [acteur] = { cooldown, offset, windup | scream, look, sees, x, y }
 		entries = {},
 		emitting = nil,     -- hurleur dont le bruit est en cours d'émission
 		totalInhales = 0, totalScreams = 0, totalStopped = 0, lastError = nil,
@@ -228,13 +226,11 @@ function screamer.new(cfg, deps)
 	--- Arrête tout et rend au zombie sa taille et sa course.
 	local function release(npc, entry)
 		local calling = entry.windup ~= nil or entry.scream ~= nil
-		if not calling and not entry.holding then return end
-		if calling then
-			setSwell(npc, 1)
-			state.totalStopped = state.totalStopped + 1
-			notify('onStop', npc)
-		end
-		entry.windup, entry.scream, entry.holding = nil, nil, nil
+		if not calling then return end
+		setSwell(npc, 1)
+		state.totalStopped = state.totalStopped + 1
+		notify('onStop', npc)
+		entry.windup, entry.scream = nil, nil
 		if not isDown(npc) then try(npc, 'setPathUseDelay', 0) end
 	end
 
@@ -267,9 +263,10 @@ function screamer.new(cfg, deps)
 		end
 		entry.scream = entry.scream + dt
 		if entry.scream >= cfg.screamTime then
-			entry.scream, entry.holding = nil, true
+			entry.scream = nil
 			entry.cooldown = cfg.cooldown + entry.offset
 			setSwell(npc, 1)
+			try(npc, 'setPathUseDelay', 0) -- il repart aussitôt
 		else
 			setSwell(npc, 1 + 0.04 * math.sin(state.time * 70))
 		end
@@ -277,8 +274,7 @@ function screamer.new(cfg, deps)
 
 	--- Voit-il le joueur ? Relu toutes les losRetry secondes, à portée seulement.
 	local function look(z, npc, entry, dt, ctx, px, py, d2)
-		local reach = math.max(cfg.viewRange, cfg.standoff * cfg.standoffLeave)
-		if d2 > reach * reach or (z.tracks and not z.sees) then
+		if d2 > cfg.viewRange * cfg.viewRange or (z.tracks and not z.sees) then
 			entry.sees, entry.look = false, 0
 			return
 		end
@@ -300,7 +296,8 @@ function screamer.new(cfg, deps)
 		end
 		if entry.windup or entry.scream then
 			advance(npc, entry, dt)
-			return stand(npc, entry, px, py)
+			if entry.windup or entry.scream then stand(npc, entry, px, py) end
+			return
 		end
 		entry.cooldown = math.max(0, entry.cooldown - dt)
 		if not px or z.dormant == true or z.senses then return release(npc, entry) end
@@ -309,21 +306,15 @@ function screamer.new(cfg, deps)
 		look(z, npc, entry, dt, ctx, px, py, d2)
 		if not entry.sees then return release(npc, entry) end
 		-- Délai déjà posé par le moteur : il ouvre une porte.
-		local opening = not entry.holding and (tonumber(npc.pathUseDelay) or 0) > 0
+		local opening = (tonumber(npc.pathUseDelay) or 0) > 0
 		if entry.cooldown <= 0 and state.gap <= 0 and not opening
 			and d2 <= cfg.viewRange * cfg.viewRange then
-			entry.windup, entry.holding = cfg.windup, nil
+			entry.windup = cfg.windup
 			state.gap = cfg.minGap
 			state.totalInhales = state.totalInhales + 1
 			notify('onInhale', x, y, npc)
-			return stand(npc, entry, px, py)
+			stand(npc, entry, px, py)
 		end
-		-- on vient sur lui : il ne reste pas planté (species.lua l'éloigne)
-		if cfg.retreat and d2 < cfg.retreat * cfg.retreat then return release(npc, entry) end
-		local limit = entry.holding and cfg.standoff * cfg.standoffLeave or cfg.standoff
-		if d2 > limit * limit or opening then return release(npc, entry) end
-		entry.holding = true
-		stand(npc, entry, px, py)
 	end
 
 	--- Avance d'une frame de jeu. dt = 0 (pause) ne change rien ; une cinématique
@@ -357,12 +348,10 @@ function screamer.new(cfg, deps)
 		end
 	end
 
-	--- Il prépare, hurle ou garde ses distances : ni redirigé, ni placé dans
-	-- l'encerclement, ni considéré comme bloqué.
+	--- Il prépare ou hurle : ni redirigé, ni considéré comme bloqué.
 	function api:isBusy(npc)
 		local entry = npc ~= nil and state.entries[npc] or nil
-		return entry ~= nil
-			and (entry.windup ~= nil or entry.scream ~= nil or entry.holding == true)
+		return entry ~= nil and (entry.windup ~= nil or entry.scream ~= nil)
 	end
 
 	function api:isEmitting(npc)

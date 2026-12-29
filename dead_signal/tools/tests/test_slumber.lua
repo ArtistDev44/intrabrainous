@@ -35,7 +35,10 @@ _G.getPlayerActor = function() return player end
 
 local function zombie(x, y)
 	local npc = { animVar = VARIANT, avatar = {}, x = x, y = y, meleeCooldown = 0 }
-	function npc.avatar:advanceAnimations() end
+	function npc.avatar:advanceAnimations(_, _, _, anims)
+		if anims[1].pickFrame then anims[1]:pickFrame() end
+		npc.drawn = anims[1].curFrame
+	end
 	function npc:getCenter() return self.x, self.y end
 	function npc:setPos(nx, ny) self.x, self.y = nx, ny end
 	function npc:onHearSound() end
@@ -92,6 +95,9 @@ for _, z in ipairs(owner.zombies) do
 	end
 end
 T.assertEqual(seated, 1)
+-- son image reste, même quand celle du jeu change dessous
+owner.zombies[1].actor.avatar:advanceAnimations(0, 0, 0, { T.advancing({ curFrame = 'debout' }) })
+T.assertTrue(tostring(owner.zombies[1].actor.drawn):find('^pose_slump_') ~= nil, tostring(owner.zombies[1].actor.drawn))
 -- la même carte, les mêmes places
 owner = world()
 run(owner, 30)

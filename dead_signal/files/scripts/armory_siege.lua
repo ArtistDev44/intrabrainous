@@ -14,7 +14,7 @@
 --
 -- Rien ne peut bloquer ni tuer :
 --   - les assiégeants restent « aux aguets » pour le mod (z.senses) : ni coup, ni crachat, ni
---     explosion, ni encerclement ; seuls marcheurs, coureurs et colosses en sont ;
+--     explosion ; seuls marcheurs, coureurs et colosses en sont ;
 --   - la porte blindée refuse tout infecté. Sans cela le jeu la leur ouvre : keycard_door
 --     verifyKeycard rend vrai à tout ce qui n'est pas le joueur ;
 --   - aucun infecté n'est créé, rien n'est ajouté à la sauvegarde ;

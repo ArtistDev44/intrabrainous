@@ -31,14 +31,11 @@
 -- zombie_types.register ; idempotent, silencieux hors jeu.
 local vision_guard = {}
 
-function vision_guard.install()
-	local goon = actor and actor.registeredByID and actor.registeredByID.goon
-	if not goon or rawget(goon, '__dsVisionGuard') or type(goon.removeEvaluatedEnemy) ~= 'function' then
-		return false
-	end
-	goon.__dsVisionGuard = true
-	local original = goon.removeEvaluatedEnemy
-	goon.removeEvaluatedEnemy = function(self, enemy, ...)
+--- Apres ce changement de liste, singleEnemy est realigne.
+local function realign(goon, name)
+	local original = goon[name]
+	if type(original) ~= 'function' then return end
+	goon[name] = function(self, enemy, ...)
 		local a, b = original(self, enemy, ...)
 		-- Meme calcul que filterEnemies (goon.lua:6560) : singleEnemy = (#enemies == 1).
 		-- Gardes de type : hors jeu ou classe partielle, on ne touche a rien.
@@ -47,7 +44,35 @@ function vision_guard.install()
 		end
 		return a, b
 	end
+end
+
+function vision_guard.install()
+	local goon = actor and actor.registeredByID and actor.registeredByID.goon
+	if not goon or rawget(goon, '__dsVisionGuard') or type(goon.removeEvaluatedEnemy) ~= 'function' then
+		return false
+	end
+	goon.__dsVisionGuard = true
+	realign(goon, 'removeEvaluatedEnemy')
+	-- L'ajout l'oublie aussi (goon.lua:6532) : un allie qui n'avait qu'un ennemi ne regarderait
+	-- jamais le deuxieme, annonce a son arrivee sur la carte (evaluateEnemy, 6519).
+	realign(goon, 'addEnemy')
 	return true
+end
+
+--- Range ce personnage dans le camp ennemi du joueur.
+-- goon.setRelationshipBitmask (goon.lua:6510) relance filterEnemies sur TOUS les personnages, et
+-- chacun relit tous les autres : 17 ms par apparition sur ANTIDOTE (586 personnages), un à-coup à
+-- chaque fois. Inutile dans les deux cas courants : son camp ne change pas, ou il n'est pas encore
+-- sur la carte (à son arrivée, le jeu l'annonce aux autres : evaluateEnemy).
+function vision_guard.makeHostile(npc)
+	local bits = actor and actor.RELATIONSHIP_BITVALUES
+	if not bits or not npc.setRelationshipBitmask then return end
+	local camp = bits.NPC_ENEMY
+	if npc.relationshipBitmask == camp then return end
+	if npc.IN_NPC_LIST or type(actor.setRelationshipBitmask) ~= 'function' then
+		return npc:setRelationshipBitmask(camp)
+	end
+	actor.setRelationshipBitmask(npc, camp)
 end
 
 return vision_guard

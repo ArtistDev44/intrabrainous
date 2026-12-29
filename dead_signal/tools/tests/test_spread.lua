@@ -70,5 +70,18 @@ T.test('hors d un calcul étalé, pause ne fait rien ; une erreur ressort et lib
 	T.assertEqual(#out, 1)
 end)
 
+T.test('occupé tant qu un calcul avance, plus dès qu il est fini ou abandonné', function()
+	local out = {}
+	clock = clock + 1
+	T.assertFalse(spread.busy())
+	local job = work(10, out)
+	spread.step(job)
+	T.assertTrue(spread.busy())
+	clock = clock + 1 -- carte quittée : plus personne ne l'avance
+	T.assertFalse(spread.busy())
+	while not spread.step(job) do end
+	T.assertFalse(spread.busy())
+end)
+
 T.run()
 os.exit(T.failCount == 0 and 0 or 1)

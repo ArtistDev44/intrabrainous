@@ -1,13 +1,14 @@
 -- DEAD SIGNAL — ce que la visière, le souffle et les lunettes disent sans jauge, icône ni texte
 -- (mode zombie).
 --
---   morsure   : traces de doigts et de mâchoire ; le verre plie ; cœur, halètement, grincement.
+--   morsure   : le verre plie et grince, l'image est secouée ; cœur, halètement. Rien de dessiné.
 --   infection : des veines gagnent le bas et le haut du verre, et y restent.
 --   lunettes  : le champ du tube se resserre cran par cran, l'image vire à l'ambre, le grain monte,
 --               elle traîne puis se coupe de plus en plus longtemps. Un seul son par changement
 --               d'état (allumage, extinction, vide, pleine, refus, cran perdu), jamais en boucle.
 --
--- Ni buée, ni griffures, ni reflet de diode : retirés à la demande du joueur.
+-- Ni buée, ni griffures, ni reflet de diode, ni traces de main et de dents : retirés
+-- à la demande du joueur.
 --
 -- Appelé par scripts/gasmask.lua (update, stop), scripts/gasmask_view.lua (draw, press,
 -- tube), scripts/controller.lua (struck, battery). Aucun dessin du jeu n'est copié.
@@ -21,14 +22,10 @@ local pixels = require('scripts/pixels')
 local signs = {}
 
 local W, H = 480, 270
-local sin, cos, atan2, sqrt, floor, abs, min, max, pi =
-	math.sin, math.cos, math.atan2, math.sqrt, math.floor, math.abs, math.min, math.max, math.pi
+local sin, cos, atan2, floor, abs, min, max, pi =
+	math.sin, math.cos, math.atan2, math.floor, math.abs, math.min, math.max, math.pi
 
 local function clamp(v, lo, hi) return max(lo, min(hi, v)) end
-local function smooth(a, b, v)
-	local t = clamp((v - a) / (b - a), 0, 1)
-	return t * t * (3 - 2 * t)
-end
 local function radius(u, v) return (abs(u) ^ 4 + abs(v) ^ 4) ^ 0.25 end
 local function approach(v, target, rate) return v + clamp(target - v, -rate, rate) end
 
@@ -67,15 +64,8 @@ end
 local state
 
 local function fresh()
-	return { time = 0, marks = {}, fright = 0, beat = 0, ticks = 0,
+	return { time = 0, fright = 0, beat = 0, ticks = 0,
 		phase = nil, infection = 0, hit = 0, hitAngle = 0, hits = {} }
-end
-
-local function addMark(kind, angle, life)
-	local marks = state.marks
-	marks[#marks + 1] = { kind = kind, angle = angle, born = state.time, life = life,
-		flip = (#marks + floor(state.time * 7)) % 2 == 0 and 1 or -1 }
-	while #marks > 4 do table.remove(marks, 1) end
 end
 
 --- Un coup d'un infecté vient de porter (controller, player:onHitMelee).
@@ -117,10 +107,9 @@ end
 local function threatStep(dt, px, py, calm)
 	local angle, _, b = assault(px, py)
 
-	-- la prise : les mains se posent, puis chaque coup de dents
+	-- la prise, puis chaque coup de dents
 	local phase = b and b.phase or nil
 	if phase == 'grab' and state.phase ~= 'grab' then
-		addMark('hand', angle - 0.6, 7)
 		cue('ds_mask_creak', 0.85)
 		state.ticks = 0
 		if not calm then shake(angle, 6) end
@@ -130,7 +119,6 @@ local function threatStep(dt, px, py, calm)
 		state.angle = angle
 		if (b.ticks or 0) > state.ticks then
 			state.ticks = b.ticks
-			addMark('bite', angle + (state.ticks % 2 == 0 and 0.22 or -0.22), 9)
 			state.hit, state.hitAngle = 1, angle
 			-- les dents sous le verre qui craque (gasmask_audio), jamais par-dessus
 			cue('ds_mask_scrape', 0.3)
@@ -148,9 +136,6 @@ local function threatStep(dt, px, py, calm)
 	end
 	state.hits = {}
 
-	for i = #state.marks, 1, -1 do
-		if state.time - state.marks[i].born >= state.marks[i].life then table.remove(state.marks, i) end
-	end
 	state.hit = max(0, state.hit - dt * 3)
 
 	-- la peur : halètement (gasmask_audio) et cœur ; retombe en quelques secondes
@@ -182,7 +167,7 @@ function signs.update(dt, ctx)
 	state.reduced = ctx.reduced == true
 	local calm = state.reduced or signs.soft() or cfg().shake == false
 	if ctx.frozen then
-		state.hits, state.marks, state.fright, state.hit, state.phase = {}, {}, 0, 0, nil
+		state.hits, state.fright, state.hit, state.phase = {}, 0, 0, nil
 	else
 		threatStep(dt, ctx.px, ctx.py, calm)
 		local sickness = ctx.owner and ctx.owner.infection
@@ -301,12 +286,6 @@ end
 
 -- --- Les images, faites une fois ------------------------------------------------
 
-local BAYER = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
-
-local function step24(a, x, y)
-	return clamp(floor(a / 24 + (BAYER[(y % 4) * 4 + x % 4 + 1] + 0.5) / 16) * 24, 0, 255)
-end
-
 local function image(w, h, cells)
 	local empty, parts = pixels.pack(0, 0, 0, 0), {}
 	for k = 0, w * h - 1 do
@@ -329,109 +308,7 @@ local function canvas(w, h)
 	return cells, put
 end
 
-local function noise(x, y)
-	local ix, iy = floor(x), floor(y)
-	local fx, fy = x - ix, y - iy
-	local function hash(a, b) return (sin(a * 127.1 + b * 311.7) * 43758.5453) % 1 end
-	fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-	local top = hash(ix, iy) + (hash(ix + 1, iy) - hash(ix, iy)) * fx
-	local bottom = hash(ix, iy + 1) + (hash(ix + 1, iy + 1) - hash(ix, iy + 1)) * fx
-	return top + (bottom - top) * fy
-end
-
 local makers = {}
-
---- Une traînée grasse : claire, bordée de crasse.
-local function smear(put, x, y, angle, length, width, bend, alpha, rng)
-	for i = 0, floor(length) do
-		local t = i / length
-		local a = angle + bend * t
-		x, y = x + cos(a), y + sin(a)
-		local w = width * (1 - 0.75 * t) * (0.85 + 0.3 * rng())
-		local fade = alpha * (1 - 0.6 * t * t)
-		for s = -floor(w / 2), floor(w / 2) do
-			local edge = abs(s) / max(1, w / 2)
-			local px, py = x - sin(a) * s, y + cos(a) * s
-			if rng() > 0.12 + 0.3 * t then
-				put(px, py, 196, 186, 158, step24(fade * (0.55 + 0.45 * edge), floor(px), floor(py)))
-			end
-		end
-		put(x - sin(a) * (w / 2 + 1), y + cos(a) * (w / 2 + 1), 34, 24, 16, fade * 0.7)
-	end
-end
-
---- Une main qui s'agrippe : la paume et quatre doigts gras, qui glissent.
-function makers.hand()
-	local cells, put = canvas(112, 112)
-	local rng = random(91)
-	local function stamp(cx, cy, rx, ry, alpha) -- une empreinte : des crêtes, pas un aplat
-		for y = -ry, ry do
-			for x = -rx, rx do
-				local d = (x / rx) ^ 2 + (y / ry) ^ 2 + (noise((cx + x) / 4, (cy + y) / 4) - 0.5) * 0.7
-				if d < 1 then
-					local ridge = sin(sqrt((x * 1.2) ^ 2 + y * y) * 1.9) > -0.2 and 1 or 0.45
-					put(cx + x, cy + y, 190, 178, 148, step24(alpha * ridge * (1 - 0.35 * d), cx + x + 40, cy + y + 40))
-				end
-			end
-		end
-	end
-	stamp(30, 60, 19, 17, 170)
-	stamp(22, 45, 9, 7, 125)
-	local fingers = { { 58, 34, -0.4, 40 }, { 66, 48, -0.1, 42 }, { 66, 63, 0.14, 40 }, { 59, 77, 0.42, 32 } }
-	for _, f in ipairs(fingers) do
-		for k = 0, 2 do stamp(f[1] - 15 + k * 7, floor(f[2] + (k - 2) * sin(f[3]) * 5), 6, 5, 195) end
-		smear(put, f[1], f[2], f[3], f[4], 8, 0.3, 160, rng)
-	end
-	for k = 0, 2 do stamp(28 + k * 6, 34 - k * 6, 5, 5, 175) end -- le pouce
-	return image(112, 112, cells)
-end
-
---- Une mâchoire qui râpe le verre : deux arcades de traces inégales, traînées dans le même sens,
--- la bave et la buée de la bouche.
-function makers.bite()
-	local cells, put = canvas(104, 96)
-	local rng = random(133)
-	for y = 0, 95 do
-		for x = 0, 103 do
-			local d = ((x - 52) / 42) ^ 2 + ((y - 46) / 34) ^ 2 + (noise(x / 8, y / 8) - 0.5) * 1.3
-			if d < 1 then put(x, y, 160, 154, 122, step24(110 * (1 - d * 0.6), x, y)) end
-		end
-	end
-	for jaw = -1, 1, 2 do
-		for i = -4, 4 do
-			local x = floor(52 + i * 8.5 + rng() * 3 - 1)
-			local y = floor(46 + jaw * (23 - i * i * 0.95) + rng() * 4 - 2)
-			local half = abs(i) == 2 and 2 or 3
-			local deep = abs(i) == 2 and 4 or 2
-			for dx = -half, half do -- l'empreinte : un petit croissant mat
-				local bow = floor((dx / half) ^ 2 * 2 + 0.5)
-				for t = 0, deep - floor(abs(dx) / half + 0.5) do
-					put(x + dx, y - jaw * (t + bow), 204, 196, 164, 205 - t * 30)
-				end
-				put(x + dx, y + jaw * (1 - bow), 22, 12, 10, 200)
-			end
-			for _, dx in ipairs({ -1, 1 }) do -- la dent a glissé
-				if rng() < 0.8 then
-					local long = 6 + rng() * 14
-					for t = 3, floor(long) do
-						put(x + dx + t * 0.45, y - jaw * t, 188, 180, 150, step24(170 * (1 - t / long) + 30, x + t, y + t))
-					end
-				end
-			end
-			if rng() < 0.45 then
-				put(x, y + jaw * 2, 112, 20, 18, 220)
-				put(x + 1, y + jaw * 3, 112, 20, 18, 180)
-			end
-		end
-	end
-	for _ = 1, 8 do -- filets de salive
-		local x, y = 20 + rng() * 64, 32 + rng() * 26
-		for t = 0, floor(8 + rng() * 26) do put(x + sin(t * 0.2) * 1.5, y + t, 196, 204, 180, 105) end
-		put(x, y, 226, 232, 214, 190)
-		put(x + 1, y, 226, 232, 214, 150)
-	end
-	return image(104, 96, cells)
-end
 
 --- Les veines : un seul réseau, depuis le bas et le haut (le sang rouge tient les côtés) ;
 -- chaque trait porte le degré auquel il apparaît.
@@ -525,15 +402,6 @@ local function fail(what, err)
 	log.write('[visière] ' .. what .. ' ERREUR : ' .. tostring(err))
 end
 
---- Tout ce qui peut servir au premier choc, calculé à l'avance.
-function signs.prepare()
-	if broken then return end
-	local ok, err = pcall(function()
-		for _, name in ipairs({ 'hand', 'bite' }) do texture(name) end
-	end)
-	if not ok then fail('images', err) end
-end
-
 -- --- Dessin ---------------------------------------------------------------------
 
 --- Le point du verre, côté `angle`, au rayon `r` de la visière.
@@ -569,19 +437,6 @@ function signs.draw(g, m, w, h)
 			g.draw(texture('veins', level), 0, 0, 0, w / W, h / H)
 		end
 
-		for _, mark in ipairs(m.marks) do
-			local age = m.time - mark.born
-			local alpha = smooth(0, m.reduced and 0.3 or 0.08, age) * smooth(mark.life, mark.life * 0.55, age)
-			local img = texture(mark.kind)
-			local r = mark.kind == 'hand' and 0.9 or 0.82
-			local x, y = signs.rim(mark.angle, r, w, h)
-			local turn, size = mark.angle + pi, scale -- les traces partent du bord vers l'intérieur
-			if mark.kind == 'bite' then turn = mark.angle - pi / 2
-			elseif mark.kind == 'hand' then size = scale * 1.1 end
-			g.setColor(255, 255, 255, 255 * alpha * strength)
-			g.draw(img, x, y, turn, size, size * (mark.kind == 'hand' and mark.flip or 1),
-				img:getWidth() / 2, img:getHeight() / 2)
-		end
 		g.setColor(255, 255, 255, 255)
 	end)
 	if not ok then fail('dessin', err) end

@@ -40,7 +40,7 @@ end
 function scavenge.lockedDoors(objects)
 	local doors = {}
 	for _, o in ipairs(objects or {}) do
-		if o.class == 'keycard_door' or o.class == 'door_inoperable' or o.class == 'door' and o.locked then
+		if o.class == 'keycard_door' and not o.lockBroken or o.class == 'door_inoperable' or o.class == 'door' and o.locked then
 			local x, y = o.initX, o.initY
 			if not x then x, y = center(o) end
 			if x and y then doors[#doors + 1] = { x = x, y = y } end

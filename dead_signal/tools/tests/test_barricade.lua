@@ -785,15 +785,15 @@ T.test('zombie calme : au repos il ne frappe pas, en route vers quelque chose il
 	end
 end)
 
-T.test('traque : il force un verrou ordinaire de campagne, jamais une porte d\'histoire', function()
-	for _, case in ipairs({ { {}, true, true }, { { key = 'office' }, true, false },
-		{ { unbreakableWhenLocked = true }, true, false }, { {}, false, false } }) do
+T.test('traque : il force tout, sauf les portes qui font le trajet d\'ANTIDOTE et de SOURDINE', function()
+	for _, case in ipairs({ { {}, false, true }, { { key = 'office' }, false, true },
+		{ { unbreakableWhenLocked = true }, false, true }, { {}, true, false } }) do
 		newEnv({ maxBlows = 3 })
 		local door = newDoor({ locked = true, id = 'door_u_7' })
 		for k, v in pairs(case[1]) do door[k] = v end
 		local z = withState(newZombie(door), 'goon_alert')
 		z.stalk, z.probe = {}, { x = 250, y = 0 }
-		run(20, { z }, { story = true, stayOut = case[2], mapID = 'iv2_map15' })
+		run(20, { z }, { story = true, stayOut = not case[2], sealed = case[2], mapID = 'iv2_map15' })
 		T.assertEqual(door.bashes, case[3] and 1 or 0)
 		if not case[3] then T.assertEqual(z.actor.hits, 0, 'il ne s\'y acharne pas') end
 	end

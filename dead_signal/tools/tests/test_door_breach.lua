@@ -176,14 +176,21 @@ T.test('enfoncement du jeu sans effet : brisée au lieu de retenir indéfiniment
 	T.assertTrue(run(15, { z }, {}, gone(door)) ~= nil)
 end)
 
-T.test('histoire : verrou ou carte ne cèdent jamais ; cinématique ou nommée jamais détruite', function()
+T.test('trajet d\'ANTIDOTE et de SOURDINE : verrou et carte tiennent ; ailleurs, tout cède', function()
 	for _, fields in ipairs({ { locked = true }, { class = 'keycard_door' }, { key = 'k' } }) do
 		newEnv()
 		local door = newDoor(fields)
 		local z = newZombie(door, 'tank')
-		run(60, { z }, { story = true, mapID = 'iv1_2', doors = { door } })
+		run(60, { z }, { story = true, sealed = true, mapID = 'antidote', doors = { door } })
 		T.assertFalse(door.removed == true or door.opened or z.actor.bashed == true)
+		newEnv()
+		door = newDoor(fields)
+		run(20, { newZombie(door, 'tank') }, { story = true, mapID = 'iv1_2', doors = { door } })
+		T.assertTrue(door.removed == true or door.opened == true, 'elle a cédé')
 	end
+end)
+
+T.test('porte d\'une cinématique, ou nommée : ouverte, jamais détruite', function()
 	for _, id in ipairs({ 'door_u_96', 'jacob_door' }) do
 		newEnv()
 		local door = newDoor({ id = id })
@@ -192,9 +199,31 @@ T.test('histoire : verrou ou carte ne cèdent jamais ; cinématique ou nommée j
 		T.assertFalse(door.removed == true)
 		T.assertTrue(door.opened, 'enfoncée par le jeu, comme avant')
 	end
+	-- l'enfoncement du jeu ne lui fait rien : elle s'ouvre comme une porte
+	newEnv()
+	local stuck = newDoor({ id = 'jacob_door' })
+	function stuck:doInteractDoor() self.opened = true end
+	local z = newZombie(stuck, 'tank')
+	z.actor.bashFails = true
+	run(20, { z }, { story = true, mapID = 'iv1_2' })
+	T.assertTrue(stuck.opened and not stuck.removed)
 	newEnv()
 	local plain = newDoor()
 	T.assertTrue(run(20, { newZombie(plain, 'tank') }, { story = true, mapID = 'iv1_2' }, gone(plain)) ~= nil)
+end)
+
+T.test('porte de garage : son milieu, pas le coin de son cadre', function()
+	local garage = newDoor({ class = 'door_garage', id = 'door_garage_u_8', width = 82, x = 811, y = 1237 })
+	function garage:getCenter() return 852, 1239.5 end
+	local x, y = door_breach.middle(garage)
+	T.assertEqual(x, 852)
+	T.assertEqual(y, 1239.5)
+	T.assertNear(barricade.distanceTo(garage, 872, 1239.5), 20, 1e-6)
+	T.assertEqual(door_breach.middle(newDoor()), 100)
+	for id, kept in pairs({ keycard_door_u_3 = false, door_garage_u_8 = false, door_sliding_u_1 = false,
+		door_u_7 = false, door_u_96 = true, jacob_door = true }) do
+		T.assertEqual(door_breach.protected('iv1_2', { id = id }), kept, id)
+	end
 end)
 
 T.test('sauvegarde : la porte brisée le reste au chargement', function()
@@ -483,11 +512,44 @@ T.test('détour choisi : un écart de coût infime ne le fait pas revenir forcer
 	door.bashes = 1 -- un autre l'a entamée : la porte devient à peine moins chère (505 px contre 513)
 	local route = door_route.find(grid, 184, 120, 300, 120, { { door = door, cost = 388.8 } })
 	T.assertTrue(route and route.door == door, 'préalable : à froid, il casserait')
-	run(2, { z }, ctx)
+	local home = z.actor.x
+	local function moving(seconds) -- il avance : ni arrêté, ni coincé
+		for i = 1, seconds * 2 do
+			z.actor.x = home - (i % 2) * 10
+			run(0.5, { z }, ctx)
+		end
+	end
+	moving(2)
 	z.actor.door = door -- il repasse contre le battant
-	run(4, { z }, ctx)
+	moving(4)
 	T.assertEqual(env.module:getState().strikes, 0, 'il continue son détour')
 	T.assertTrue(z.doorGoal ~= nil and z.doorGoal.y > 120)
+end)
+
+T.test('détour choisi mais coincé contre la porte : il la force au lieu de rester collé', function()
+	local door, z, ctx = committed()
+	run(1, { z }, ctx)
+	T.assertEqual(env.module:getState().strikes, 0, 'pas tout de suite')
+	local strayed = 0
+	local t = run(20, { z }, ctx, function() -- il ne bouge pas : un angle, un corps trop gros
+		if env.module:getState().strikes > 0 and env.module:getState().detours[z] then strayed = strayed + 1 end
+		return env.module:getState().bursts > 0
+	end)
+	T.assertTrue(t ~= nil, 'la porte cède')
+	T.assertTrue(t < 15, 'sans traîner : ' .. tostring(t)) -- 12 coups avec les réglages de ces tests (3 en jeu)
+	T.assertEqual(strayed, 0, 'il ne repart pas en détour entre deux coups')
+end)
+
+T.test('un souci de dessin des éclats n\'arrête pas l\'assaut', function()
+	newEnv()
+	local door = newDoor()
+	local hit, update = door_breach.hit, door_breach.update
+	door_breach.hit = function() error('image illisible') end
+	door_breach.update = function() error('éclats illisibles') end
+	local t = run(40, { newZombie(door) }, {}, gone(door))
+	door_breach.hit, door_breach.update = hit, update
+	T.assertTrue(t ~= nil, 'la porte cède quand même')
+	T.assertEqual(env.module:getState().failed, false, 'le module reste en service')
 end)
 
 T.test('détour choisi : passage refermé, il revient casser sans traîner', function()

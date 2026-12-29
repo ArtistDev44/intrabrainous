@@ -130,7 +130,7 @@ end
 -- Retourne une liste de categories ('normal'|'sprinter'|'tank'|'spitter'|'exploder'|'screamer').
 -- Regles : sprinters des la vague 1 (au moins 2, part plafonnee a 45%) ; tanks des la vague 4 (cible plafonnee a 4) ;
 -- cracheurs des la vague 1 (au moins 1, environ 12 % du budget, plafonnes) ;
--- explosifs des la vague 2 (au moins 1, environ 8 % du budget, 3 au plus) ;
+-- explosifs a partir de exploderIntroWave (peu nombreux, toujours en fin de vague) ;
 -- hurleurs des la vague 3 (1 ou 2).
 -- Aucune contrainte ne produit jamais un budget negatif.
 function wave_director.composeWave(cfg, wave, rng)
@@ -204,7 +204,21 @@ function wave_director.composeWave(cfg, wave, rng)
 		composition[i], composition[j] = composition[j], composition[i]
 	end
 
-	return composition
+	return wave_director.explodersLast(composition)
+end
+
+--- Les explosifs, les plus dangereux, arrivent en fin de vague : le dernier ferme la marche, les
+-- autres se répartissent dans le dernier quart (jamais en paquet). Sans tirage.
+function wave_director.explodersLast(composition)
+	local others, count = {}, 0
+	for _, category in ipairs(composition) do
+		if category == 'exploder' then count = count + 1 else others[#others + 1] = category end
+	end
+	local n = #others
+	for i = 1, count do -- de la fin vers le début : les places déjà prises ne bougent pas
+		table.insert(others, 1 + math.floor(n * (1 - 0.25 * (i - 1) / count)), 'exploder')
+	end
+	return others
 end
 
 --- Repartit une composition en trois groupes : vague, rôdeurs, statues.
@@ -226,7 +240,8 @@ function wave_director.splitWave(cfg, composition)
 	end
 	local arriving, lurkers, statues = {}, {}, {}
 	for _, category in ipairs(composition) do
-		if left[category] > 1 and (#lurkers < size or #statues < size) then
+		-- un explosif ne dort pas : il arrive avec la fin de la vague
+		if category ~= 'exploder' and left[category] > 1 and (#lurkers < size or #statues < size) then
 			left[category] = left[category] - 1
 			local group = #lurkers <= #statues and lurkers or statues
 			group[#group + 1] = category

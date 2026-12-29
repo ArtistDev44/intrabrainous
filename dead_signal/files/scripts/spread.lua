@@ -15,6 +15,8 @@ spread.LEFT = 30      -- demandes des suivants sans nouvelles du premier : aband
 -- Dans l'ordre d'arrivée : les dormeurs, demandés après les colonies, en évitent les spores.
 local line, deadline = {}, nil
 
+local stepped = -math.huge -- heure du dernier pas
+
 local function now()
 	local timer = love and love.timer
 	return timer and timer.getTime and tonumber(timer.getTime()) or 0
@@ -25,6 +27,12 @@ function spread.new(work) return { thread = coroutine.create(work) } end
 --- À appeler souvent dans le calcul : rend la main quand le temps de l'image est écoulé.
 function spread.pause()
 	if deadline and now() >= deadline then coroutine.yield() end
+end
+
+--- Un calcul est-il en cours ? Ce qui se prépare à part (le sang de la visière) attend son tour :
+-- deux préparations dans la même image, c'est deux fois l'à-coup.
+function spread.busy()
+	return line[1] ~= nil and now() - stepped < 0.25
 end
 
 --- Avance le calcul, si c'est son tour ; à appeler à chaque image. Une erreur du calcul est
@@ -41,7 +49,8 @@ function spread.step(job)
 		if first.missed > spread.LEFT then table.remove(line, 1).waiting = nil end
 		return false
 	end
-	deadline = now() + spread.BUDGET
+	stepped = now()
+	deadline = stepped + spread.BUDGET
 	local ok, why = coroutine.resume(job.thread)
 	deadline = nil
 	local over = not ok or coroutine.status(job.thread) == 'dead'

@@ -95,6 +95,8 @@ local map_repairs = require('scripts/map_repairs')
 local campaign = require('scripts/campaign')
 local broken_doors = require('scripts/broken_doors')
 local door_breach = require('scripts/door_breach')
+local open_doors = require('scripts/open_doors')
+local vision_guard = require('scripts/vision_guard')
 local window_vault = require('scripts/window_vault')
 local debug_mode = require('scripts/debug_mode')
 local game_mods = require('scripts/game_mods')
@@ -174,8 +176,6 @@ controller.sleeperQueue = {}    -- endormis à placer : {category=, group=, wave
 controller.reachable = nil      -- emplacements accessibles à pied, le temps du placement
 controller.sightCursor = 0      -- tour de rôle des lancers de rayon de vue
 controller.chaseCursor = 0      -- tour de rôle des écritures de destination
-controller.surround = nil       -- répartition courante de l'encerclement
-controller.surroundTimer = 0
 controller.lurkerNext = 0       -- date d'ouverture du prochain groupe de rôdeurs
 controller.lurkerLeft = 0       -- places restantes dans le groupe ouvert
 controller.voiceGate = 0        -- délai avant le prochain grognement, tous zombies
@@ -344,21 +344,20 @@ function controller:findZombieEntry(actorRef)
 end
 
 --- Endormi, ou calme et aux aguets : il ne connaît pas la position du joueur,
--- donc ni chasse, ni encerclement, ni coup, ni crachat.
+-- donc ni chasse, ni coup, ni crachat.
 function controller:isDormantZombie(z)
 	return z ~= nil and (z.dormant == true or z.senses == true)
 end
 
 --- Un cracheur qui prépare son tir, un explosif dont la mèche brûle, un hurleur
--- qui crie ou garde ses distances : ni redirigé, ni placé dans l'encerclement,
--- ni considéré comme bloqué ; il ne frappe pas.
+-- qui crie : ni redirigé, ni considéré comme bloqué ; il ne frappe pas.
 function controller:isZombieBusy(z)
 	return (self.spitter ~= nil and self.spitter:isBusy(z.actor))
 		or (self.exploder ~= nil and self.exploder:isBusy(z.actor))
 		or (self.screamer ~= nil and self.screamer:isBusy(z.actor))
 		or window_vault.isBusy(z.actor) -- il franchit une fenêtre
 		or z.debugFrozen ~= nil -- figé par le menu d'essais (Debug)
-		or (z.actor ~= nil and z.actor.__dsStill ~= nil) -- guette ou écoute (species.lua)
+		or (z.actor ~= nil and z.actor.__dsStill ~= nil) -- adossé ou à l'écoute (species.still)
 		or (z.actor ~= nil and z.actor.__dsDown ~= nil) -- à terre (scripts/downed.lua)
 end
 
@@ -1059,7 +1058,11 @@ function controller:exploderModule()
 			self.activeExplosionDepth = nil
 			return ok
 		end,
-		onFuse = function(_, _, npc) audio_director.playAt('ds_exploder_fuse', npc) end,
+		onFuse = function(_, _, npc, time) -- touché par une balle : le son court, calé sur la fin
+			local short = (time or math.huge) <= (config.exploder.shotFuse or 0)
+			audio_director.playAt(short and 'ds_exploder_shot' or 'ds_exploder_fuse', npc)
+		end,
+		onStop = function(npc) audio_director.hush(npc, 'fuse') end,
 		onDisarm = function(x, y, npc, lit)
 			audio_director.hush(npc, 'fuse')
 			audio_director.play('ds_empty_click', x, y)
@@ -1140,6 +1143,7 @@ function controller:updateBarricades(dt)
 		mapID = self.currentMapID,
 		story = campaign.isMission(self.currentMapID) or antidote.isMap(self.currentMapID)
 			or require('scripts/sourdine_campaign').isMap(self.currentMapID),
+		sealed = open_doors.keeps(self.currentMapID),
 		doors = self.currentWorldObj.objects,
 		now = self.gameTime or 0, -- date des bruits entendus (__dsHeard)
 	})
@@ -2017,11 +2021,7 @@ function controller:spawnZombieAt(category, x, y, opts)
 	-- statistiques de categorie (vitesse, degats, intervalle, portee)
 	self:applyZombieStats(npc, category, wave)
 	-- hostilite envers le joueur (bitmask de relation)
-	pcall(function()
-		if npc.setRelationshipBitmask and actor.RELATIONSHIP_BITVALUES then
-			npc:setRelationshipBitmask(actor.RELATIONSHIP_BITVALUES.NPC_ENEMY)
-		end
-	end)
+	pcall(vision_guard.makeHostile, npc)
 	-- ETAT ALERTE : les zombies de vague chassent immédiatement ; les
 	-- endormis restent dans leur état initial jusqu'à wakeZombie.
 	if not opts.dormant then
@@ -2612,75 +2612,15 @@ function controller:driveChase()
 			if horde_ai.glueKeepHunting(a) then
 				dlog('zombie ' .. tostring(z.category) .. ' remis en chasse')
 			end
-			-- La horde écrit déjà la destination, encerclement compris : la
-			-- réécrire ici la ferait osciller deux fois par seconde.
+			-- La horde écrit déjà la destination : la réécrire ici la ferait
+			-- osciller deux fois par seconde.
 			self:activateZombieHunt(a, player, false, self.horde ~= nil)
 		end
 	end
 end
 
---- Zombies éveillés assez proches pour encercler le joueur.
--- Hystérésis : un membre n'est retiré qu'à radius * leaveFactor.
-function controller:surroundMembers(px, py)
-	local cfg = config.horde.surround
-	local now = self.gameTime or 0
-	local members, entries = {}, {}
-	for _, z in ipairs(self.zombies) do
-		local npc = z.actor
-		-- un boss va droit : l'encerclement le ferait louvoyer
-		if npc and not npc.__dsBoss and not self:isDormantZombie(z) and not self:isZombieBusy(z)
-			and not z.goalX and not z.turretTarget and now >= (z.directUntil or 0)
-			and not horde_ai.isPhysicalState(horde_ai.stateID(npc)) then
-			local x, y = horde_ai.canonicalPlayerPos(npc)
-			local limit = z.surrounding and cfg.radius * cfg.leaveFactor or cfg.radius
-			if x and global_mode.distanceInRange(px, py, x, y, 0, limit) then
-				members[#members + 1] = { id = npc, x = x, y = y }
-				entries[npc] = z
-			end
-		end
-		z.surrounding = entries[npc] ~= nil
-	end
-	return members, entries
-end
-
---- Encerclement : recalcule le décalage visé par chaque zombie proche.
--- z.aimX/aimY est un décalage par rapport au joueur ; nil = droit sur lui. Un
--- point dans un mur ou séparé du joueur par un mur est refusé, et le zombie
--- fonce droit : dans un couloir, tout le monde charge normalement.
-function controller:updateSurround(px, py)
-	local cfg = config.horde.surround
-	if not cfg or not cfg.enabled then return end
-	local now = self.gameTime or 0
-	if now < (self.surroundTimer or 0) then return end
-	self.surroundTimer = now + (cfg.interval or 0.25)
-	for _, z in ipairs(self.zombies) do z.aimX, z.aimY = nil, nil end
-	local members, entries = self:surroundMembers(px, py)
-	local player = getPlayerActor and getPlayerActor() or nil
-	local function reaches(npc, x, y)
-		return global_mode.isWalkable(x, y)
-			and horde_ai.glueClearLine(npc, x, y, px, py, player) == true
-	end
-	self.surround = horde_ai.assignSurround(members, px, py, self.surround, {
-		minCount = cfg.minCount, maxSlots = cfg.maxSlots,
-		isOpen = function(angle)
-			local r = cfg.commitRange
-			return reaches(members[1].id, px + math.cos(angle) * r, py + math.sin(angle) * r)
-		end,
-	})
-	if not self.surround then return end
-	for _, m in ipairs(members) do
-		local angle = self.surround.angles[m.id]
-		if angle then
-			local x, y, direct = horde_ai.surroundPoint(m.x, m.y, px, py, angle, cfg)
-			if not direct and reaches(m.id, x, y) then
-				entries[m.id].aimX, entries[m.id].aimY = x - px, y - py
-			end
-		end
-	end
-end
-
 --- Réassure la destination d'un zombie éveillé via le cache de cellule : le
--- joueur, plus le décalage d'encerclement éventuel.
+-- joueur lui-même, sans détour ni décalage.
 -- `px, py` sont optionnels et doivent provenir de getPlayerPos (coordonnée
 -- canonique) ; s'ils sont absents, ils sont recalculés ici. `force` est réservé
 -- à unblock/réveil : il écrit même si la cellule est identique. Retourne le
@@ -2700,11 +2640,9 @@ function controller:reassertDirectChase(z, px, py, force)
 	end
 	-- Tourelle visée (scripts/turrets.lua), le joueur étant loin ou caché.
 	if z.turretTarget then px, py = z.turretTarget.x, z.turretTarget.y end
-	-- Détour propre à l'espèce (scripts/species.lua).
-	if z.styleGoal and not z.goalX and not z.turretTarget then px, py = z.styleGoal.x, z.styleGoal.y end
 	local tx, ty = horde:chaseTarget(z.actor, px, py)
 	if type(tx) ~= 'number' or type(ty) ~= 'number' then return false end
-	return horde_ai.glueSetDestCached(z.actor, tx + (z.aimX or 0), ty + (z.aimY or 0), force)
+	return horde_ai.glueSetDestCached(z.actor, tx, ty, force)
 end
 
 --- Declenche les vraies attaques de melee des zombies.
@@ -2793,7 +2731,8 @@ function controller:updateZombieMelee()
 end
 
 --- Les poursuivants s'arrêtent au contact au lieu d'entrer dans le joueur
--- (horde_ai.glueKeepApart), convertis et boss compris. Exclus : les zombies qui
+-- (horde_ai.glueKeepApart) et s'y serrent côte à côte (horde_ai.glueShoulder),
+-- convertis et boss compris. Exclus : les zombies qui
 -- n'ont pas repéré le joueur (égorgement dans le dos), les corps à terre, et le
 -- temps d'une mise à mort, où le jeu superpose exprès les deux corps.
 function controller:updateContactDistance()
@@ -2803,6 +2742,7 @@ function controller:updateContactDistance()
 	local id = type(state) == 'table' and tostring(state.id) or ''
 	if id:find('chok') or id:find('kill') or id:find('finish') then return end
 	local px, py = self:getPlayerPos()
+	local close = {}
 	for _, z in ipairs(near_zombies.list(self)) do
 		local npc = z.actor
 		if npc and not self:isDormantZombie(z) and not npc.__dsSenses
@@ -2810,8 +2750,12 @@ function controller:updateContactDistance()
 			and not horde_ai.isPhysicalState(horde_ai.stateID(npc)) then
 			local ok, err = pcall(horde_ai.glueKeepApart, npc, px, py, global_mode.isWalkable)
 			if not ok then dlog('distance au contact : ' .. tostring(err)) end
+			-- celui qui enfonce une porte ou prend son élan garde sa place
+			if not z.doorGoal and not zombie_anim.locked(npc) then close[#close + 1] = npc end
 		end
 	end
+	local ok, err = pcall(horde_ai.glueShoulder, close, px, py, global_mode.isWalkable)
+	if not ok then dlog('place au contact : ' .. tostring(err)) end
 end
 
 --- Suivi de blocage SANS reposition ni téléportation de récupération.
@@ -2856,9 +2800,6 @@ function controller:updateStuckZombies()
 				local action, attempt = self.aiTracker:update(a, zx, zy, now, d2 < visR2)
 				z.pathBlocked = action ~= nil
 				if action == 'unblock' then
-					local surround = config.horde and config.horde.surround
-					z.directUntil = now + (surround and surround.blockedTime or 2)
-					z.aimX, z.aimY = nil, nil
 					horde_ai.glueUnblock(a, attempt)
 					-- cancelPathfind ne remet pas targetX/targetY à nil. Sans cette
 					-- invalidation, une même cellule serait ignorée par la comparaison
@@ -3159,18 +3100,16 @@ end
 --- Fin de chasse d'un ennemi de la map : fouille sur place, puis calme.
 function controller:calmZombie(z)
 	z.senses, z.tracks, z.sees = true, nil, nil
-	z.goalX, z.goalY, z.aimX, z.aimY = nil, nil, nil, nil
-	z.surrounding, z.physicalSince = false, nil
+	z.goalX, z.goalY, z.physicalSince = nil, nil, nil
 	if self.aiTracker then self.aiTracker:forget(z.actor) end
 	self:setZombiePace(z.actor, z.category, z.wave, false)
 	horde_ai.glueCalm(z.actor)
 	dlog('zombie ' .. tostring(z.category) .. ' a perdu le joueur')
 end
 
---- Réveil, chasse, encerclement et ralentissement cumulé de la horde.
+--- Réveil, chasse et ralentissement cumulé de la horde.
 -- Chaque zombie en chasse vise la position ACTUELLE du joueur via le pathfinding
--- moteur. À courte distance et à trois ou plus, updateSurround décale cette
--- cible pour arriver de plusieurs côtés. Les endormis ne bougent pas : ils se
+-- moteur, sans détour ni attente. Les endormis ne bougent pas : ils se
 -- réveillent sur blessure, sur vue (updateSight) ou sur un tir (rôdeurs). Les
 -- zombies aux aguets appartiennent à l'IA du jeu jusqu'à leur détection.
 function controller:updateHorde(dt)
@@ -3223,7 +3162,6 @@ function controller:updateHorde(dt)
 	hunt.update(self, dt, px, py) -- puis les espèces, qui reprennent ceux qui ont vu
 	species.update(self, dt, px, py)
 	trip.update(self, dt, px, py) -- un coureur trébuche parfois
-	self:updateSurround(px, py)
 	window_vault.update(self, dt, px, py) -- porte fermée : par la fenêtre
 
 	-- Évaluation de la chasse À CHAQUE FRAME pour tous les éveillés. Le cache
@@ -3247,7 +3185,7 @@ function controller:updateHorde(dt)
 			if not horde_ai.isPhysicalState(state) then
 				-- Au contact, être sans chemin est normal : rien à redemander.
 				local x, y = horde_ai.canonicalPlayerPos(npc)
-				local goal = z.doorGoal or z.turretTarget or z.styleGoal
+				local goal = z.doorGoal or z.turretTarget
 				npc.__dsAtContact = x ~= nil and global_mode.distanceInRange(goal and goal.x or z.goalX or px,
 					goal and goal.y or z.goalY or py, x, y, 0, config.horde.contactRange or 36) or nil
 				local retry = not npc.__dsAtContact and horde_ai.gluePathWatch(npc, now,
@@ -3957,6 +3895,7 @@ function controller:onMapLoaded()
 	-- Avant la conversion : les places des infectés en plus se cherchent sans ces portes.
 	if features.zombie then broken_doors.apply(world, mapID) end
 	if features.zombie then door_breach.apply(world, mapID) end -- celles brisées avant la sauvegarde
+	if features.zombie then dlog('portes ouvertes au joueur : ' .. open_doors.apply(world, mapID)) end
 	if not (features.zombie or features.waves or features.night) then
 		if features.minimap then
 			-- Mini-carte seule : un affichage, rien d'autre ne change sur la map.
@@ -4161,7 +4100,6 @@ function controller:teardownMode()
 	self.sleeperQueue = {}
 	self.reachable = nil
 	self.sightCursor, self.chaseCursor = 0, 0
-	self.surround, self.surroundTimer = nil, 0
 	self.lurkerNext, self.lurkerLeft, self.voiceGate = 0, 0, 0
 	self.currentWorldObj = nil
 	self.currentMapID = nil

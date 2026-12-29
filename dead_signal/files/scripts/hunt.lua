@@ -7,7 +7,7 @@
 -- règles ordinaires reprennent (controller:updateSenses, antidote_alert) et ils courent.
 -- Rien n'est créé ni déplacé. Une porte fermée ou simplement verrouillée sur leur chemin est
 -- défoncée ; celles de l'histoire les arrêtent (scripts/barricade.lua).
--- Chaque espèce approche à sa façon : config.hunt.species.
+-- Personne ne s'arrête en chemin pour guetter ; seul le pas change (config.hunt.species).
 local config = require('scripts/config')
 local antidote = require('scripts/antidote')
 local campaign = require('scripts/campaign')
@@ -18,7 +18,7 @@ local log = require('scripts/log')
 
 local hunt = {}
 
-local sqrt, cos, sin, atan2, pi = math.sqrt, math.cos, math.sin, math.atan2, math.pi
+local sqrt, cos, sin, pi = math.sqrt, math.cos, math.sin, math.pi
 
 --- La traque est-elle prévue sur cette carte ?
 function hunt.allowed(mapID)
@@ -91,7 +91,7 @@ local function atDoor(owner, z)
 end
 
 --- Une image d'un traqueur.
-local function advance(owner, state, z, m, dt, px, py, now)
+local function advance(owner, state, z, m, px, py, now)
 	local c = config.hunt
 	if not eligible(owner, z) then return drop(owner, state, z, now) end
 	local npc = z.actor
@@ -107,39 +107,11 @@ local function advance(owner, state, z, m, dt, px, py, now)
 		m.x, m.y, m.since = x, y, now
 		return
 	end
-	-- une porte entre eux : il s'y tient, sans pause ni nouveau but
+	-- une porte entre eux : il s'y tient, sans nouveau but
 	if atDoor(owner, z) then
-		species.move(z)
-		m.halted, m.t = false, style.go or 0
-		m.x, m.y, m.since, m.gx, m.gy = x, y, now, nil, nil
+		m.x, m.y, m.since = x, y, now
 		return
 	end
-	-- ceux qui gardent leurs distances s'arrêtent là, et attendent
-	if style.standoff and d <= style.standoff then
-		if z.probe then
-			z.probe = nil
-			horde_ai.glueRestNow(npc)
-		end
-		species.still(z, atan2(py - y, px - x))
-		m.x, m.y, m.since, m.refresh = x, y, now, 0
-		return
-	end
-	if style.halt then
-		m.t = m.t - dt
-		if m.t <= 0 then
-			-- pas avancé depuis la dernière pause : quelque chose l'arrête, il insiste
-			local stuck = not m.halted and m.gx and (x - m.gx) ^ 2 + (y - m.gy) ^ 2 < 8 ^ 2
-			m.halted = not m.halted and not stuck
-			m.t = m.halted and style.halt or style.go
-			if not m.halted then m.gx, m.gy = x, y end
-		end
-	end
-	if m.halted then
-		species.still(z, atan2(py - y, px - x) + sin(m.t * 4) * (style.sweep or 0))
-		m.since = now
-		return
-	end
-	species.move(z)
 	species.step(owner, z, style.step, false)
 	if now >= m.refresh or not z.probe then
 		m.refresh = now + c.refresh
@@ -189,10 +161,7 @@ local function recruit(owner, state, px, py, now)
 		if n >= size then break end
 		if (e.x - first.x) ^ 2 + (e.y - first.y) ^ 2 <= c.groupRadius ^ 2 then
 			n = n + 1
-			local style = c.species[species.kindOf(e.z)] or c.species.normal
-			-- le coureur commence par guetter
-			state.members[e.z] = { x = e.x, y = e.y, since = now, refresh = 0,
-				halted = style.haltFirst == true, t = style.haltFirst and style.halt or style.go or 0 }
+			state.members[e.z] = { x = e.x, y = e.y, since = now, refresh = 0 }
 		end
 	end
 	state.next = now + c.groupPause
@@ -217,7 +186,7 @@ local function step(owner, dt, px, py)
 		return
 	end
 	if now < c.grace then return end
-	for z, m in pairs(state.members) do advance(owner, state, z, m, dt, px, py, now) end
+	for z, m in pairs(state.members) do advance(owner, state, z, m, px, py, now) end
 	state.wait = state.wait - dt
 	if state.wait <= 0 then
 		state.wait = c.interval

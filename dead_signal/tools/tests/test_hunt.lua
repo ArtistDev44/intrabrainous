@@ -176,20 +176,21 @@ T.test('porte close qu\'il n\'ouvre pas : il renonce et ne repart pas tout de su
 	T.assertEqual(hunt.count(controller), 0)
 end)
 
-T.test('approches différentes : le coureur guette, le cracheur et le hurleur restent au loin', function()
-	reset()
-	local run, npc = add(700, 0, 'sprinter')
-	play(H.grace + 1)
-	T.assertTrue(npc.__dsStill, 'il guette avant de bondir')
-	T.assertEqual(run.probe, nil)
-	play(H.species.sprinter.halt)
-	T.assertEqual(npc.__dsStep, H.species.sprinter.step)
-	for _, kind in ipairs({ 'spitter', 'screamer' }) do
+T.test('en traque, aucune espèce ne s\'arrête pour guetter, même tout près', function()
+	for _, kind in ipairs({ 'normal', 'soldier', 'sprinter', 'tank', 'spitter', 'exploder', 'screamer', 'crawler' }) do
 		reset()
-		local z, far = add(H.species[kind].standoff - 20, 0, kind)
+		local z, npc = add(700, 0, (kind == 'soldier' or kind == 'crawler') and 'normal' or kind)
+		npc.__dsSoldier, npc.__dsMaim = kind == 'soldier' or nil, kind == 'crawler' and 'crawl' or nil
 		play(H.grace + 1)
-		T.assertTrue(far.__dsStill, kind)
-		T.assertEqual(z.probe, nil, kind)
+		for _, x in ipairs({ 700, 350, 280, 140, 70 }) do
+			npc.x = x
+			for _ = 1, 40 do
+				play(0.1)
+				T.assertEqual(npc.__dsStill, nil, kind .. ' à ' .. x)
+				T.assertTrue(z.probe ~= nil, kind .. ' à ' .. x .. ' : en marche')
+			end
+		end
+		T.assertEqual(npc.__dsStep, H.species[kind] and H.species[kind].step, kind)
 	end
 end)
 
@@ -204,108 +205,80 @@ end)
 
 -- --- Les espèces en chasse -----------------------------------------------------
 
-T.test('classiques : au pas lent, de deux côtés différents', function()
-	reset()
-	local a, na = add(600, 0)
-	local b = add(600, 10)
-	chase(a) chase(b)
-	play(0.5)
-	T.assertEqual(na.__dsStep, S.normal.step)
-	T.assertTrue(a.styleGoal.y * b.styleGoal.y < 0, 'ils encerclent')
+T.test('en chasse, chaque espèce a son pas ; aucune ne s\'arrête ni ne vise à côté', function()
+	local steps = { normal = S.normal.step, soldier = S.soldier.step, tank = S.tank.step,
+		exploder = S.exploder.step }
+	for _, kind in ipairs({ 'normal', 'soldier', 'sprinter', 'tank', 'spitter', 'exploder', 'screamer', 'crawler' }) do
+		reset()
+		local z, npc = add(600, 0, (kind == 'soldier' or kind == 'crawler') and 'normal' or kind)
+		npc.__dsSoldier, npc.__dsMaim = kind == 'soldier' or nil, kind == 'crawler' and 'crawl' or nil
+		chase(z)
+		chase(add(560, 10, 'tank')) -- ni à la suite d'un tank, ni derrière un autre
+		for _, x in ipairs({ 600, 400, 300, 200, 120, 60 }) do
+			npc.x = x
+			for _ = 1, 30 do
+				play(0.1)
+				T.assertEqual(npc.__dsStill, nil, kind .. ' à ' .. x)
+				T.assertFalse(controller:isZombieBusy(z), kind .. ' à ' .. x)
+				T.assertEqual(z.styleGoal, nil, kind .. ' à ' .. x)
+			end
+			if x == 600 and kind ~= 'crawler' then T.assertEqual(npc.__dsStep, steps[kind], kind) end
+		end
+	end
+	T.assertTrue(species.stubborn({ category = 'tank' }) > 1 and species.stubborn({ category = 'normal' }) == 1)
 end)
 
-T.test('classique derrière un tank : il s\'engouffre à sa suite ; le tank va tout droit', function()
+T.test('touché, ou le joueur tout près : le classique fonce ; le tank garde son pas', function()
 	reset()
-	local tank = chase(add(400, 0, 'tank'))
-	local z = chase(add(520, 0))
-	play(0.5)
-	T.assertEqual(tank.styleGoal, nil)
-	T.assertTrue(tank.directUntil > controller.gameTime)
-	T.assertEqual(z.styleGoal.x, 400)
-	T.assertTrue(species.stubborn(tank) > 1 and species.stubborn(z) == 1)
-end)
-
-T.test('soldat : avance puis s\'arrête pour écouter', function()
-	reset()
-	local z, npc = add(500, 0)
-	npc.__dsSoldier = true
-	chase(z)
-	play(S.soldier.advance + 0.4)
-	T.assertTrue(npc.__dsStill)
-	T.assertTrue(controller:isZombieBusy(z))
-	play(S.soldier.listen)
-	T.assertEqual(npc.__dsStill, nil)
-end)
-
-T.test('coureur : guette immobile puis charge de biais ; au contact, plus de ruse', function()
-	reset()
-	local z, npc = add(400, 0, 'sprinter')
+	local z, npc = add(400, 0)
+	local _, tank = chase(add(400, 60, 'tank')), controller.zombies[2].actor
 	chase(z)
 	play(0.3)
-	T.assertTrue(npc.__dsStill)
-	play(S.sprinter.lurk)
-	T.assertEqual(npc.__dsStill, nil)
-	T.assertEqual(npc.__dsStep, S.sprinter.burst)
-	T.assertTrue(math.abs(z.styleGoal.y) > 50)
-	npc.x = S.contact - 10
-	play(0.3)
-	T.assertEqual(npc.__dsStill, nil)
-	T.assertEqual(z.styleGoal, nil)
-end)
-
-T.test('touché pendant qu\'il guette : il fonce', function()
-	reset()
-	local z, npc = add(400, 0, 'sprinter')
-	chase(z)
-	play(0.3)
-	npc.health = 60
+	T.assertEqual(npc.__dsStep, S.normal.step)
+	npc.health, tank.health = 60, 60
 	play(0.2)
-	T.assertEqual(npc.__dsStill, nil)
+	T.assertEqual(npc.__dsStep, nil)
+	T.assertEqual(tank.__dsStep, S.tank.step)
+	play(S.hitRush + 0.2)
+	T.assertEqual(npc.__dsStep, S.normal.step)
+	npc.x = S.contact - 10
+	play(0.2)
 	T.assertEqual(npc.__dsStep, nil)
 end)
 
-T.test('cracheur : recule quand on approche, se décale à bonne distance', function()
+T.test('explosif : au pas, puis il se jette', function()
 	reset()
-	local z = chase(add(100, 0, 'spitter'))
-	play(0.3)
-	T.assertTrue(z.styleGoal.x > 100, 'il s\'éloigne')
-	z.actor.x = 260
-	play(0.5)
-	T.assertTrue(math.abs(z.styleGoal.y) > 30, 'il se replace de côté')
-end)
-
-T.test('explosif : au pas derrière les autres, puis se jette', function()
-	reset()
-	local lead = chase(add(360, 40))
 	local z, npc = add(450, 40, 'exploder')
 	chase(z)
 	play(0.3)
 	T.assertEqual(npc.__dsStep, S.exploder.step)
-	T.assertEqual(z.styleGoal.x, lead.actor.x)
 	npc.x = 150
 	play(0.3)
 	T.assertEqual(npc.__dsStep, S.exploder.burst)
-	T.assertEqual(z.styleGoal, nil)
 end)
 
-T.test('hurleur : il fuit celui qui vient sur lui', function()
-	reset()
-	local z = chase(add(120, 0, 'screamer'))
-	play(0.3)
-	T.assertTrue(z.styleGoal.x > 120)
-end)
-
-T.test('rampant : à plat à l\'affût, puis il se jette', function()
+T.test('rampant : il se traîne par à-coups, sans jamais attendre', function()
 	reset()
 	local z, npc = add(300, 0)
 	npc.__dsMaim = 'crawl'
 	chase(z)
-	play(0.3)
-	T.assertTrue(npc.__dsStill)
-	npc.x = S.crawler.near - 5
-	play(0.3)
+	local fast = 0
+	for _ = 1, 74 do -- deux cycles
+		play(0.1)
+		if npc.__dsStep == S.crawler.burst then fast = fast + 0.1 end
+	end
+	T.assertTrue(math.abs(fast - 2 * S.crawler.pounce) < 0.4, 'à-coups : ' .. fast)
+end)
+
+T.test('soldat qui a perdu le joueur : il fouille autour, sans pause', function()
+	reset()
+	local z, npc = add(500, 0)
+	npc.__dsSoldier = true
+	chase(z)
+	z.sees, z.goalX, z.goalY = false, 500, 0
+	play(0.5)
+	T.assertTrue(math.abs(math.sqrt((z.goalX - 500) ^ 2 + z.goalY ^ 2) - S.soldier.searchRadius) < 1)
 	T.assertEqual(npc.__dsStill, nil)
-	T.assertEqual(npc.__dsStep, S.crawler.burst)
 end)
 
 T.test('boss et module coupé : rien ne change ; hors mode zombie, tout est rendu', function()
@@ -315,15 +288,14 @@ T.test('boss et module coupé : rien ne change ; hors mode zombie, tout est rend
 	chase(z)
 	play(1)
 	T.assertEqual(npc.__dsStep, nil)
-	T.assertEqual(z.directUntil, nil)
-	local run, other = add(400, 50, 'sprinter')
-	chase(run)
+	local walker, other = add(400, 50)
+	chase(walker)
 	play(0.3)
-	T.assertTrue(other.__dsStill)
+	T.assertEqual(other.__dsStep, S.normal.step)
 	controller.features = {}
 	play(0.1)
-	T.assertEqual(other.__dsStill, nil)
-	T.assertEqual(run.style, nil)
+	T.assertEqual(other.__dsStep, nil)
+	T.assertEqual(walker.style, nil)
 end)
 
 os.exit(T.run() and 0 or 1)

@@ -202,6 +202,7 @@ local function wrapDraw(npc, st)
 			end
 			local pose = name and sheet[name]
 			if pose then
+				zombie_anim.settle(anim)
 				n = n + 1
 				local s = saved[n] or {}
 				saved[n] = s

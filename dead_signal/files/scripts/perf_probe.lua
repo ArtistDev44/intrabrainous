@@ -12,7 +12,7 @@ local MODULES = { 'zombie_anim', 'shove', 'feast', 'maim', 'downed', 'fake_dead'
 	'fungal_nests', 'pace', 'gasmask', 'zone_mood', 'feedback', 'audio_director', 'turrets',
 	'floors', 'door_breach', 'minimap', 'zombie_talk', 'far_sleep', 'elders', 'hunt', 'species', 'stall_guard', 'bite' }
 local METHODS = { 'updateContactDistance', 'updateHorde', 'updateSight', 'updateSenses',
-	'updateTracking', 'updateSurround', 'updateZombieMelee', 'updateZombieLooks',
+	'updateTracking', 'updateZombieMelee', 'updateZombieLooks',
 	'updateStuckZombies', 'updateZombieEffects', 'updateBarricades' }
 
 local state
