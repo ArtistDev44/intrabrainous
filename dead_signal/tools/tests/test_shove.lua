@@ -10,6 +10,7 @@ package.loaded['scripts/bonus_window'] = { canOpen = function() return true end 
 package.loaded['scripts/horde_ai'] = {
 	stateID = function(npc) return npc.id end,
 	isPhysicalState = function(id) return id == 'goon_tripped' end,
+	isStunned = function() return false end,
 }
 local drops = {}
 local downed = {

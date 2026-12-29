@@ -12,7 +12,7 @@ local log = require('scripts/log')
 
 local front = {}
 
-front.OFFSET = 30 -- visière + 20, diode + 20,5
+front.OFFSET = 30 -- la visière est à + 20
 
 local raised -- { renderer, previous }
 local failed = false

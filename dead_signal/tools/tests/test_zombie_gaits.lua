@@ -7,7 +7,7 @@ local function flat(p)
 	return p and table.concat({ p.left[1], p.left[2], p.right[1], p.right[2], p.du, p.dv, p.body[1], p.body[2] }, ',')
 end
 
-assert(gaits.nameOf('ds_zombie_tank_f2') == 'tank' and gaits.nameOf('ds_zombie_boss_goule') == 'boss_goule')
+assert(gaits.nameOf('ds_zombie_tank_f2') == 'tank' and gaits.nameOf('ds_zombie_boss_ecorche') == 'boss_ecorche')
 assert(gaits.pose('normal', 'pose_gait', 1, 5.5) == nil, 'le classique garde les images du peintre')
 assert(gaits.pose('tank', 'pose_tell', 1, 5.5) == nil, 'les annonces des spéciaux sont inchangées')
 

@@ -144,7 +144,7 @@ T.test('largage : deux boîtes du jeu, côte à côte, rien de donné à distanc
 	start(10, 2)
 	supply()
 	T.assertEqual(onGround(PISTOL), 36)
-	T.assertEqual(onGround(SHOTGUN), 6)
+	T.assertEqual(onGround(SHOTGUN), 8)
 	T.assertTrue(boxes[1].placed and boxes[2].placed)
 	T.assertTrue(math.abs(boxes[1].x - boxes[2].x) >= 8, 'les deux se voient')
 	run(3)
@@ -157,11 +157,11 @@ T.test('en passant dessus : chaque cartouche donnée une seule fois', function()
 	supply()
 	px = 100
 	run(3)
-	T.assertEqual(player:getAmmo(PISTOL), 34)
-	T.assertEqual(player:getAmmo(SHOTGUN), 8)
+	T.assertEqual(player:getAmmo(PISTOL), 46)
+	T.assertEqual(player:getAmmo(SHOTGUN), 10)
 	T.assertEqual(onGround(PISTOL) + onGround(SHOTGUN), 0)
 	T.assertEqual(controller.drops:count(), 0)
-	T.assertEqual(controller.economy:getReserve(PISTOL), 34, 'le HUD suit la réserve réelle')
+	T.assertEqual(controller.economy:getReserve(PISTOL), 46, 'le HUD suit la réserve réelle')
 	T.assertTrue(#sounds > 0, 'bruit de ramassage')
 end)
 
@@ -180,12 +180,12 @@ T.test('jeu et mod dans la même image, dans les deux ordres : total inchangé',
 				controller:update(0.1)
 				if not gameFirst then grab() end
 				T.assertEqual(player:getAmmo(PISTOL) + onGround(PISTOL), before, 'réserve ' .. reserve)
-				T.assertEqual(player:getAmmo(SHOTGUN) + onGround(SHOTGUN), 28)
+				T.assertEqual(player:getAmmo(SHOTGUN) + onGround(SHOTGUN), 30)
 				T.assertTrue(player:getAmmo(PISTOL) <= AMMO.reserveCap and player:getAmmo(SHOTGUN) <= 25)
 			end
 			T.assertEqual(player:getAmmo(PISTOL), math.min(AMMO.reserveCap, before))
-			T.assertEqual(player:getAmmo(SHOTGUN), 25, 'le fusil prend 3 cartouches sur 6')
-			T.assertEqual(onGround(SHOTGUN), 3, 'le reste attend dans la boîte')
+			T.assertEqual(player:getAmmo(SHOTGUN), 25, 'le fusil prend 3 cartouches sur 8')
+			T.assertEqual(onGround(SHOTGUN), 5, 'le reste attend dans la boîte')
 		end
 	end
 end)
@@ -194,10 +194,10 @@ T.test('touche d interaction du jeu à distance : le mod ne redonne rien', funct
 	start(10, 2)
 	supply()
 	boxes[1]:pickUp(player)
-	T.assertEqual(player:getAmmo(PISTOL), 34)
+	T.assertEqual(player:getAmmo(PISTOL), 46)
 	px = 100
 	run(2)
-	T.assertEqual(player:getAmmo(PISTOL), 34)
+	T.assertEqual(player:getAmmo(PISTOL), 46)
 	T.assertEqual(controller.drops:count(), 0)
 end)
 
@@ -212,9 +212,9 @@ T.test('réserve pleine : la boîte reste, le joueur est prévenu une seule fois
 	T.assertEqual(warned, 1)
 	T.assertEqual(onGround(PISTOL), 36)
 	T.assertEqual(player:getAmmo(PISTOL), AMMO.reserveCap)
-	player:removeAmmo(PISTOL, 30)
+	player:removeAmmo(PISTOL, 40)
 	run(2)
-	T.assertEqual(player:getAmmo(PISTOL), AMMO.reserveCap - 30 + 36, 'prise dès qu il y a de la place')
+	T.assertEqual(player:getAmmo(PISTOL), AMMO.reserveCap - 40 + 36, 'prise dès qu il y a de la place')
 end)
 
 -- Le modèle du mod n'est relu qu'une fois par seconde : entre deux, il peut croire
@@ -225,7 +225,7 @@ T.test('modèle en retard ou ramassage du jeu en panne : la boîte garde ses mun
 	controller.economy.reserves[PISTOL], controller.economy.reserves[SHOTGUN] = 0, 0
 	px = 100
 	controller:update(0.1)
-	T.assertEqual(onGround(PISTOL) + onGround(SHOTGUN), 30)
+	T.assertEqual(onGround(PISTOL) + onGround(SHOTGUN), 44)
 	T.assertEqual(controller.drops:count(), 2, 'lots toujours suivis')
 	T.assertEqual(controller.economy:getReserve(PISTOL), 0, 'le modèle n invente rien')
 	start(10, 2)
@@ -266,7 +266,7 @@ T.test('lot d un zombie à côté d une boîte : les deux comptent, sans mélang
 	T.assertEqual(controller.drops:count(), 3)
 	px = 100
 	run(2)
-	T.assertEqual(player:getAmmo(PISTOL), 29)
+	T.assertEqual(player:getAmmo(PISTOL), 41)
 end)
 
 T.test('pose impossible : la boîte à moitié créée part, le lot reste ramassable une fois', function()
@@ -277,8 +277,8 @@ T.test('pose impossible : la boîte à moitié créée part, le lot reste ramass
 	T.assertFalse(boxes[2]._isValid)
 	px = 100
 	run(2)
-	T.assertEqual(player:getAmmo(PISTOL), 34)
-	T.assertEqual(player:getAmmo(SHOTGUN), 8)
+	T.assertEqual(player:getAmmo(PISTOL), 46)
+	T.assertEqual(player:getAmmo(SHOTGUN), 10)
 	T.assertEqual(controller.drops:count(), 0)
 end)
 

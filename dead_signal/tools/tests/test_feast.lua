@@ -52,6 +52,20 @@ T.test('début de partie : 1 à 4 mangeurs par corps, loin du joueur, une seule 
 	T.assertEqual(#o.zombies, 6)
 end)
 
+T.test('le joueur a avancé pendant la mise en place : rien n apparaît sous ses yeux', function()
+	local bodies = feast.bodies
+	local o = owner(config.mapID, { body(600, 0), body(1500, 0) })
+	feast.bodies = function(...)
+		local list = bodies(...)
+		function o:getPlayerPos() return 500, 0 end -- le calcul a duré : il est à 100 px du premier corps
+		return list
+	end
+	run(o, 3)
+	feast.bodies = bodies
+	T.assertTrue(#o.zombies > 0)
+	for _, z in ipairs(o.zombies) do T.assertEqual(z.meal.x, 1500) end
+end)
+
 T.test('rien sur une autre carte ni sur une partie reprise', function()
 	local other = owner('autre', { body(600, 0) })
 	run(other, 3)

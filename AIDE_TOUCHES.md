@@ -15,6 +15,8 @@ Les lettres ci-dessous sont celles d'un clavier **AZERTY** avec les réglages d'
 | Action | Clavier / souris | Manette |
 |---|---|---|
 | Morsure : marteler pour se dégager | C (corps à corps) | X |
+| Zombie à terre : coup de crosse (deux pour le tuer) | C (corps à corps) | X |
+| Zombie à terre : achever au pied | E (interagir) | selon vos réglages |
 | Viser, y compris un corps qui se relève | clic droit | selon vos réglages |
 | Tirer (arbalète comprise) | clic gauche | selon vos réglages |
 | Recharger | R | selon vos réglages |
@@ -22,6 +24,15 @@ Les lettres ci-dessous sont celles d'un clavier **AZERTY** avec les réglages d'
 | Porte fermée : clouer une planche | E (interagir) | selon vos réglages |
 | Lunettes de vision nocturne | Tab | selon vos réglages |
 | Katana (avec le mod Katana) | troisième arme (touche 3) | selon vos réglages |
+
+### SOURDINE et début guidé
+
+| Action | Clavier / souris | Manette |
+|---|---|---|
+| Steve : marquer une cible (trois au plus) | viser l'infecté | viser l'infecté |
+| Steve : abattre les cibles marquées | K | Retour / Select, s'il y a une marque |
+| Steve : retirer les marques | I | — |
+| Passer le début guidé (Ravitaillement éloigné) | Retour arrière | Select |
 
 ### Plans (clavier seulement)
 
@@ -42,7 +53,7 @@ où ouvre le choix, T à nouveau la pose.
 |---|---|---|
 | Ouvrir le choix ; puis poser, tourner la tourelle voisine, fermer l'établi | T | croix haut |
 | Choix ouvert : modèle ou article suivant | Y | croix gauche ou droite |
-| Choix ouvert : acheter, améliorer, réparer | U | A |
+| Choix ouvert : acheter, améliorer, recharger, réparer | U | A |
 | Barrière, poste de ravitaillement, émetteur (invite affichée) | U | A |
 | Fermer le choix | Échap (ou s'éloigner) | B |
 

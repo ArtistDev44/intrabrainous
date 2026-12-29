@@ -143,12 +143,12 @@ T.test('une texture remplie par allure, celles que le jeu dessinera', function()
 	spritesheetParser:parse('textures/spritesheets/bs_actor_animations', nil, nil, 'linear', 'nearest')
 	images = {}
 	T.assertTrue(zt.registerSprites())
-	T.assertEqual(#variations, 14)
-	T.assertEqual(#images, 14, 'une seule texture par allure')
 	local looks = {}
-	for _, list in ipairs({ painter.VARIANTS, painter.BOSSES }) do
+	for _, list in ipairs({ painter.VARIANTS, painter.BOSSES, painter.FUNGUS_SHEETS, { painter.ELDER } }) do
 		for _, name in ipairs(list) do looks[#looks + 1] = name end
 	end
+	T.assertEqual(#variations, #looks)
+	T.assertEqual(#images, #looks, 'une seule texture par allure')
 	for _, category in ipairs(looks) do
 		local path = MOD .. 'textures/zombies/ds_zombie_' .. category .. '.png'
 		local texture = cache.getImage(path)
@@ -161,7 +161,7 @@ T.test('une texture remplie par allure, celles que le jeu dessinera', function()
 			T.assertEqual(quad.texture, texture, frame.name)
 		end
 	end
-	T.assertEqual(#images, 14, 'le jeu n\'en a pas rechargé une copie')
+	T.assertEqual(#images, #looks, 'le jeu n\'en a pas rechargé une copie')
 end)
 
 T.test('images source lues aux places de la planche du jeu', function()

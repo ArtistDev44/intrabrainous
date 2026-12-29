@@ -28,6 +28,7 @@ local view_cull = require('scripts/view_cull')
 local log = require('scripts/log')
 local zombie_anim = require('scripts/zombie_anim')
 local settings = require('scripts/settings')
+local near_zombies = require('scripts/near_zombies')
 
 local floor, max, random = math.floor, math.max, math.random
 
@@ -534,7 +535,7 @@ function maim.update(owner, dt)
 	end
 	clock = clock + dt
 	if next(limbs) or next(sprays) then attachRender() end
-	for _, z in ipairs(owner.zombies or {}) do
+	for _, z in ipairs(near_zombies.list(owner)) do
 		local npc = z.actor
 		if npc then
 			local ok, err = pcall(visit, owner, z, npc, dt)

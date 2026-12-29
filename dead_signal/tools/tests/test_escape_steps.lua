@@ -9,6 +9,10 @@ local escape_time = require('scripts/escape_time')
 local escape_hud = require('scripts/escape_hud')
 
 local STEPS = config.escape.steps
+-- Étapes à l'écart du trajet (midway = false) ; l'étape à mi-parcours et la route sont
+-- dans test_breakthrough.lua.
+STEPS.midway, STEPS.min, STEPS.max, STEPS.kinds = false, 1, 2, { 'power', 'key' }
+config.escape.route.enabled = false
 local CHAR = { ['.'] = 0, ['#'] = 2, ['+'] = 3, ['~'] = 5 }
 
 local function with(base, changes) return setmetatable(changes or {}, { __index = base }) end

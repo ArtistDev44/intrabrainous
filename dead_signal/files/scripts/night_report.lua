@@ -73,7 +73,7 @@ local function sample(night)
 end
 
 local function bossName(id)
-	local def = boss_data.byID[id]
+	local def = boss_data.byID[boss_data.resolve(id)]
 	return def and tr('ds_boss_' .. def.id .. '_name', def.name.en) or tostring(id)
 end
 

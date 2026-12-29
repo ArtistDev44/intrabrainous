@@ -64,8 +64,7 @@ CATEGORIES = ('normal', 'sprinter', 'tank', 'spitter',
               'exploder', 'screamer')          # crawler : pas de planche
 FUNGUS_SHEETS = tuple(f'{c}_f{n}' for n in (2, 3) for c in
                       ('normal', 'sprinter', 'tank', 'spitter', 'exploder', 'screamer', 'soldier'))
-BOSSES = tuple('boss_' + n for n in ('boucher', 'couveuse', 'sonneur', 'blinde',
-                                     'ecorche', 'goule', 'brumeux'))
+BOSSES = tuple('boss_' + n for n in ('couveuse', 'blinde', 'ecorche'))
 
 
 # ---------------------------------------------------------------------------

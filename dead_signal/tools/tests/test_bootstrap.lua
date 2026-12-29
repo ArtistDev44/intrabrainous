@@ -121,7 +121,7 @@ T.test('boot sans mutator : map + huit déclarations, aucun require runtime', fu
 	T.assertFalse(api.isFeatureActive('debug'), 'décoché par défaut')
 	T.assertEqual(f.mutators.rising.display, 'Rising Dead')
 	T.assertFalse(api.isFeatureActive('rising'))
-	T.assertEqual(f.mutators.escape.display, 'Escape')
+	T.assertEqual(f.mutators.escape.display, 'Breakthrough')
 	T.assertEqual(f.mutators.escape.requirements, nil)
 	T.assertFalse(api.isFeatureActive('escape'))
 	T.assertEqual(f.mutators.night.display, 'Night vision')

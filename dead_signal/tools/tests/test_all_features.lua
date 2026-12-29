@@ -166,7 +166,7 @@ local function start(features)
 	darkness.setStatic = function(level) env.static = level end
 	darkness.inCutscene = function() return false end
 	hud.message = function(text) env.messages[#env.messages + 1] = text end
-	hud.waveMessage, hud.gameOver, hud.battery, hud.ammoAlert = function() end, function() end, function() end, function() end
+	hud.waveMessage, hud.gameOver, hud.ammoAlert = function() end, function() end, function() end
 	hud.infection = function(view) env.view = view end
 	hud.restoreOverlay = function() end
 	controller.getPlayerPos = function() return player.x, player.y end
@@ -305,7 +305,7 @@ local function escapeSteps(rising)
 	local escaped = 0
 	controller.onEscaped = function() escaped = escaped + 1 end
 	controller.exitArrow = nil
-	controller.rng = function() return 0.99 end -- deux étapes
+	controller.rng = function() return 0.99 end -- le point chaud est tiré
 	controller.escape = escape.new(config.escape, config.waves, controller.rng)
 	for _ = 1, 60 do step(0.1) end
 	local run = controller.escape
@@ -320,17 +320,16 @@ local function escapeSteps(rising)
 	end
 	escape.findExit = findExit
 	T.assertEqual(errors(), '')
-	T.assertEqual(#order, 2)
-	T.assertTrue(order[1] ~= order[2], 'jamais deux fois la même')
-	T.assertEqual(escaped, 1, 'sortie validée après les étapes')
+	T.assertEqual(table.concat(order, ','), 'power', 'une étape au plus : le courant à mi-parcours')
+	T.assertEqual(escaped, 1, 'sortie validée après l étape')
 	T.assertTrue(env.noises > 0, 'le courant fait du bruit')
 	T.assertEqual(env.popups, 0, 'pas de bonus sans Vagues')
 	pcall(controller.teardownMode, controller)
 	T.assertEqual(errors(), '')
 	T.assertEqual(player.slowdown, 1)
 end
-T.test('Fuite en étapes avec Infection : horde, étapes, sortie, réussite', function() escapeSteps(false) end)
-T.test('Fuite en étapes, Infection et Morts qui se relèvent', function() escapeSteps(true) end)
+T.test('Percée avec Infection : horde, point chaud, sortie, réussite', function() escapeSteps(false) end)
+T.test('Percée, Infection et Morts qui se relèvent', function() escapeSteps(true) end)
 
 T.run()
 os.exit(T.failCount == 0 and 0 or 1)

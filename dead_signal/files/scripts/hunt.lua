@@ -5,7 +5,8 @@
 -- Ils vont au pas, par le chemin du jeu (controller:investigate), vers une position
 -- approximative rafraîchie, par petits groupes plafonnés. Dès qu'ils voient le joueur, les
 -- règles ordinaires reprennent (controller:updateSenses, antidote_alert) et ils courent.
--- Rien n'est créé ni déplacé. Une porte verrouillée les arrête (scripts/barricade.lua).
+-- Rien n'est créé ni déplacé. Une porte fermée ou simplement verrouillée sur leur chemin est
+-- défoncée ; celles de l'histoire les arrêtent (scripts/barricade.lua).
 -- Chaque espèce approche à sa façon : config.hunt.species.
 local config = require('scripts/config')
 local antidote = require('scripts/antidote')
@@ -69,15 +70,24 @@ local function releaseAll(owner, now)
 	for z in pairs(state.members) do drop(owner, state, z, now) end
 end
 
---- Une position approximative du joueur, praticable.
-local function guess(owner, px, py, fuzz)
+--- Une position approximative du joueur, praticable et de son côté des murs : un point de
+-- l'autre côté ferait revenir l'infecté sur ses pas.
+local function guess(owner, npc, px, py, fuzz)
 	local rng = owner.rng or math.random
-	for _ = 1, 4 do
+	local player = getPlayerActor and getPlayerActor() or nil
+	for _ = 1, 6 do
 		local a, r = rng() * 2 * pi, fuzz * (0.5 + rng() * 0.5)
 		local x, y = px + cos(a) * r, py + sin(a) * r
-		if species.walkable(x, y) then return x, y end
+		if species.walkable(x, y)
+			and horde_ai.glueClearLine(npc, px, py, x, y, player) ~= false then return x, y end
 	end
 	return px, py
+end
+
+--- Une porte l'occupe : il y va, il la frappe, ou il s'engouffre.
+local function atDoor(owner, z)
+	return z.doorGoal ~= nil or z.lurch ~= nil
+		or (owner.barricade ~= nil and owner.barricade:isHolding(z.actor))
 end
 
 --- Une image d'un traqueur.
@@ -97,6 +107,13 @@ local function advance(owner, state, z, m, dt, px, py, now)
 		m.x, m.y, m.since = x, y, now
 		return
 	end
+	-- une porte entre eux : il s'y tient, sans pause ni nouveau but
+	if atDoor(owner, z) then
+		species.move(z)
+		m.halted, m.t = false, style.go or 0
+		m.x, m.y, m.since, m.gx, m.gy = x, y, now, nil, nil
+		return
+	end
 	-- ceux qui gardent leurs distances s'arrêtent là, et attendent
 	if style.standoff and d <= style.standoff then
 		if z.probe then
@@ -110,8 +127,11 @@ local function advance(owner, state, z, m, dt, px, py, now)
 	if style.halt then
 		m.t = m.t - dt
 		if m.t <= 0 then
-			m.halted = not m.halted
+			-- pas avancé depuis la dernière pause : quelque chose l'arrête, il insiste
+			local stuck = not m.halted and m.gx and (x - m.gx) ^ 2 + (y - m.gy) ^ 2 < 8 ^ 2
+			m.halted = not m.halted and not stuck
 			m.t = m.halted and style.halt or style.go
+			if not m.halted then m.gx, m.gy = x, y end
 		end
 	end
 	if m.halted then
@@ -123,9 +143,13 @@ local function advance(owner, state, z, m, dt, px, py, now)
 	species.step(owner, z, style.step, false)
 	if now >= m.refresh or not z.probe then
 		m.refresh = now + c.refresh
-		local tx, ty = guess(owner, px, py, style.fuzz or c.fuzz)
-		owner:investigate(z, tx, ty)
-		z.stalk = m
+		local fuzz = style.fuzz or c.fuzz
+		-- le point visé est encore près du joueur : il s'y tient
+		if not z.probe or (z.probe.x - px) ^ 2 + (z.probe.y - py) ^ 2 > (fuzz * 1.25) ^ 2 then
+			local tx, ty = guess(owner, npc, px, py, fuzz)
+			owner:investigate(z, tx, ty)
+			z.stalk = m
+		end
 	end
 	-- porte close, obstacle : il renonce un moment
 	if (x - m.x) ^ 2 + (y - m.y) ^ 2 > 32 ^ 2 then

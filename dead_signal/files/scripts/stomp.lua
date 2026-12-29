@@ -1,28 +1,29 @@
--- DEAD SIGNAL — écraser un zombie à terre.
+-- DEAD SIGNAL — achever au pied un zombie à terre (exécution).
 --
--- Tout près d'un zombie effondré (scripts/downed.lua), l'invite du jeu demande la touche du
--- coup au corps à corps (manette : X) : il meurt sans munition, de sa mort normale (score,
--- butin, vague), et le coup du jeu ne part pas. Un faux mort qui n'a pas bougé n'a pas
--- d'invite ; le QTE de scripts/shove.lua passe avant. Réglages : config.downed.stomp.
+-- COMME DANS LE JEU sur un ennemi assommé : tout près d'un zombie effondré
+-- (scripts/downed.lua), l'interaction du jeu propose « Achever » avec sa touche, dans son
+-- propre cadre ; le joueur se penche et l'écrase du pied. Il meurt sans munition, de sa mort
+-- normale (score, butin, vague), et ne se relève plus.
+-- La touche du corps à corps n'est pas concernée : elle donne le coup de crosse du jeu, qui
+-- blesse le zombie à terre (downed.lua, meleeHits).
+--
+-- L'option est celle du goon (actors/goon.lua : interactionList) ; scripts/pace.lua l'aiguille
+-- ici quand le zombie est à terre. Un faux mort qui n'a pas bougé ne propose rien ; pendant le
+-- QTE (scripts/shove.lua) et la morsure non plus. Réglages : config.downed.stomp.
 local stomp = {}
 
 local config = require('scripts/config')
 local log = require('scripts/log')
-local zombie_anim = require('scripts/zombie_anim')
 local downed = require('scripts/downed')
 local shove = require('scripts/shove')
 local bite = require('scripts/bite')
 
-stomp.INPUT_DEPTH = 8990 -- après la morsure (9000) et le QTE (9010), avant le jeu
-
-local owned, handler
-local target         -- le zombie que l'invite désigne
-local prompt, anchor -- l'élément du jeu et le point du monde qu'il suit
-local wait = 0       -- s avant le prochain coup
+local owned
+local offered = setmetatable({}, { __mode = 'k' }) -- [npc] = vrai : le jeu peut le proposer
 local finishing      -- le zombie que le geste du jeu achève
 
 local function cfg() return config.downed.stomp end
-local function dlog(msg) log.write('[écraser] ' .. tostring(msg)) end
+local function dlog(msg) log.write('[achever] ' .. tostring(msg)) end
 
 local function try(object, method, ...)
 	if not object or type(object[method]) ~= 'function' then return nil end
@@ -42,62 +43,20 @@ local function playerNow()
 	return ok and p or nil
 end
 
+local function enabled()
+	local c = cfg()
+	return c and c.enabled and config.downed.enabled and owned ~= nil and owned.mode and true or false
+end
+
 --- À terre, vivant, et qui ne fait plus semblant ?
 local function open(npc)
 	return downed.isDown(npc) and not downed.isFeigning(npc) and not npc.carried
 end
 
---- Le joueur peut-il frapper maintenant ? Le QTE est prioritaire.
-local function able(player)
-	return owned ~= nil and player ~= nil and not owned.playerDead and not shove.getState()
-		and not bite.getState() and bite.free(owned, player) and true or false
-end
-
---- Le zombie à terre le plus proche à portée, sans mur entre les deux.
-local function nearest(player)
-	local px, py = try(player, 'getCenter')
-	if not px then return nil end
-	local best, bestX, bestY
-	local limit = cfg().range ^ 2
-	for _, z in ipairs(owned.zombies or {}) do
-		local npc = z.actor
-		if npc and open(npc) then
-			local x, y = try(npc, 'getCenter')
-			local d = x and (x - px) ^ 2 + (y - py) ^ 2
-			if d and d <= limit and zombie_anim.clearLine(px, py, x, y) then
-				best, bestX, bestY, limit = npc, x, y, d
-			end
-		end
-	end
-	return best, bestX, bestY
-end
-
--- --- L'invite -----------------------------------------------------------------
-
-local function killPrompt()
-	local element = prompt
-	if not element then return end
-	prompt, anchor = nil, nil
-	safely('invite', function()
-		if not element.isValid or element:isValid() ~= false then element:kill() end
-	end)
-end
-
-local function showPrompt(x, y)
-	if prompt and prompt.isValid and prompt:isValid() == false then prompt = nil end
-	if prompt then
-		anchor.x, anchor.y = x, y -- l'élément du jeu suit ce point du monde
-		return
-	end
-	safely('invite', function()
-		local element = gui.create('HUDKeyPrompt')
-		prompt, anchor = element, { x = x, y = y }
-		element:setCommand(keyBinding.COMMANDS.MELEE)
-		element:addDepth(playerActor.UI_PROMPTS_DEPTH)
-		game.addHUDElement(element)
-		element:setCenterObject(anchor, cfg().promptX, cfg().promptY)
-		element:setText(_T and _T('ds_stomp_prompt', 'STOMP') or 'STOMP')
-	end)
+--- Le jeu peut-il proposer « Achever » sur ce zombie à terre ? (pace.lua, à chaque examen)
+function stomp.offers(npc, player)
+	return enabled() and open(npc) and player ~= nil and not owned.playerDead and finishing == nil
+		and not shove.getState() and not bite.getState() and bite.free(owned, player) and true or false
 end
 
 -- --- Le coup ------------------------------------------------------------------
@@ -124,13 +83,15 @@ local function gesture(npc, player)
 	return false
 end
 
---- Achève ce zombie : par le geste du jeu ; à défaut, un coup fatal ordinaire. La mort est
--- dans les deux cas la mort normale du jeu et du mod.
-local function kill(npc, player)
+--- L'option est choisie : par le geste du jeu ; à défaut, un coup fatal ordinaire. La mort est
+-- dans les deux cas la mort normale du jeu et du mod. @return true s'il est achevé
+function stomp.execute(npc, player)
+	player = player or playerNow()
+	if not stomp.offers(npc, player) then return false end -- il a pu se relever entre-temps
 	npc.__dsStomped = not cfg().rises or nil -- « Morts qui se relèvent » : pas celui-là
 	if gesture(npc, player) then
 		finishing = npc
-		return
+		return true
 	end
 	impact(npc)
 	npc.__dsSureKill = true                  -- ni délai de grâce, ni second coup (downed.lua)
@@ -139,60 +100,25 @@ local function kill(npc, player)
 	npc.__dsSureKill = nil
 	-- le jeu a refusé le coup : la mort quand même
 	if downed.isDown(npc) then safely('mort', function() npc:die(player, nil, true) end) end
-end
-
---- La touche est pressée. @return true si elle est prise : le coup du jeu ne part pas
-function stomp.press()
-	local player = playerNow()
-	if not able(player) then return false end
-	local npc = nearest(player) -- relu : il a pu se relever depuis la dernière image
-	if not npc then return false end
-	if wait > 0 then return true end
-	wait = cfg().cooldown
-	target = nil
-	killPrompt()
-	kill(npc, player)
 	return true
-end
-
--- --- Touches ------------------------------------------------------------------
-
-local function isMelee(key)
-	local ok, bound = pcall(function() return keyBinding:getCommandKey(keyBinding.COMMANDS.MELEE) end)
-	if not ok or bound == nil then return key == 'c' end
-	return (tostring(bound):gsub('%-keyboard$', '')) == (tostring(key):gsub('%-keyboard$', ''))
-end
-
-local function onKey(_, key)
-	return target ~= nil and isMelee(key) and stomp.press() or false
-end
-
-local function onPad(_, a, b)
-	local button = type(a) == 'string' and a or b
-	return button == 'x' and target ~= nil and stomp.press() or false
-end
-
-local function install()
-	if handler or not inputService then return end
-	handler = {
-		INPUT_DEPTH = stomp.INPUT_DEPTH,
-		handleKeyPress = onKey,
-		handleKeyRelease = function() return false end,
-		handleMouseClick = onKey,
-		handleMouseWheel = function() return false end,
-		onJoyPress = onPad,
-	}
-	safely('touches', function() inputService:addHandler(handler, stomp.INPUT_DEPTH) end)
 end
 
 -- --- Cycle de vie -------------------------------------------------------------
 
-local function step(owner, dt)
-	local c = cfg()
-	if not (c and c.enabled and config.downed.enabled and owner.mode) then return stomp.reset() end
+--- Range ce corps parmi ce avec quoi le jeu laisse interagir, ou l'en retire.
+local function offer(npc, on)
+	if (offered[npc] or false) == on then return end
+	offered[npc] = on or nil
+	-- mort ou assommé : le jeu a déjà réglé son corps
+	if not on and (npc.dead or npc.IN_DEATH_QUEUE or npc.unconscious == true or npc._isValid == false) then
+		return
+	end
+	try(npc, 'updateBodyInteractionState', on)
+end
+
+local function step(owner)
 	owned = owner
-	install()
-	wait = math.max(0, wait - (dt or 0))
+	if not enabled() then return stomp.reset() end
 	local player = playerNow()
 	if finishing then
 		if finishing.dead or finishing.IN_DEATH_QUEUE then
@@ -203,30 +129,26 @@ local function step(owner, dt)
 			finishing = nil
 		end
 	end
-	local npc, x, y
-	if able(player) then npc, x, y = nearest(player) end
-	target = npc
-	if c.prompt and npc and wait <= 0 then showPrompt(x, y) else killPrompt() end
-end
-
---- Une image de jeu, après downed.update.
-function stomp.update(owner, dt)
-	local ok, err = pcall(step, owner, dt)
-	if not ok then
-		dlog('erreur : ' .. tostring(err))
-		target = nil
-		killPrompt()
+	for _, z in ipairs(owner.zombies or {}) do
+		local npc = z.actor
+		if npc and npc.__dsDown and open(npc) then offer(npc, true) end
+	end
+	for npc in pairs(offered) do
+		if not open(npc) then offer(npc, false) end -- relevé, mort ou emporté
 	end
 end
 
---- Partie démontée : plus d'invite ni de touche.
-function stomp.reset()
-	killPrompt()
-	if handler then safely('touches', function() inputService:removeHandler(handler) end) end
-	handler, owned, target, wait, finishing = nil, nil, nil, 0, nil
+--- Une image de jeu, après downed.update.
+function stomp.update(owner)
+	local ok, err = pcall(step, owner)
+	if not ok then dlog('erreur : ' .. tostring(err)) end
 end
 
---- Essais : le zombie désigné.
-function stomp.getTarget() return target end
+--- Partie démontée : plus rien à proposer.
+function stomp.reset()
+	for npc in pairs(offered) do offer(npc, false) end
+	offered = setmetatable({}, { __mode = 'k' })
+	owned, finishing = nil, nil
+end
 
 return stomp

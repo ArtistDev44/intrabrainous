@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Exécute le VRAI GLSL de darkness.lua, ambient_overlay.lua et ui_tint.lua, sans le jeu.
+"""Exécute le VRAI GLSL de darkness.lua, ambient_overlay.lua, ui_tint.lua et gasmask_view.lua, sans le jeu.
 
 Le code est extrait des fichiers Lua, enveloppé comme le fait LÖVE (GLSL 1.20,
 `extern`, `Image`, `effect`), compilé et rendu dans une image en mémoire par
@@ -25,6 +25,7 @@ HEADER = '''#version 120
 #define extern uniform
 #define Image sampler2D
 #define number float
+#define Texel texture2D
 #define PIXEL
 varying vec2 ds_tc;
 uniform sampler2D ds_tex;
@@ -98,6 +99,19 @@ class Offscreen:
         if not status[0]:
             raise AssertionError('edition de liens GLSL refusee')
         return program
+
+    def texture(self, rgb):
+        """Pose une image (h, w, 3 ; 0..1) sur l'unité 0 : ce que lit Texel()."""
+        data = np.ascontiguousarray(np.round(np.clip(rgb, 0, 1) * 255), dtype=np.uint8)
+        height, width = data.shape[:2]
+        raw = (ctypes.c_ubyte * data.size).from_buffer_copy(data.tobytes())
+        name = (ctypes.c_uint * 1)()
+        self.gl('glGenTextures', 1, name)
+        self.gl('glBindTexture', 0x0DE1, int(name[0]))
+        self.gl('glPixelStorei', 0x0CF5, 1)
+        for parameter in (0x2800, 0x2801):  # plus proche voisin : pas de mélange
+            self.gl('glTexParameteri', 0x0DE1, parameter, 0x2600)
+        self.gl('glTexImage2D', 0x0DE1, 0, 0x1907, width, height, 0, 0x1907, 0x1401, raw)
 
     def render(self, program, uniforms):
         """RGBA produit par effect() ; texture_coords (0,0) en haut à gauche."""
@@ -377,6 +391,91 @@ class TestCloudShader(unittest.TestCase):
         real = self.clouds(view=view)[..., 3]
         self.assertAlmostEqual(float(alpha.mean()), float(real.mean()), delta=0.03)
         self.assertAlmostEqual(float(alpha.std()), float(real.std()), delta=0.03)
+
+
+class TestNvgColours(unittest.TestCase):
+    """Lunettes (gasmask_view.lua) : vert pleine, ambre franc faible, jamais marron, pas de cercle."""
+
+    W, H = 64, 36
+    NVG = np.array([0.57, 1.0, 0.77])  # nvgColorMult du jeu
+
+    @classmethod
+    def setUpClass(cls):
+        cls.screen = Offscreen(cls.W, cls.H)
+        cls.composite = cls.screen.program(lua_block('gasmask_view', r'view\.SHADER_GLSL'))
+        cls.teinte = cls.screen.program(lua_block('gasmask_view', r'view\.TINT_GLSL'))
+        cls.tube = cls.screen.program(
+            'uniform vec4 love_ScreenSize;\n' + lua_block('gasmask_view', r'view\.TUBE_GLSL'))
+
+    def pixel(self, program, rgb, uniforms):
+        self.screen.texture(np.full((self.H, self.W, 3), rgb, dtype=np.float64))
+        return self.screen.render(program, uniforms)[self.H // 2, self.W // 2, :3].copy()
+
+    def seen(self, rgb, virage):
+        return self.pixel(self.composite, rgb, {
+            'u_tube': (1.0, virage, 0, 0), 'u_blur': (1e-6, 1e-6),
+            'u_press': (0.5, 0.5, 0, self.W / self.H)})
+
+    def glass(self, rgb, virage):
+        light = (0.62 + 0.38 * virage, 1 - 0.16 * virage, 0.68 - 0.24 * virage)  # goggleLight()
+        return self.pixel(self.teinte, rgb, {'u_light': light})
+
+    @staticmethod
+    def brown(rgb):
+        """Orange ou jaune sombre et saturé."""
+        hue, sat, value = colorsys.rgb_to_hsv(*rgb)
+        return 10 <= hue * 360 <= 65 and sat > 0.35 and 0.12 < value < 0.55
+
+    def test_vert_batterie_pleine(self):
+        for level in (0.15, 0.4, 0.8):
+            for virage in (0.0, 0.14, 0.34):
+                hue = colorsys.rgb_to_hsv(*self.seen(self.NVG * level, virage))[0] * 360
+                self.assertAlmostEqual(hue, 147, delta=8, msg=f'{level} virage {virage}')
+
+    def test_ambre_franc_batterie_faible(self):
+        for virage in (0.58, 0.82, 1.0):
+            for level in (0.25, 0.4, 0.8):
+                hue, sat, value = colorsys.rgb_to_hsv(*self.seen(self.NVG * level, virage))
+                self.assertTrue(40 <= hue * 360 <= 50 and sat > 0.9 and value > 0.6,
+                                f'{level} virage {virage} : {hue * 360:.0f} {sat:.2f} {value:.2f}')
+
+    def test_jamais_marron(self):
+        """Noir et plage visible. Entre 0,1 et 0,18 de vert, le fondu du noir à l'ambre reste
+        une ombre sombre : non compté, aucune rampe continue ne l'évite."""
+        for virage in (0.0, 0.14, 0.34, 0.58, 0.82, 1.0):
+            out = self.seen((0, 0, 0), virage)
+            self.assertEqual(float(out.max()), 0.0, 'le noir reste noir')
+            self.assertEqual(float(self.glass((0, 0, 0), virage).max()), 0.0)
+            for level in (0.02, 0.05, 0.08, 0.2, 0.25, 0.3, 0.4, 0.55, 0.7, 0.85, 1.0):
+                out = self.seen(self.NVG * level, virage)
+                self.assertFalse(self.brown(out), f'vert {level} virage {virage} : {out}')
+                out = self.glass((level,) * 3, virage)
+                self.assertFalse(self.brown(out), f'verre gris {level} virage {virage} : {out}')
+
+    def test_le_sang_reste_rouge(self):
+        for virage in (0.0, 0.34, 0.58, 1.0):
+            for see in (self.seen, self.glass):
+                r, g, b = see((0.45, 0.03, 0.03), virage)
+                self.assertTrue(r > 3 * g and r > 3 * b, f'virage {virage} : {(r, g, b)}')
+
+    def grain(self, field, virage, amount):
+        return self.screen.render(self.tube, {
+            'u_tube': (field, virage, amount, 1.0),
+            'love_ScreenSize': (self.W, self.H, 1, 1)}).copy()
+
+    def test_ni_cercle_ni_lisere(self):
+        for field in (0.3, 0.75, 1.4):  # iris qui s'ouvre, tube à bout, tube neuf
+            image = self.grain(field, 1.0, 0.46)
+            self.assertLess(float(image[..., 3].max()), 0.2, 'du grain, aucun bord opaque')
+            self.assertTrue(np.array_equal(image, self.grain(1.4, 1.0, 0.46)),
+                            'le champ ne se dessine plus')
+
+    def test_grain_sur_le_noir_jamais_marron(self):
+        for virage in (0.0, 0.34, 0.58, 1.0):
+            image = self.grain(0.75, virage, 0.46)
+            shown = (image[..., :3] * image[..., 3:4]).reshape(-1, 3)
+            self.assertGreater(float(shown.max()), 0.05, 'le grain reste')
+            self.assertFalse(any(self.brown(p) for p in np.unique(shown, axis=0)))
 
 
 class TestUiTintShader(unittest.TestCase):

@@ -147,7 +147,7 @@ T.test('coup mortel : la tête part, le cadavre est sans tête ; boss épargné'
 	T.assertEqual(npc.__dsMaim, 'head')
 	T.assertEqual(draw(anim('player_death_2_', 9)), 'pose_maim_28')
 	npc = zombie()
-	o = owner({ actor = npc, category = 'tank', boss = 'boss_boucher' })
+	o = owner({ actor = npc, category = 'tank', boss = 'boss_blinde' })
 	maim.update(o, 0.05)
 	npc:takeDamage(200, actor.DAMAGE_TYPE.EXPLOSION)
 	T.assertEqual(npc.__dsMaim, nil)

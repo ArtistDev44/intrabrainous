@@ -295,8 +295,10 @@ def check_sounds():
                           and n != 'ds_ambience')
     for n in unregistered:
         error('son joue mais non enregistre : ' + n)
+    # music/gameplay/ : musiques du jeu lui-même (audio_director.gameFileExists)
     missing_files = sorted(p for p in sound_paths
-                           if not os.path.isfile(os.path.join(FILES_DIR, p)))
+                           if not p.startswith('music/gameplay/')
+                           and not os.path.isfile(os.path.join(FILES_DIR, p)))
     for p in missing_files:
         error('fichier son declare absent : ' + p)
     if used and not unregistered and not missing_files:
@@ -328,38 +330,40 @@ def check_game_ids():
 
 
 # ---------------------------------------------------- 6. chemins config.*
+CONFIG_TOKEN_RE = re.compile(
+    r"""'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*\""""      # chaînes : ignorées
+    r"""|function\s+config\.(?P<fonction>\w+)"""
+    r"""|(?P<nom>config(?:\.\w+)+|[A-Za-z_]\w*)\s*=(?!=)"""
+    r"""|(?P<signe>[{},])""")
+
+
 def defined_config_paths():
-    """Parse config.lua (indentation par tabulations) et retourne l'ensemble
-    des chemins definis, SANS le prefixe 'config.'."""
+    """Lit config.lua et retourne l'ensemble des chemins définis, SANS le préfixe
+    'config.' : plusieurs réglages par ligne, tables imbriquées et fonctions."""
     path = os.path.join(FILES_DIR, 'scripts', 'config.lua')
     text = strip_lua_comments(read_text(path))
     defined = set()
-    stack = []  # (indentation, chemin_sans_prefixe)
-    for raw in text.split('\n'):
-        if not raw.strip():
-            continue
-        indent = len(raw) - len(raw.lstrip('\t'))
-        line = raw.strip()
-        # dépiler les tables dont l'indentation est >= la ligne courante
-        while stack and stack[-1][0] >= indent:
-            stack.pop()
-        m = re.match(r"^(config(?:\.[A-Za-z_][A-Za-z0-9_]*)*|([A-Za-z_][A-Za-z0-9_]*))\s*=\s*(.*)$", line)
-        if not m:
-            continue
-        lhs = m.group(1)
-        rhs = m.group(3)
-        if lhs.startswith('config.'):
-            full = lhs[len('config.'):]
-        elif lhs == 'config':
-            continue
-        else:
-            if not stack:
-                continue
-            full = stack[-1][1] + '.' + lhs
-        defined.add(full)
-        # ouverture de table en fin de ligne -> empiler
-        if rhs.rstrip().endswith('{'):
-            stack.append((indent, full))
+    stack, pending = [], None  # tables ouvertes ; dernier nom affecté
+    for m in CONFIG_TOKEN_RE.finditer(text):
+        if m.group('fonction'):
+            defined.add(m.group('fonction'))
+        elif m.group('nom'):
+            name, pending = m.group('nom'), None
+            if name.startswith('config.'):
+                pending = name[len('config.'):]
+            elif stack and stack[-1]:
+                pending = stack[-1] + '.' + name
+            if pending:
+                defined.add(pending)
+        elif m.group('signe') == '{':
+            stack.append(pending)
+            pending = None
+        elif m.group('signe') == '}':
+            if stack:
+                stack.pop()
+            pending = None
+        elif m.group('signe') == ',':
+            pending = None
     return defined
 
 
@@ -375,6 +379,8 @@ def check_config_refs():
         if os.path.basename(path) == 'config.lua':
             continue
         text = strip_lua_comments(read_text(path))
+        # réglage branché à l'exécution (controller.lua : config.waves.countScale = ...)
+        defined.update(re.findall(r'^\s*config\.([\w.]+)\s*=(?!=)', text, re.M))
         for m in CONFIG_REF_RE.finditer(text):
             referenced.add(m.group(1))
     missing = []

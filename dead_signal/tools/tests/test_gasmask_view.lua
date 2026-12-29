@@ -5,67 +5,31 @@ local T = require('test_harness')
 package.loaded['scripts/log'] = { write = function() end }
 local view = require('scripts/gasmask_view')
 
-local function inside(list, sublist)
-	local have = {}
-	for _, s in ipairs(list) do have[s] = true end
-	for _, s in ipairs(sublist) do T.assertTrue(have[s], 'rien ne disparaît') end
-end
-
-T.test('les fêlures s\'aggravent sans bouger et laissent le centre libre', function()
-	T.assertEqual(#view.cracks(42, 0), 0)
-	local before = {}
-	for _, d in ipairs({ 0.05, 0.25, 0.5, 0.7, 1 }) do
-		local now = view.cracks(42, d)
-		T.assertTrue(#now > #before, tostring(d))
-		inside(now, before)
+T.test('paliers du verre : intact, un par tranche de 10 %, le dernier au masque détruit', function()
+	T.assertEqual(view.level(0), 0)
+	T.assertEqual(view.level(0.01), 0)
+	T.assertEqual(view.level(0.02), 1, 'visible dès le premier coup')
+	local before = 0
+	for i = 2, 100 do
+		local now = view.level(i / 100)
+		T.assertTrue(now == before or now == before + 1, 'aucun saut à ' .. i)
 		before = now
 	end
-	for _, s in ipairs(before) do
-		T.assertTrue(view.radius(s[3], s[4]) >= view.CLEAR - 0.03)
-	end
-	local _, _, one = view.cracks(42, 0.05)
-	T.assertEqual(#one, 1, 'un seul impact d\'abord, les autres en partent')
+	T.assertEqual(view.level(0.98), view.LEVELS - 1, 'encore un masque')
+	T.assertEqual(view.level(1), view.LEVELS)
 end)
 
-T.test('à la moitié du masque il est ouvert, de plus en plus, jamais au centre', function()
-	for seed = 1, 4 do
-		T.assertEqual(#view.holes(seed, 0.4), 0)
-		local function area(d)
-			local n = 0
-			for _ in pairs(view.holeMask(seed, d)) do n = n + 1 end
-			return n
-		end
-		local half, low = area(0.5), area(0.9)
-		T.assertTrue(half > view.W * view.H * 0.02, 'brèche franche : ' .. half)
-		T.assertTrue(low > half * 1.5 and low < view.W * view.H * 0.32, tostring(low))
-		local bytes = view.glassBytes(seed, 0.5)
-		local clear = 0
-		for y = 0, view.H - 1 do
-			for x = 0, view.W - 1 do
-				if bytes:byte((y * view.W + x) * 4 + 4) == 0 then
-					clear = clear + 1
-					T.assertTrue(view.radius((x + 0.5) / view.W * 2 - 1, (y + 0.5) / view.H * 2 - 1) >= view.HOLE_CLEAR)
-				end
-			end
-		end
-		T.assertEqual(clear, half, 'image non filtrée dans le trou')
+T.test('réseaux de fissures : tous servent, droits et retournés, le même toute la partie', function()
+	local seen, n = {}, 0
+	for seed = 0, 59 do
+		local network, mirror = view.pattern(seed)
+		T.assertTrue(network >= 1 and network <= view.NETWORKS and (mirror == 1 or mirror == -1))
+		local key = network .. ':' .. mirror
+		if not seen[key] then seen[key], n = true, n + 1 end
 	end
-end)
-
-T.test('masque détruit : un grand trou béant, le centre reste jouable', function()
-	for seed = 1, 4 do
-		local function area(d)
-			local n = 0
-			for _ in pairs(view.holeMask(seed, d)) do n = n + 1 end
-			return n
-		end
-		local gone = area(1)
-		T.assertTrue(gone > area(0.95) * 1.25 and gone < view.W * view.H * 0.46, tostring(gone))
-		for k in pairs(view.holeMask(seed, 1)) do
-			local x, y = k % view.W, math.floor(k / view.W)
-			T.assertTrue(view.radius((x + 0.5) / view.W * 2 - 1, (y + 0.5) / view.H * 2 - 1) >= view.HOLE_CLEAR)
-		end
-	end
+	T.assertEqual(n, view.NETWORKS * 2)
+	T.assertEqual((view.pattern(nil)), (view.pattern(1)))
+	T.assertEqual(view.glassPath('crack', 5, 7), 'textures/visor/ds_crack_3_7.png')
 end)
 
 T.test('le verre suit le masque, le sang suit la vie, sans se mêler', function()
@@ -112,13 +76,13 @@ T.test('les soins font reculer le sang en douceur', function()
 	view.stop()
 end)
 
-T.test('le verre seul : la buée et le sang ne couvrent pas le centre, aucun contour de masque', function()
+T.test('le verre seul : le sang ne couvrent pas le centre, aucun contour de masque', function()
 	T.assertEqual(view.frameAlpha, nil)
 	T.assertEqual(view.vignetteAlpha(0.4, 0.4), 0)
 	T.assertTrue(view.vignetteAlpha(1, 1) > 200)
 	T.assertEqual(view.blur({ integrity = 0 }), 1)
 	T.assertEqual(view.blur({ integrity = 1 }), 1)
-	T.assertEqual(view.fogAlpha(0, 0, 160, 90), 0)
+	T.assertEqual(view.airAlpha(0, 0, 160, 90), 0, 'sans masque : l\'air toxique reste au bord')
 end)
 
 T.test('masque intact et pleine vie : aucun effet de vitre, ni reflet ni buée ni poussière ni éclair', function()
@@ -143,26 +107,13 @@ T.test('fêlures : éclatantes à l\'impact, puis toujours lisibles', function()
 	T.assertTrue(view.crackAlpha({ time = 3, cfg = {} }) >= 0.7)
 end)
 
-T.test('le verre brisé décale l\'image autour des impacts, jamais au centre ni sans masque', function()
-	local bytes = view.glassBytes(5, 0.45)
-	T.assertEqual(#bytes, view.W * view.H * 4)
-	local function at(x, y) local i = (y * view.W + x) * 4 return bytes:byte(i + 1), bytes:byte(i + 2) end
-	local moved, centre = 0, 0
-	for y = 0, view.H - 1, 3 do
-		for x = 0, view.W - 1, 3 do
-			local r, gr = at(x, y)
-			if r ~= 128 or gr ~= 128 then
-				moved = moved + 1
-				if view.radius((x + 0.5) / view.W * 2 - 1, (y + 0.5) / view.H * 2 - 1) < view.CLEAR then centre = centre + 1 end
-			end
-		end
-	end
-	T.assertTrue(moved > 200)
-	T.assertEqual(centre, 0)
+T.test('déformation du verre : aucune masque intact ou coupée au réglage', function()
 	T.assertEqual((view.glass({ integrity = 1 })), 0)
 	T.assertTrue(view.glass({ integrity = 0 }) > 0, 'sans masque : visière éclatée')
 	T.assertEqual((view.glass({ integrity = 0.4, cfg = { glass = 0 } })), 0)
-	T.assertTrue(view.glass({ integrity = 0.4 }) > 0)
+	local rest = view.glass({ integrity = 0.4 })
+	T.assertNear(rest, 1)
+	T.assertTrue(view.glass({ integrity = 0.4, time = 5, hitAt = 5 }) > rest, 'un sursaut au coup')
 end)
 
 T.test('aucune aberration avec un masque sain, de plus en plus ensuite', function()
@@ -186,7 +137,9 @@ g.getWidth = function() return 1920 end
 g.getHeight = function() return 1080 end
 g.getFont = function() return nil end
 g.print = function(text) texts[text] = true end
-g.newImage = function() return { setFilter = function() end } end
+g.newImage = function()
+	return { setFilter = function() end, getWidth = function() return 1280 end, getHeight = function() return 720 end }
+end
 g.newShader = function() return { send = function() calls.send = (calls.send or 0) + 1 end } end
 g.newCanvas = function() return 'mine' end
 g.setCanvas = function(target) canvasSet[#canvasSet + 1] = target or 'screen' end
@@ -226,9 +179,9 @@ T.test('l\'image passe par une toile et revient à l\'écran ; tout est rendu à
 	T.assertEqual(layers, 2)
 	local set = g.setCanvas
 	game.mainFrameBuffer:draw()
-	T.assertEqual(table.concat(canvasSet, ','), 'mrt,mine,screen')
+	T.assertEqual(table.concat(canvasSet, ','), 'mrt,mine,screen,mine,screen', 'puis la petite image qui éclaire les fissures')
 	T.assertEqual(g.setCanvas, set)
-	T.assertEqual(calls.send, 12) -- aberration (3), verre brisé (3), flou, teinte, noir relevé, pli, tube, rémanence
+	T.assertEqual(calls.send, 14) -- aberration (3), verre brisé (5), flou, teinte, noir relevé, pli, tube, rémanence
 	canvasSet = {}
 	view.set(model(1))
 	view.set({ exposure = 0, flash = 0 })
@@ -237,6 +190,309 @@ T.test('l\'image passe par une toile et revient à l\'écran ; tout est rendu à
 	view.stop()
 	T.assertEqual(game.mainFrameBuffer.draw, original)
 	T.assertEqual(layers, 0)
+end)
+
+-- --- Le préchargement -----------------------------------------------------------------
+
+-- Un module tout neuf : les shaders et images d'un essai précédent ne comptent pas.
+local function freshView(refused)
+	package.loaded['scripts/gasmask_view'], package.loaded['scripts/visor_signs'] = nil, nil
+	package.loaded['scripts/visor_spores'] = nil
+	local made = { shader = 0, image = 0, canvas = 0, data = 0, files = {} }
+	local sent, used = {}, {}
+	local fake = setmetatable({}, { __index = function() return function() end end })
+	fake.getWidth = function() return 1920 end
+	fake.getHeight = function() return 1080 end
+	fake.newQuad = function() return {} end
+	fake.newImage = function(from)
+		made.image = made.image + 1
+		if type(from) == 'string' then
+			made.files[#made.files + 1] = from
+			if made.missing and made.missing(from) then error('Could not open file ' .. from) end
+		end
+		return { setFilter = function() end, getWidth = function() return 96 end, getHeight = function() return 96 end }
+	end
+	fake.newShader = function(source)
+		made.shader = made.shader + 1
+		if refused then error('refusé par la carte') end
+		return { source = source, send = function(_, key, value) sent[key] = value end }
+	end
+	fake.newCanvas = function() made.canvas = made.canvas + 1 return 'mine' end
+	fake.setShader = function(s) if s then used[s.source] = true end end
+	love = { graphics = fake, image = { newImageData = function()
+		made.data = made.data + 1
+		return { setPixel = function() end }
+	end } }
+	game = { MAIN_FRAMEBUFFER_PRIORITY = 100, mainFrameBuffer = { draw = function() fake.setCanvas() end } }
+	priorityRenderer = { add = function() end, remove = function() end }
+	return require('scripts/gasmask_view'), require('scripts/visor_signs'), fake, made, sent, used
+end
+
+local function total(made) return made.shader + made.image + made.canvas + made.data end
+
+--- Le sang se peint sur plusieurs images : ici, on attend la fin.
+local function painted(v) repeat until v.stepRed() end
+
+--- Lunettes allumées, batterie presque vide (ambre), sans traîne (mode réduit).
+local function goggles(signs, frozen)
+	signs.battery({ view = function() return { level = 0.1, on = true } end }, 0.1, true, nil, frozen)
+end
+
+local function frame(v, g, m)
+	v.set(m)
+	v.draw(g, m)
+	game.mainFrameBuffer:draw()
+end
+
+local function worn(integrity, hidden)
+	local m = model(integrity)
+	m.hidden, m.reduced = hidden, true
+	m.spores = { stuck = { [1] = 0 }, falling = {}, clock = 1 }
+	m.signs = { time = 1, infection = 0, reduced = true, hit = 0, hitAngle = 0,
+		marks = { { kind = 'hand', angle = 0, born = 0, life = 10, flip = 1 } } }
+	return m
+end
+
+T.test('préchargé en cinématique : au premier dessin visible, rien ne se compile ni ne se cuit', function()
+	for _, integrity in ipairs({ 1, 0.7, 0.3, 0 }) do
+		local v, signs, g, made, sent, used = freshView()
+		goggles(signs, false)
+		goggles(signs, true)
+		v.set(worn(integrity, true))
+		v.attach()
+		T.assertEqual(made.shader, 3, 'teinte, tube, composition')
+		T.assertEqual(made.canvas, 1)
+		local before = total(made)
+		T.assertEqual(next(used), nil, 'rien ne se dessine au préchargement')
+		goggles(signs, false)
+		frame(v, g, worn(integrity, false))
+		-- la petite image de la scène, elle, naît avec la première image du verre brisé
+		T.assertEqual(total(made), before + (integrity < 1 and 1 or 0), 'masque à ' .. integrity)
+		T.assertTrue(used[v.TINT_GLSL] and used[v.TUBE_GLSL] and used[v.SHADER_GLSL], 'les trois shaders servent')
+		-- la colorimétrie de la première image est déjà celle de la batterie (ambre)
+		local _, tint = signs.tube()
+		T.assertTrue(tint > 0.5)
+		T.assertNear(sent.u_light[1], 0.62 + 0.38 * tint)
+		T.assertNear(sent.u_light[2], 1 - 0.16 * tint)
+		v.stop()
+	end
+end)
+
+T.test('préchargement : sans effet la seconde fois, rejouable après l\'arrêt', function()
+	local v, signs, g, made = freshView()
+	v.preload(worn(0.3, true))
+	local once = total(made)
+	v.preload(worn(0.3, true))
+	T.assertEqual(total(made), once)
+	v.stop()
+	v.set(worn(0.3, true))
+	v.attach()
+	T.assertEqual(made.shader, 3, 'les shaders restent compilés')
+	T.assertTrue(total(made) > once, 'images par palier et toile refaites')
+	local again = total(made)
+	v.attach()
+	T.assertEqual(total(made), again)
+	goggles(signs, false)
+	frame(v, g, worn(0.3, false))
+	T.assertEqual(total(made), again + 1, 'la petite image de la scène')
+	frame(v, g, worn(0.3, false))
+	T.assertEqual(total(made), again + 1)
+	v.stop()
+end)
+
+-- --- Les images du verre brisé ----------------------------------------------------------
+
+T.test('verre brisé : les images viennent du dossier du mod, une seule fois par palier', function()
+	local v, _, g, made = freshView()
+	v.setModDirectory('S:/jeu/mods/dead_signal/files/')
+	local m = worn(0.7, false)
+	m.seed = 1 -- réseau 2, droit
+	v.set(m)
+	v.attach()
+	frame(v, g, m)
+	table.sort(made.files)
+	T.assertEqual(table.concat(made.files, ' '), 'mods/dead_signal/files/textures/visor/ds_crack_2_3.png '
+		.. 'mods/dead_signal/files/textures/visor/ds_crack_2_4.png '
+		.. 'mods/dead_signal/files/textures/visor/ds_glass_2_3.png '
+		.. 'mods/dead_signal/files/textures/visor/ds_glass_2_4.png')
+	frame(v, g, m)
+	T.assertEqual(#made.files, 4)
+	m.integrity = 0.6
+	frame(v, g, m)
+	T.assertEqual(#made.files, 6, 'un coup de plus : le palier d\'après')
+	m.integrity = 0.7
+	frame(v, g, m)
+	T.assertEqual(#made.files, 6, 'revenir en arrière ne relit rien')
+	v.stop()
+end)
+
+T.test('verre brisé : second chemin si le premier est muet ; image absente, le jeu continue', function()
+	local v, _, g, made = freshView()
+	v.setModDirectory('mods/dead_signal/files')
+	made.missing = function(path) return path:sub(1, 5) == 'mods/' end
+	v.set(worn(0.7, false))
+	v.attach()
+	frame(v, g, worn(0.7, false))
+	T.assertEqual(#made.files, 8)
+	T.assertTrue(made.files[2]:find('^intravenous/mods/') ~= nil)
+	v.stop()
+	v, _, g, made = freshView()
+	made.missing = function() return true end
+	v.set(worn(0.2, false))
+	v.attach()
+	for _ = 1, 3 do frame(v, g, worn(0.2, false)) end
+	T.assertEqual(#made.files, 4, 'deux chemins par image, puis plus aucun essai')
+	v.stop()
+end)
+
+T.test('verre brisé : retourné, dessin et déformation le sont ensemble ; rien dans les brèches', function()
+	for _, case in ipairs({ { seed = 0, mirror = 1 }, { seed = 3, mirror = -1 } }) do
+		local v, signs, g, _, sent = freshView()
+		goggles(signs, false)
+		local cut, crack = {}, nil
+		g.draw = function(_, x, _, _, sx) if sent.u_lit == 1 then crack = { x, sx } end cut[#cut + 1] = sent.u_cut end
+		local m = worn(0.3, false)
+		m.seed = case.seed
+		v.set(m)
+		v.attach()
+		frame(v, g, m)
+		v.draw(g, m)
+		T.assertEqual(sent.u_mirror, case.mirror)
+		T.assertEqual(crack[1], case.mirror < 0 and 1920 or 0)
+		T.assertTrue(crack[2] * case.mirror > 0)
+		local holed = false
+		for _, value in ipairs(cut) do holed = holed or value == 1 end
+		T.assertTrue(holed, 'le bord sombre est percé avec le verre')
+		m.integrity = 0.8
+		cut = {}
+		v.draw(g, m)
+		for _, value in ipairs(cut) do T.assertEqual(value, 0, 'aucune brèche si tôt') end
+		v.stop()
+	end
+end)
+
+T.test('préchargement : un shader refusé ne casse rien et n\'est pas réessayé', function()
+	local v, signs, g, made = freshView(true)
+	v.set(worn(0.3, true))
+	v.attach()
+	local tried = made.shader
+	T.assertEqual(tried, 3)
+	T.assertTrue(made.image > 5, 'les images sont cuites quand même')
+	goggles(signs, false)
+	frame(v, g, worn(0.3, false))
+	v.preload(worn(0.3, false))
+	T.assertEqual(made.shader, tried)
+	v.stop()
+end)
+
+-- --- Le repère vers le masque : un cadran et son ergot ---------------------------------
+
+--- Les images posées pour le repère seul (ni silhouettes ni visière), dans le monde.
+local function pointer(angle, distance, time)
+	local v, _, fake = freshView()
+	local drawn = {}
+	fake.draw = function(image, x, y) if type(x) == 'number' then drawn[#drawn + 1] = { image, x, y } end end
+	local m = model(1)
+	m.figures, m.time = {}, time or 1
+	m.arrow = { x = math.cos(angle) * distance, y = math.sin(angle) * distance, distance = distance }
+	v.draw(fake, m)
+	return v, drawn
+end
+
+T.test('repère : un cadran discret posé vers la cible, l\'ergot tourné vers elle', function()
+	for i = 0, 15 do
+		local angle = i * math.pi / 8
+		local v, drawn = pointer(angle, 300)
+		T.assertTrue(#v.POINTER_PIXELS <= 19 and #v.POINTER_PIXELS[1] <= 19, 'discret')
+		local tip = v.pointerTip(angle)
+		local x, y = math.floor(math.cos(angle) * 52 + 0.5), math.floor(math.sin(angle) * 52 + 0.5)
+		local half = (#tip - 1) / 2
+		T.assertEqual(drawn[1][2], x - (#v.POINTER_PIXELS - 1) / 2)
+		T.assertEqual(drawn[1][3], y - (#v.POINTER_PIXELS - 1) / 2)
+		T.assertEqual(drawn[2][2], x - half)
+		T.assertEqual(drawn[2][3], y - half)
+		-- le rouge de l'ergot pointe bien vers la cible
+		local sx, sy, n = 0, 0, 0
+		for row, line in ipairs(tip) do
+			for col = 1, #line do
+				if line:sub(col, col) == 'x' then sx, sy, n = sx + col - 1 - half, sy + row - 1 - half, n + 1 end
+			end
+		end
+		T.assertTrue(n >= 6, 'ergot lisible')
+		local off = (math.atan2(sy, sx) - angle + math.pi) % (2 * math.pi) - math.pi
+		T.assertTrue(math.abs(off) < 0.15, 'ergot à ' .. i .. ' : ' .. off)
+	end
+end)
+
+T.test('repère : sans animation, et caché tout près', function()
+	local _, a = pointer(1, 300, 1)
+	local _, b = pointer(1, 300, 1.3)
+	T.assertEqual(#a, #b)
+	for i = 1, 2 do T.assertEqual(a[i][2] .. ',' .. a[i][3], b[i][2] .. ',' .. b[i][3]) end
+	local _, near = pointer(1, 40)
+	T.assertEqual(#near, #a - 2, 'ni cadran ni ergot')
+end)
+
+T.test('repère : toutes les directions sont cuites d\'avance', function()
+	local v, signs, g, made = freshView()
+	v.set(worn(1, true))
+	v.attach()
+	painted(v)
+	goggles(signs, false)
+	frame(v, g, worn(1, false))
+	local before = total(made)
+	for i = 0, 40 do
+		local m = worn(1, false)
+		m.arrow = { x = math.cos(i) * 300, y = math.sin(i) * 300, distance = 300 }
+		frame(v, g, m)
+	end
+	T.assertEqual(total(made), before)
+	v.stop()
+end)
+
+
+T.test('jamais une lecture au moment du coup', function()
+	local v, _, g, made = freshView()
+	local m = worn(1, false) m.time, m.health = 1, 1
+	v.set(m) v.attach()
+	for hit = 1, 9 do
+		m.integrity, m.hitAt = 1 - hit / 10, m.time
+		local n = #made.files
+		frame(v, g, m)
+		T.assertEqual(#made.files, n, 'coup ' .. hit)
+		m.time = m.time + 1.5
+		frame(v, g, m)
+	end
+	T.assertEqual(#made.files, 20, 'chaque image lue une fois')
+	v.stop()
+end)
+
+T.test('le sang se peint par petits morceaux, le palier de la blessure en premier', function()
+	local v, _, g, made = freshView()
+	local rows, redAt = {}, v.redAt
+	local now = 0
+	v.redAt = function(x, y, damage)
+		if x == 0 then now = now + 1 rows[#rows + 1] = damage end
+		return redAt(x, y, damage)
+	end
+	local m = model(1)
+	m.health, m.time = 0.35, 1 -- blessé dès le départ (sauvegarde reprise)
+	v.set(m)
+	v.attach()
+	T.assertEqual(#rows, 0, 'rien au moment où le joueur prend la main')
+	local images, before = 0, made.image
+	repeat
+		now, m.time = 0, m.time + 1 / 60
+		v.set(m)
+		v.draw(g, m) -- pas encore peint : le sang attend, il n'arrête pas le jeu
+		images = images + 1
+		T.assertTrue(now <= v.RED_ROWS, now .. ' lignes en une image')
+	until #rows >= v.H * v.RED_LEVELS or images > 1000
+	T.assertEqual(#rows, v.H * v.RED_LEVELS, 'tous les paliers, chacun une fois')
+	T.assertNear(rows[1], math.ceil(v.damage(m) * v.RED_LEVELS) / v.RED_LEVELS)
+	painted(v)
+	T.assertTrue(made.image >= before + v.RED_LEVELS)
+	v.stop()
 end)
 
 T.run()

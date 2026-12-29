@@ -41,7 +41,7 @@ T.test('les images : le corps seul et un creux à sa place, la colonie autour in
 		art.paint('body', design, art.BODIES[design][3], function(x, y, c) base[y * 80 + x] = c end)
 		local torn = {}
 		wake.paint(design, art.BODIES[design][3], function(which, x, y, c)
-			n[which] = n[which] + 1
+			n[which] = (n[which] or 0) + 1
 			if which == 'torn' then torn[y * 80 + x] = c end
 		end)
 		T.assertTrue(n.corpse > 300, design .. ' : corps ' .. n.corpse)
@@ -53,6 +53,16 @@ T.test('les images : le corps seul et un creux à sa place, la colonie autour in
 			if t and t[1] == c[1] and t[2] == c[2] and t[3] == c[3] then kept = kept + 1 end
 		end
 		T.assertTrue(kept / all > 0.35 and kept / all < 0.9, design .. ' : reste ' .. kept / all)
+	end
+end)
+
+T.test('les fissures avancent et le vide s\'ouvre par morceaux', function()
+	for design = 1, #art.BODIES do
+		local n = {}
+		wake.paint(design, art.BODIES[design][3], function(which) n[which] = (n[which] or 0) + 1 end)
+		for _, name in ipairs(wake.ROWS) do T.assertTrue((n[name] or 0) > 0, design .. ' : ' .. name) end
+		T.assertTrue(n.crack1 < n.crack2 and n.crack2 < n.crack3, design .. ' : fissures')
+		T.assertTrue(n.open1 < n.open2 and n.open2 < n.open3, design .. ' : morceaux')
 	end
 end)
 
@@ -71,12 +81,18 @@ end)
 local function fakeImage()
 	return { setFilter = function() end }
 end
-wake.setDeps({
-	love = { image = { newImageData = function() return { setPixel = function() end } end },
-		graphics = { newImage = fakeImage } },
-	priorityRenderer = { activeRenderMap = {}, add = function(self, o) self.activeRenderMap[o] = true end,
-		remove = function(self, o) self.activeRenderMap[o] = nil end },
-})
+local function deps(extra)
+	extra = extra or {}
+	return {
+		love = { image = { newImageData = function() return { setPixel = function() end } end },
+			graphics = extra.graphics or { newImage = fakeImage } },
+		priorityRenderer = { activeRenderMap = {},
+			add = extra.add or function(self, o) self.activeRenderMap[o] = true end,
+			remove = function(self, o) self.activeRenderMap[o] = nil end },
+		quadOf = extra.quadOf or function() return nil end,
+	}
+end
+wake.setDeps(deps())
 
 local function fakeZombie(x, y)
 	local npc = { health = 100, drawnAt = nil, x = x, y = y, taken = 0 }
@@ -88,6 +104,10 @@ local function fakeZombie(x, y)
 	function npc:setPathUseDelay() end
 	function npc:setTargetViewAngleOverride() end
 	function npc:forceViewAngle() end
+	function npc:setPos(nx, ny) self.x, self.y = nx, ny end
+	function npc:setVelocity() end
+	function npc:setUpdated() end
+	npc.avatar.setRenderScale = function(a, sx, sy) a.rScaleX, a.rScaleY = sx, sy end
 	return npc
 end
 
@@ -141,6 +161,9 @@ T.test('loin, hors de vue, réglage coupé ou en planque : rien', function()
 	T.assertEqual(#owner.spawned, 0)
 end)
 
+local c = config.wallWake
+local function upright() return math.max(1.2, c.warning) + c.cracks + c.detach + c.fall + c.prone + c.rise end
+
 T.test('frémissement d\'au moins 1,2 s, zombie caché et hors contrôleur, puis il sort et chasse', function()
 	wake.reset()
 	local owner, items = world()
@@ -155,17 +178,126 @@ T.test('frémissement d\'au moins 1,2 s, zombie caché et hors contrôleur, puis
 	T.assertTrue(z.actor.drawnAt > 1000, 'dessiné hors champ')
 	run(owner, 1.2)
 	T.assertFalse(items[1].removed, 'encore au mur après 1,2 s')
-	run(owner, 0.5)
+	run(owner, upright() - 1.2 + 0.1)
 	T.assertTrue(items[1].removed, 'la colonie est arrachée')
 	T.assertEqual(#owner.zombies, 1)
 	z.actor.avatar:advanceAnimations(10, 10)
 	T.assertEqual(z.actor.drawnAt, 10, 'visible')
 	T.assertEqual(owner.woken, 0, 'hébété')
-	run(owner, config.wallWake.stagger + 0.1)
+	run(owner, c.stagger + 0.1)
 	T.assertEqual(owner.woken, 1)
+	T.assertTrue(z.actor.__dsWallPose == nil, 'il a repris son dessin ordinaire')
 	T.assertEqual(#wake.getState().imprints, 1)
 	run(owner, 30)
 	T.assertEqual(#owner.spawned, 1, 'une seule fois')
+end)
+
+T.test('les temps se suivent dans l\'ordre, chacun sa durée', function()
+	wake.reset()
+	local owner, items = world()
+	local seen, spent, poses, opened = {}, {}, {}, 0
+	for _ = 1, 400 do
+		wake.update(owner, 0.02)
+		local w = wake.getState().wake
+		if not w then break end
+		if seen[#seen] ~= w.phase then seen[#seen + 1] = w.phase end
+		spent[w.phase] = (spent[w.phase] or 0) + 0.02
+		opened = math.max(opened, w.open)
+		if w.phase == 'shiver' or w.phase == 'crack' or w.phase == 'detach' then
+			T.assertFalse(items[1].removed == true, w.phase .. ' : encore au mur')
+		else
+			T.assertTrue(items[1].removed, w.phase .. ' : arraché')
+			local name = w.z.actor.__dsWallPose
+			if poses[#poses] ~= name then poses[#poses + 1] = name end
+		end
+		T.assertEqual(#owner.zombies, 0, w.phase .. ' : hors contrôleur tant qu\'il n\'est pas debout')
+		T.assertEqual(w.z.actor.fov, 1)
+	end
+	T.assertEqual(table.concat(seen, ' '), table.concat(wake.PHASES, ' '))
+	T.assertEqual(opened, 3, 'trois morceaux')
+	for phase, expected in pairs({ shiver = c.warning, crack = c.cracks, detach = c.detach,
+		fall = c.fall, prone = c.prone, rise = c.rise }) do
+		T.assertTrue(math.abs(spent[phase] - expected) <= 0.06, phase .. ' : ' .. spent[phase])
+	end
+	T.assertEqual(poses[1], wake.FALLING)
+	local tail = #poses
+	for i, name in ipairs(wake.RISING) do T.assertEqual(poses[tail - #wake.RISING + i], name) end
+	local z = owner.spawned[1]
+	T.assertEqual(z.actor.__dsWallPose, wake.DAZED[1])
+	run(owner, c.stagger * 0.75)
+	T.assertEqual(z.actor.__dsWallPose, wake.DAZED[2])
+end)
+
+T.test('il tombe devant le pan, puis la planche du zombie est dessinée', function()
+	wake.reset()
+	local asked = {}
+	wake.setDeps(deps({ quadOf = function(_, name) asked[#asked + 1] = name return { quad = name, w = 48, h = 48 } end }))
+	local owner, items = world()
+	wake.update(owner, 0.05)
+	local z = owner.spawned[1]
+	local from = z.actor.y
+	run(owner, c.warning + c.cracks + c.detach + c.fall + 0.1)
+	T.assertTrue(z.actor.y > from and math.abs(z.actor.y - (items[1].y + c.reach)) < 0.01, 'il avance : ' .. z.actor.y)
+	T.assertEqual(z.actor.avatar.rScaleY, 1, 'taille rendue après la chute')
+	local torso = { curFrame = 'debout', origOffX = 1, origOffY = 2 }
+	z.actor.avatar:advanceAnimations(10, 10, 0, { torso })
+	T.assertEqual(asked[#asked], wake.FALLING)
+	T.assertEqual(torso.curFrame, 'debout', 'animation rendue telle quelle')
+	z.actor.avatar:advanceAnimations(10, 10, 0, { { images = { baseSpriteName = 'legs_walk' } } })
+	T.assertTrue(z.actor.drawnAt > 1000, 'couché : les jambes du jeu sortent du champ')
+	wake.setDeps(deps())
+end)
+
+T.test('un tir ou un coup à chaque temps le dresse aussitôt, et les dégâts portent', function()
+	local at = 0.1
+	for _, length in ipairs({ c.warning, c.cracks, c.detach, c.fall, c.prone, c.rise }) do
+		wake.reset()
+		local owner, items = world()
+		wake.update(owner, 0.05)
+		local z = owner.spawned[1]
+		run(owner, at + length / 2)
+		T.assertTrue(wake.getState().wake ~= nil)
+		z.actor:takeDamage(30)
+		T.assertTrue(wake.getState().wake == nil)
+		T.assertEqual(#owner.zombies, 1)
+		T.assertEqual(z.actor.health, 70)
+		T.assertTrue(items[1].removed)
+		T.assertTrue(z.actor.__dsWallPose == nil and not z.actor.__dsWallHidden)
+		T.assertEqual(#wake.getState().imprints, 1, 'une seule empreinte')
+		run(owner, c.stagger + 0.1)
+		T.assertEqual(owner.woken, 1)
+		at = at + length
+	end
+end)
+
+T.test('le joueur trop près : il se dresse d\'un coup', function()
+	wake.reset()
+	local owner = world()
+	wake.update(owner, 0.05)
+	run(owner, 0.5)
+	owner.player = { owner.spawned[1].actor.x, owner.spawned[1].actor.y + c.snap - 4 }
+	wake.update(owner, 0.05)
+	T.assertEqual(#owner.zombies, 1)
+	T.assertTrue(wake.getState().wake == nil)
+end)
+
+T.test('le dessin de chaque temps passe, et une seule image par réveil', function()
+	wake.reset()
+	local made, drawn = 0, 0
+	local graphics = setmetatable({ newImage = function() made = made + 1 return { setFilter = function() end } end,
+		newQuad = function(...) return { ... } end, getShader = function() end,
+		draw = function() drawn = drawn + 1 end }, { __index = function() return function() end end })
+	local layers = {}
+	wake.setDeps(deps({ graphics = graphics,
+		add = function(self, o) self.activeRenderMap[o] = true layers[#layers + 1] = o end }))
+	local owner = world()
+	for _ = 1, 160 do
+		wake.update(owner, 0.05)
+		for _, o in ipairs(layers) do o.draw() end
+	end
+	T.assertEqual(made, 1)
+	T.assertTrue(drawn > 100, 'dessins : ' .. drawn)
+	wake.setDeps(deps())
 end)
 
 T.test('un tir pendant le frémissement le fait sortir, puis les dégâts portent', function()
@@ -202,7 +334,7 @@ T.test('sauvegarde : un mort parti le reste, et ne revient pas sur une autre car
 	local saver
 	hook = { add = function(_, _, fn) saver = fn end }
 	local owner = world()
-	run(owner, 2)
+	run(owner, 8)
 	local data = {}
 	saver(data)
 	hook = nil

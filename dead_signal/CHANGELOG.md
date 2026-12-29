@@ -2,6 +2,266 @@
 
 ## Non publié
 
+### Tourelles : des munitions à recharger (29/12/2026)
+
+- Les tourelles ne tirent plus sans fin. La mitraillette a 150 balles (une dizaine de classiques),
+  la tourelle de zone 12 obus, et 25 % de plus par niveau. Le repérage ne tire pas : rien à recharger.
+- Vide, elle se tait, l'annonce, et son voyant passe au rouge.
+- À côté d'elle, T ouvre le choix, qui affiche ses munitions ; U la recharge contre de la ferraille :
+  6 pour un chargeur entier en Ravitaillement éloigné, 3 ailleurs, moins s'il n'est qu'entamé.
+  L'améliorer la remplit aussi.
+- Les munitions restantes sont sauvegardées ; une tourelle d'une ancienne sauvegarde repart pleine.
+
+### Achever un zombie à terre, grenades, verre du masque (29/12/2026)
+
+- Zombie à terre : la touche du corps à corps donne un vrai coup de crosse, qui le blesse et le
+  garde au sol ; le second le tue. L'exécution au pied est une action à part : tout près, le jeu
+  affiche « Achever » et sa touche, comme sur un ennemi assommé.
+- Les grenades éclair et de gaz agissent sur tous les infectés : l'éclair les aveugle et les empêche
+  de frapper quelques secondes (moins longtemps pour les tanks et les boss), le gaz les ralentit,
+  les fait suffoquer à genoux puis les met hors de combat ; les boss y sont seulement ralentis.
+- Le verre du masque s'entend de nouveau casser : chaque coup qui l'abîme craque aussitôt, de plus
+  en plus lourd, jusqu'à l'éclatement.
+- Rampants : leurs coups blessent de nouveau, un coup au corps à corps les touche, et ils ne perdent
+  plus de vue le joueur qui leur fait face. La zone de tir ajoutée devant eux arrêtait tout cela.
+- Un zombie à terre que vous visez garde le contour orangé du jeu, même de tout près.
+- Le bond de l'Écorché et la charge du Blindé ne blessent plus à travers un mur. Le bond dure un
+  peu plus longtemps (0,35 s au lieu de 0,25) : on a le temps de sortir du cercle.
+- L'explosif ne tue plus à lui seul un joueur à pleine santé : 80 % de la vie au plus, même quand
+  plusieurs sautent ensemble et quelle que soit la difficulté.
+- Campagne : quand les flèches sont revenues parce que plus personne ne mourait, elles se masquent
+  à nouveau dès que vous recommencez à tuer.
+- ANTIDOTE est plus fluide : le mod ne s'occupe plus à chaque image des centaines d'infectés endormis
+  loin de vous, et plusieurs à-coups pendant la partie ont disparu.
+- Les sons empruntés au jeu s'entendent enfin : 22 bruits de fond de SOURDINE (vent, grillons, feu,
+  tonnerre, gouttes, radio…) et la musique des égouts d'ANTIDOTE. Le mod les croyait absents.
+- En mode Zombie, le jeu ne se fige plus dans les premières secondes d'une grande carte : le sang de la
+  visière, les masques, les colonies, les dormeurs et les festins se préparent peu à peu. Le verre du
+  masque et les morts au mur sont prêts d'avance.
+
+### Portes de mission et infectés indécis (29/12/2026)
+
+- En mission, une porte simplement verrouillée cède comme les autres : trois coups, un seul pour
+  un tank. Avant, les infectés la frappaient sans fin. Les portes à clé, à carte, de garage,
+  blindées ou utiles à l'histoire tiennent toujours ; ANTIDOTE et SOURDINE ne changent pas.
+- Un infecté qui vous traque vient droit à la porte qui vous sépare et la défonce. Avant, il
+  visait parfois un point de son propre côté du mur : il faisait des allers-retours, puis
+  restait planté.
+- Un infecté qui marche sans jamais se rapprocher de vous à cause d'un verrou va le forcer.
+
+### Verre brisé « grandes plaques » (choisi sur planche le 29/12/2026)
+
+- Remplace les fissures « niveau 3 » décrites plus bas. Un premier choc sur le côté, puis de
+  longues fissures qui se rejoignent et découpent le verre en plaques : chacune montre l'image
+  un peu à côté et a sa propre clarté. Un second choc arrive vers 45 % d'usure.
+- Des morceaux tombent près des chocs à partir de 55 % d'usure ; la tranche du verre se voit
+  en perspective. Masque détruit : 25 à 40 % du verre manque, des dents restent au cadre.
+- Au centre, rien ne tombe, l'image bouge peu et n'est presque pas assombrie.
+- Fissures à deux facettes, éclairées par la scène : discrètes dans le noir.
+- Trop fin pour être calculé au moment du coup : 60 images livrées (4,8 Mo, textures/visor/),
+  3 réseaux droits ou retournés, 10 paliers. Outil : tools/generate_visor_glass.py ; aperçu par
+  le vrai shader, hors écran : tools/apercu_visiere.py.
+
+### Visière allégée, sang qui coule, portes (29/12/2026)
+
+- Retirés : la buée sur le verre, les griffures, le reflet de la diode, la jauge et les
+  textes de batterie des lunettes (le son et la teinte disent la charge).
+- Le sang des infectés est plus épais et coule sur la visière.
+- Portes : 3 coups au plus pour toute porte, 1 pour un tank (les planches encaissent en
+  plus).
+- Les bras d'un zombie qui frappe une porte ne la traversent plus à l'écran.
+
+### Fissures de visière réalistes — niveau 3 « matière & usure » (choisi sur planche)
+
+- Géométrie remplacée : fini le réseau radial partant d'impacts au bord ; les fêlures sont
+  un pavage de Voronoi « en écailles » dont les cellules serrent autour du centre (point
+  fragilisé) et s'écartent vers les bords. Naissance rayonnante depuis le centre, force
+  décroissante avec la distance. Le centre n'est plus protégé des fêlures (view.CLEAR ne
+  sert plus de garde-fou) ; seules les brèches gardent leur distance (HOLE_CLEAR).
+- Rendu calé sur la photo de référence (diagnostics/masque/reference_verre.png, niveau 3 de
+  diagnostics/masque/regles.png) : rainure sombre sur le tracé + lèvre claire décalée du
+  côté de la lumière (haut-gauche), peintes toutes les deux — l'inversion selon la
+  luminance du fond émerge du compositing alpha (rainure invisible sur fond sombre, lèvre
+  invisible sur fond clair), sans échantillonner la scène. Effilement le long de chaque
+  arête, éclats localisés (1-2 segments), rainure large et seconde lèvre près du choc,
+  poussière dans la rainure.
+- Au centre : hackle (fines rayures rayonnantes) dès les premières fêlures, puis zone
+  écrasée à partir de 50 % d'usure — trou sombre cerclé de verre broyé qui recouvre les
+  fêlures (fini le point lumineux).
+- Un coup de plus aggrave ce qui existe déjà : avec l'âge (usure écoulée depuis la
+  naissance du segment), une fêlure présente s'élargit (rainure 1 → 2 → 3 cases), s'assombrit
+  (alpha ×1 à ×1,35) et sa réfraction s'approfondit (bande 2,6 → 4,5 cases, força 0,5 → 0,75).
+  Les nouvelles fêlures, elles, apparaissent fines — le verre se fragilise encore plus
+  partout où il a déjà cédé.
+- Réfraction (glassBytes) : les deux lèvres de l'image glissent en sens contraire,
+  perpendiculairement à chaque fêlure, à amplitudes inégales (verre épais) ; l'image gonfle
+  autour du point de choc central. Les disques de facettes autour des impacts sont retirés
+  (héritage de l'ancienne géométrie radiale).
+- Teinte froide (u_grade) qui croît avec l'usure. Brèches : gameplay inchangé (ouverture à
+  48 % d'usure, centre protégé) ; leurs positions par seed changent une fois (flux
+  aléatoire dédié, désormais indépendant du dessin des fêlures). Les bords de brèche
+  gardent leur ancien tracé clair, non harmonisé avec les nouvelles fêlures.
+- Vérifié hors jeu : tools/tests/test_gasmask_view.lua (24 tests, géométrie, aggravation
+  avec l'âge, choc, déterminisme, brèches) et diagnostics/masque/porte_niveau3.png, planche
+  composée depuis les vrais octets Lua (tools/apercu_masque_porte.py). À vérifier en jeu.
+
+### Crash de vision « attempt to index local 'obj' » (carte iv1_6)
+
+- Cause racine, trouvée par désassemblage du bytecode du jeu (idle.lua = fichier 70663
+  du crashlog, goon.lua = 239953) : `goon.removeEvaluatedEnemy` (goon.lua:6525) retire
+  un ennemi de `npc.enemies` **sans** recalculer `npc.singleEnemy`, que `getEnemies`
+  (goon.lua:6562) renvoie avec la liste et que seul `filterEnemies` (goon.lua:6560)
+  recalcule. Quand l'ennemi retiré était le seul de la liste — le joueur rendu
+  « invisible » aux anciens (`elders.blind`), ou tout NPC dont l'unique ennemi sort de
+  la map via `goon:remove` (goon.lua:5139) — la liste est vide mais `singleEnemy`
+  reste vrai : `checkVisionEnemies` (idle.lua:1340) passe alors `enemies[1] = nil`
+  à `_checkVisionEnemy`, qui plante sur `obj:isDead()` (idle.lua:1390).
+- Corrigé par `scripts/vision_guard.lua` : `removeEvaluatedEnemy` est enveloppé sur la
+  classe goon (héritée par les classes de zombies, les piétons et les followers, par la
+  chaîne `mtindex` de `actor.registerNew`) pour réaligner `singleEnemy` après chaque
+  retrait, avec le même calcul que `filterEnemies`. Installé au chargement des mods
+  (bootstrap, comme les autres garde-fous) et re-tenté à `zombie_types.register` ;
+  idempotent, silencieux hors jeu.
+- Sans effet sur le gameplay : la valeur écrite est celle que `filterEnemies` écrirait,
+  et les deux chemins de `checkVisionEnemies` examinent les mêmes ennemis quand le
+  cache est cohérent.
+- Vérifié seulement hors du jeu : reproduction du crash puis non-régression
+  (`tools/tests/test_vision_guard.lua`, 7 tests). À vérifier en jeu : plus de crash de
+  vision sur une session avec des anciens ou des retraits de NPC.
+
+### Trois boss au lieu de sept, chacun avec les meilleures idées des autres
+
+- Il reste la Couveuse, le Blindé et l'Écorché. Le Boucher, le Sonneur, la Goule et le
+  Brumeux disparaissent ; leurs pouvoirs passent aux trois autres.
+- La Couveuse : après sa première ponte, ou sous la moitié de sa santé, un nuage de spores
+  l'enveloppe et brûle les poumons. Le feu le chasse quelques secondes et la met à nu.
+- Le Blindé : carapace fendue, il vise puis charge, et reste sonné ensuite. Sans flammes
+  pendant douze secondes, sa carapace se ressoude : il faut la rebrûler.
+- L'Écorché : la retombée de son bond lance une onde qui blesse autour de lui et presse la
+  horde. Un second cercle au sol en montre la portée avant qu'il saute.
+- La campagne SOURDINE ne change pas : sa Couveuse et son Blindé n'ont pas ces pouvoirs.
+- Un butin laissé sur un boss disparu dans une sauvegarde revient au boss qui a repris son
+  idée, et peut toujours être fouillé.
+- La tourelle à souffle, que laissait le Sonneur, ne tombe plus des boss (elle reste en vente).
+- Vérifié seulement hors du jeu : rythme, portées et difficulté des trois combats.
+
+### Percée : le mode Fuite devient une traversée sous pression
+
+- Le modificateur « Fuite » s'appelle désormais « Percée ». Vous partez de là où vous êtes et
+  devez atteindre une sortie par un chemin infesté.
+- Trois ou quatre poches d'infectés le long de la route (moins sur un court trajet) : endormis,
+  faux morts et quelques éveillés. On passe en silence, on tire (le bruit réveille les voisins)
+  ou on contourne ; rien ne barre la route.
+- Deux caches d'arme et de munitions sur de petits détours.
+- Au plus une étape : parfois, rétablir le courant à mi-parcours, ce qui réveille les infectés
+  proches. La clé à trouver ne fait plus partie du tirage.
+- Le délai compte les infectés qui vous attendent. À zéro, la horde arrive par derrière et vous
+  pousse vers la sortie ; le temps écoulé ne fait pas perdre, seule la mort le fait.
+- À l'arrivée : temps, éliminations et meilleur temps de la carte, gardé d'un lancement à
+  l'autre. Le niveau du jeu n'est toujours ni validé ni sauvegardé.
+- Après le chargement d'une sauvegarde, ni nouvelle poche ni nouvelle cache : les infectés
+  sauvegardés reviennent, et comptent toujours dans le plafond de la horde.
+- Vérifié seulement hors du jeu : placement des poches, des caches et de la horde sur de vraies
+  cartes, et équilibrage.
+
+### Campagne : plus d'indications tant qu'il reste un zombie
+
+- Dans les missions d'Intravenous 1 et 2 en mode zombie, sans rien cocher : plus de flèches ni
+  de marques au sol, de texte de début d'objectif, de suivi à l'écran ni de liste d'objectifs
+  dans le menu pause. Cinématiques et dialogues ne changent pas.
+- Une fois tous les zombies morts, infectés en plus compris, les flèches du jeu reviennent vers
+  l'objectif ou la sortie. Un zombie à terre ou assommé, encore vivant, compte toujours.
+- Aucun compteur : un message quand il en reste cinq ou moins, un autre quand la zone est
+  nettoyée.
+- Si un zombie reste introuvable, les indications reviennent après 3 minutes sans mort (cinq
+  zombies ou moins), 7 minutes sinon.
+- Les fins de mission, la progression et les sauvegardes sont inchangées. La Percée et les
+  vagues gardent leurs repères.
+- À vérifier en jeu : ce qui reste visible sur une mission, vérifié seulement hors du jeu.
+
+### Un cadran pour trouver le masque
+
+- Le repère vers un masque ou un filtre est un petit cadran : boîtier jaune olive, fond crème,
+  un masque à gaz dedans. Un ergot rouge sur son bord montre la
+  direction (seize positions). Il remplace le masque cerné de crème et ses deux points.
+- Rien ne bouge : le repère est le même en mouvement réduit.
+- À vérifier en jeu : sa taille et sa lisibilité en mouvement et sous les lunettes, vérifiées
+  seulement hors du jeu.
+
+### Moins de sauts brusques
+
+- Le bond de l'Écorché se voit : il file jusqu'à la marque au lieu d'y apparaître.
+- Un infecté endormi sur un siège glisse jusqu'à sa place debout quand il se lève.
+- Un zombie abattu en plein saut par une fenêtre retombe d'un côté de la vitre sans y sauter
+  d'un coup.
+- À vérifier en jeu : ces trois situations, vérifiées seulement hors du jeu.
+
+### Reconnaître un corps encore vivant
+
+- Sous un infecté à terre et vivant poussent des champignons en éventail, clairs, groupés à la
+  tête, aux flancs et aux pieds, sur un fin mycélium. Ils frémissent quand il va se relever.
+- Autour d'un faux mort, ils restent à moitié fermés et ternes : un cadavre de loin, plus de près.
+- Quand on l'achève, ils s'affaissent et brunissent en une seconde, et restent ainsi ; la
+  colonisation habituelle du cadavre prend ensuite le relais.
+- En mouvement réduit ou visière douce, rien ne frémit : la forme suffit.
+- Un amputé à terre remue la tête comme les autres, au lieu d'une image fixe qui le faisait
+  passer pour mort.
+- À vérifier en jeu : la lisibilité de ces champignons dans le noir et sous les lunettes, son
+  calage sous les corps et la tête des amputés, vérifiés seulement hors du jeu.
+
+### Les morts au mur sortent en plusieurs temps
+
+- Un mort au mur qui se réveille ne jaillit plus d'un bloc : il frémit, des fissures courent
+  autour de lui, la matière cède en trois morceaux, il tombe en avant, reste face contre terre,
+  puis se relève en trois temps avant de chasser.
+- Aucune cible offerte : un tir ou un coup à n'importe quel moment de la sortie, ou le joueur
+  collé à lui, le dresse aussitôt.
+- À vérifier en jeu : le rythme de la sortie, la chute devant le mur, la relevée et le tir
+  pendant chacun des temps, vérifiés seulement hors du jeu.
+
+### Visière préchargée
+
+- L'effet de visière et de lunettes est préparé dès le début de la mission, pendant la
+  cinématique : plus d'à-coup ni d'image sans ses couleurs à son apparition. La visière reste
+  masquée pendant les cinématiques et à la mort.
+- À vérifier en jeu : l'apparition de la visière après une cinématique, l'allumage des lunettes
+  et la première blessure, vérifiés seulement hors du jeu.
+
+### Portes et infectés
+
+- Un infecté arrêté devant une porte verrouillée dont le seul passage fait un détour, ou devant
+  une porte coulissante fermée, va maintenant la défoncer au lieu de rester planté. Les portes
+  qui ne cèdent jamais en campagne ne changent pas.
+- Entre forcer une porte et la contourner, les infectés se décident franchement et s'y tiennent :
+  plus d'allers-retours devant le battant.
+- Le craquement d'une porte ou d'une planche qui cède est deux fois moins fort. Les coups sur la
+  porte et les autres bruits ne changent pas.
+- À vérifier en jeu : les trois points ci-dessus, vérifiés seulement hors du jeu.
+
+### Couleurs de la vision nocturne
+
+- En vision nocturne, l'image va jusqu'aux bords de l'écran : plus de cercle, d'arc tramé ni de
+  liseré. Le grain reste.
+- La lumière reste verte tant que la batterie tient, puis passe à un ambre franc sous 40 % de
+  charge, sans reflets marron. Sous les lunettes faibles, les ombres les plus sombres tombent au
+  noir et le sang reste rouge.
+- À vérifier en jeu : les deux points ci-dessus, vérifiés seulement hors du jeu.
+
+### Masque au sol et vision nocturne
+
+- Le masque tombé à terre reprend son dessin précédent, debout, ses deux verres bien ronds,
+  retouché par petites touches (valve, côté ombré, patine et ombre au sol).
+- Lunettes de vision nocturne allumées : plus de diode reflétée au bord du verre, avec ou sans
+  masque ; la couleur de l'image dit la charge.
+- À vérifier en jeu : les deux points ci-dessus, vérifiés seulement hors du jeu.
+
+### Sons des lunettes
+
+- Les lunettes ne sifflent plus en continu et ne grésillent plus à la recharge ni aux coupures :
+  un seul son à l'allumage, à l'extinction, à batterie vide ou pleine, au refus d'allumage, et un
+  déclic par cran de batterie perdu. L'image scintille toujours quand la batterie faiblit.
+- À vérifier en jeu : les sons n'ont été contrôlés que par les tests, sans écoute.
+
 ### La colonie vivante, les portes, le toit et les corrections de jeu
 
 **Champignons**
@@ -74,8 +334,7 @@
 - Masques posés au sol redessinés, sans halo vert.
 - Fêlures dessinées en pixels.
 - Zombie visé : retour à l'affichage d'origine du jeu (le marqueur reste au choix, `targetMarker.enabled`).
-- Zombies à terre : ils tombent comme à leur mort, puis se tordent allongés ; la même chute à l'envers les relève.
-- Zombies à terre : ils se débattent ; plus de cadran ni d'invite à l'écran.
+- Zombies à terre : ils tombent comme à leur mort et la même chute à l'envers les relève ; plus de cadran ni d'invite à l'écran.
 - Plongeon : toute la longueur du corps se touche ; plus de jambes debout sous le corps allongé ni de
   retour d'une image à l'autre à l'image debout.
 - À vérifier en jeu : lisibilité, place des instruments face à l'affichage du jeu, fluidité.
@@ -219,15 +478,6 @@
 - La flèche du jeu, à l'écran, vise le prochain lieu ; la distance est écrite sous l'objectif.
 - Plus de flèches peintes au sol.
 
-### Boss : déplacements des zombies
-
-- Ils gardent leur taille à l'écran mais ont le corps d'un zombie : ils ne s'accrochent plus aux
-  angles.
-- Autour de l'avant-poste, ils choisissent leur cible comme les autres infectés. La rancune, le
-  rugissement et `config.bosses.aggro` sont supprimés.
-- La charge du Boucher vise le joueur et le suit, au lieu d'un point marqué au sol.
-- Contrepartie : la zone touchée par les balles est celle d'un zombie (24 px au lieu de 28).
-
 ### Coups des zombies
 
 - Le choc et son bruit tombent 0,06 s après la détente des griffes, et non plus après elle.
@@ -304,22 +554,11 @@ réglage). **Ce n'est pas un essai en jeu** : joueur, trajets et collisions y so
 - Aperçu avant/après : `tools/apercu_festin.py`. À vérifier en jeu : superposition avec le
   corps, lecture dans le noir et en vision nocturne.
 
-### Boss plus rapides
+### Boss : déplacements et butin
 
-- Les sept boss marchent environ 1,7 fois plus vite (à peu près 50 à 80 px/s, contre 30 à 55).
-  La charge du Boucher ne change pas.
-
-### Boss : ils se déplacent, se retournent contre vous et laissent un butin
-
-- Autour de l'avant-poste, ils ne s'en prenaient presque jamais au joueur : chaque tir de tourelle
-  effaçait la provocation. Ils marchent sur l'émetteur et se retournent contre vous s'ils vous
-  voient à moins de 110 px, ou à moins de 360 px après avoir perdu assez de santé par vos coups
-  (`config.bosses.aggro`, `aggroBy` par boss). Rugissement, courte pause, puis ils viennent. Ils
-  reprennent la base après 4 s sans vous voir à moins de 460 px.
-- La charge va à sa marque et non plus vers la barricade ; charge et bond ne visent que vous.
-- Corps ramené de 30-32 à 28 px ; devant un mur ou l'émetteur, ils se tiennent à la bonne distance
-  au lieu de pousser sans fin ; brèches visées plus au milieu ; plus d'encerclement en zigzag ;
-  les gardes-fous ne les relancent plus pendant une pose immobile.
+- Ils gardent leur taille à l'écran mais ont le corps d'un zombie (24 px touchés par les balles) :
+  ils ne s'accrochent plus aux angles. Ils marchent environ 1,7 fois plus vite qu'avant.
+- Autour de l'avant-poste, ils choisissent leur cible comme les autres infectés.
 - **Butin sur le cadavre** (`config.bosses.loot`, propre à chaque boss) : touche d'interaction,
   fouille de 1,6 s, une seule fois, gardé après la vague et dans la sauvegarde. Il remplace le
   largage de munitions à la mort ; score et ferraille de mise à mort inchangés.
@@ -393,8 +632,8 @@ réglage). **Ce n'est pas un essai en jeu** : joueur, trajets et collisions y so
 
 ### Plus d'escalade de voitures
 
-- Les zombies ne montent plus sur les voitures et ne glissent plus sur les capots : ils les
-  contournent. L'essai « Voitures » du mode Debug est retiré.
+- Les zombies ne montent pas sur les voitures et ne glissent pas sur les capots : ils les
+  contournent (l'escalade, essayée un temps pendant le développement, est retirée).
 
 ### L'arbalète montée se voit
 
@@ -404,7 +643,6 @@ réglage). **Ce n'est pas un essai en jeu** : joueur, trajets et collisions y so
 
 ### Retours du 26/12
 
-- Menu principal : « Réglages Dead Signal » n'apparaît qu'en mode Zombie (de même depuis la fiche).
 - Menu zombie : la croix orange peinte sur le mur est effacée.
 - ANTIDOTE : plus aucune invite « carte d'ensemble » à l'écran ; la touche marche toujours.
 
@@ -417,15 +655,15 @@ réglage). **Ce n'est pas un essai en jeu** : joueur, trajets et collisions y so
 
 ### Aide des touches et réglages
 
-- Fiche « Aide des touches » : **P** (F11 ou F10 si P est prise) ou bouton **?** du menu pause,
-  avec les touches réellement attribuées (AZERTY, manette). Une seule fenêtre avec le mod Drone.
-- **Réglages Dead Signal** (menu principal, ou depuis la fiche) : fréquence des morsures, gore,
+- Fiche « Aide des touches » : **P** (F11 ou F10 si P est prise), avec les touches réellement
+  attribuées (AZERTY, manette). Une seule fenêtre avec le mod Drone.
+- Réglages Dead Signal (dans les Options du jeu) : fréquence des morsures, gore,
   nombre de zombies, difficulté des vagues, dégâts subis par la base. Les valeurs d'origine ne
   changent rien au jeu.
 
 ### Repère d'objectif : plus de cercle barré au sol
 
-- La flèche d'ANTIDOTE et celle du mode Fuite gardent leur direction, sans la marque au sol.
+- La flèche d'ANTIDOTE et celle de la Percée gardent leur direction, sans la marque au sol.
 
 ### Zombies : la fenêtre plutôt que la porte
 
@@ -457,13 +695,6 @@ réglage). **Ce n'est pas un essai en jeu** : joueur, trajets et collisions y so
 - Restes d'élan ou de sonnerie effacés après une erreur ou une préparation d'animation.
 - Garde-fou (`scripts/stall_guard.lua`) : un chasseur à moins de 400 px, immobile et sans action
   depuis 3 s, est remis en route ; son état est écrit dans le debuglog (`[DS] fige :`).
-
-### Correctif : les zombies n'escaladaient presque jamais les voitures
-
-- Il fallait être à 30 px d'une voiture, exactement derrière elle : en poursuite simulée sur les
-  vraies cartes, 1 à 6 % de passages. Désormais, à 80 px d'un flanc avec le joueur de l'autre
-  côté, le zombie va au flanc puis passe (75 à 88 % en simulation). Camion compris.
-- Avec le modificateur Debug, chaque décision est écrite dans le debuglog (`[DS] voiture`).
 
 ### Correctif : zombies « invincibles » au couteau et au katana quand ils bondissent
 
@@ -506,13 +737,6 @@ réglage). **Ce n'est pas un essai en jeu** : joueur, trajets et collisions y so
   mène vers sa cible, y va, la brise (casse du jeu, avec son bruit) et la franchit d'un
   saut (réglages : `config.window`). Les barreaux et les vitres infranchissables sont
   exclus ; un zombie qui martèle une barricade continue ; boss et tanks restent dehors.
-
-### Zombies : par-dessus les voitures
-
-- En poursuite, quand une voiture barre le plus court chemin : les sprinteurs glissent sur
-  le capot, les marcheurs et les spéciaux se hissent, marchent sur le toit et redescendent.
-  Ombre, choc de tôle, touchables par les balles pendant le passage. Boss, tanks, rampants
-  et amputés contournent (réglages : `config.car`).
 
 ### Zombies : le plongeon et la morsure dans le dos
 - Marcheurs et sprinteurs : l'élan sur place est remplacé par un plongeon en avant (couloir au

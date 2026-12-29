@@ -51,7 +51,7 @@ local function captureTurrets(t)
 		supplies = copy(b.stock), emitter = b.emitter.hp }
 	for i, u in ipairs(t.list) do
 		out.turrets[i] = { id = u.id, kind = u.kind, level = u.level, x = u.x, y = u.y,
-			angle = u.angle, head = u.head, hp = u.hp }
+			angle = u.angle, head = u.head, hp = u.hp, ammo = u.ammo }
 	end
 	for i, s in ipairs(b.segments) do
 		out.walls[i] = { layer = s.layer, side = s.side, along = s.along, hp = s.hp }

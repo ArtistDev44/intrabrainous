@@ -127,6 +127,26 @@ player.flashlight.used = true
 run(owner, 4)
 T.assertTrue(not z.dormant)
 
+-- assis, il se lève : il glisse jusqu'à sa place debout, sans y apparaître
+local pace = require('scripts/pace')
+owner = world()
+run(owner, 30)
+pace.reset()
+pace.update(owner, 0.01)
+for _, e in ipairs(owner.zombies) do
+	if e.actor.__dsNest.kind == 2 then z = e end
+end
+local seat = z.actor.y
+z.actor.isDead = function() return false end
+owner:wakeZombie(z)
+slumber.update(owner, 0.05)
+T.assertEqual(z.actor.y, seat)
+pace.update(owner, 0.05)
+T.assertTrue(z.actor.y > seat and z.actor.y < 200 + config.slumber.seatExit, 'en route : ' .. z.actor.y)
+for _ = 1, 10 do pace.update(owner, 0.05) end
+T.assertNear(z.actor.y, 200 + config.slumber.seatExit, 0.01)
+pace.reset()
+
 -- désactivable
 settings.reset({ storage = { read = function() return 'aucun' end, write = function() end } })
 T.assertEqual(slumber.wanted(), 0)

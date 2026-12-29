@@ -46,6 +46,7 @@ local horde_ai = require('scripts/horde_ai')
 local wave_director = require('scripts/wave_director')
 local antidote = require('scripts/antidote')
 local campaign = require('scripts/campaign')
+local spread = require('scripts/spread')
 
 local function dlog(msg)
 	log.write('[DS] ' .. tostring(msg))
@@ -424,12 +425,23 @@ local CROSSABLE = { [0] = true, [1] = true, [3] = true, [4] = true }
 --- Emplacements de la map reliés au joueur à pied, en dehors des portes.
 -- getBestPFPoint garantit une tuile praticable, pas une tuile ATTEIGNABLE : un
 -- endormi placé dans une pièce close ne rejoindrait jamais le joueur. Le
--- parcours part donc de sa cellule. Coût : un passage par cellule, à n'appeler
--- qu'une fois par pause entre deux vagues.
+-- parcours part donc de sa cellule. Coût : un passage par cellule (0,13 s sur ANTIDOTE),
+-- à n'appeler qu'une fois par pause entre deux vagues, ou dans un calcul étalé (spread).
 -- blocked(x, y, etat), facultatif : tuiles à traiter comme des murs.
 -- @return liste de {x=, y=, d=} (centres de tuiles, px ; d = pas depuis le départ) ou nil si
 -- l'API est absente
 function global_mode.reachablePoints(px, py, blocked)
+	local search = global_mode.reachStart(px, py, blocked)
+	while search do
+		local points, failed = global_mode.reachStep(search, 1000)
+		if points or failed then return points end
+		spread.pause()
+	end
+end
+
+--- Le même parcours, à étaler sur plusieurs images (0,13 s d'un coup sur ANTIDOTE).
+-- @return la recherche à donner à reachStep, ou nil si l'API est absente
+function global_mode.reachStart(px, py, blocked)
 	local ok, result = pcall(function()
 		local world = game and game.worldObject
 		if not (world and world.getPathfindingGrid and world.getFloorTileGrid) then return nil end
@@ -458,32 +470,44 @@ function global_mode.reachablePoints(px, py, blocked)
 			for dy = -1, 1 do visit(sx + dx, sy + dy) end
 		end
 		local points, head = {}, 1
-		while head <= #queue do
-			local index = queue[head]
-			head = head + 1
-			local gx = index % stride
-			local gy = (index - gx) / stride
-			local steps = seen[index] + 1
-			visit(gx + 1, gy, steps)
-			visit(gx - 1, gy, steps)
-			visit(gx, gy + 1, steps)
-			visit(gx, gy - 1, steps)
-			-- De la place autour : ni collé à un mur, ni dans une embrasure.
-			local roomy = true
-			for dx = -1, 1 do
-				for dy = -1, 1 do
-					if (stateAt(gx + dx, gy + dy) or 2) > 1 then roomy = false end
+		return function(cells)
+			while head <= #queue and cells > 0 do
+				cells = cells - 1
+				local index = queue[head]
+				head = head + 1
+				local gx = index % stride
+				local gy = (index - gx) / stride
+				local steps = seen[index] + 1
+				visit(gx + 1, gy, steps)
+				visit(gx - 1, gy, steps)
+				visit(gx, gy + 1, steps)
+				visit(gx, gy - 1, steps)
+				-- De la place autour : ni collé à un mur, ni dans une embrasure.
+				local roomy = true
+				for dx = -1, 1 do
+					for dy = -1, 1 do
+						if (stateAt(gx + dx, gy + dy) or 2) > 1 then roomy = false end
+					end
+				end
+				if roomy then
+					points[#points + 1] = { x = (gx - 0.5) * tw, y = (gy - 0.5) * th, d = seen[index] }
 				end
 			end
-			if roomy then
-				points[#points + 1] = { x = (gx - 0.5) * tw, y = (gy - 0.5) * th, d = seen[index] }
-			end
+			return head > #queue and points or nil
 		end
-		return points
 	end)
 	if ok then return result end
 	dlog('reachablePoints a echoue: ' .. tostring(result))
 	return nil
+end
+
+--- Avance d'autant de cases. @return les points une fois tout parcouru, nil sinon ; puis
+-- vrai si la recherche a échoué
+function global_mode.reachStep(search, cells)
+	local ok, points = pcall(search, cells)
+	if ok then return points end
+	dlog('reachablePoints a echoue: ' .. tostring(points))
+	return nil, true
 end
 
 --- La tuile sous ce point est-elle praticable ? false si l'API est absente.

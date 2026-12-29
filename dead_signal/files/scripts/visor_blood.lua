@@ -1,7 +1,8 @@
 -- DEAD SIGNAL — le sang sur la visière : un infecté abattu près de vous éclabousse le verre.
 --
--- Vert et dilué : des gerbes de petites gouttes à demi transparentes et une brume de points,
--- quelques filets qui coulent. Net quelques secondes, puis s'efface. Dessin en pixels.
+-- Vert, épais, comme du sang : des gerbes de gouttes, et les grosses coulent sur le verre —
+-- la goutte s'alourdit, démarre, accroche, repart, et laisse derrière elle un filet qui
+-- serpente. Net quelques secondes, puis s'efface. Dessin en pixels.
 -- La liste est tenue par scripts/gasmask.lua, le dessin appelé par scripts/gasmask_view.lua.
 local config = require('scripts/config')
 local pixels = require('scripts/pixels')
@@ -10,7 +11,7 @@ local visor_blood = {}
 
 visor_blood.W, visor_blood.H = 96, 96 -- cases ; une case = 3 px d'écran en 1080p
 visor_blood.MAX = 30
-visor_blood.COLOR = { 112, 176, 54 } -- le sang vert des infectés, éclairci pour le verre
+visor_blood.COLOR = { 96, 158, 42 } -- le sang vert des infectés, dense
 
 local sin, cos, sqrt, floor, min, max, pi = math.sin, math.cos, math.sqrt, math.floor, math.min, math.max, math.pi
 
@@ -34,6 +35,51 @@ function visor_blood.alpha(age)
 	return max(0, 1 - (age - hold) / fade)
 end
 
+--- Les grosses et petites gouttes d'une éclaboussure, en cases depuis son centre.
+-- Tirées de sa graine : l'image et les coulures partent des mêmes endroits.
+function visor_blood.drops(splat)
+	local rng = random(splat.seed * 7 + 3)
+	local ax, ay = cos(splat.angle), sin(splat.angle)
+	local drops = {}
+	for n = 1, 16 do
+		local along, side = (rng() - 0.4) * 56, (rng() - 0.5) * 40
+		drops[n] = { x = ax * along - ay * side, y = ay * along + ax * side,
+			r = (n <= 3 and 2.6 + rng() * 2.2 or 0.7 + rng() * rng() * 2.4) * splat.size }
+	end
+	return drops
+end
+
+--- Où en est la goutte, en cases : immobile le temps de s'alourdir, puis elle file et
+-- ralentit, en accrochant le verre par à-coups. Ne remonte jamais.
+function visor_blood.run(drip, age)
+	local p = min(1, max(0, (age - drip.wait) / drip.time))
+	local eased = 1 - (1 - p) * (1 - p)
+	-- les à-coups : pente toujours positive (0.045 × 18 < 1)
+	eased = eased + 0.045 * (sin(eased * 18 + drip.phase) - sin(drip.phase)) * (1 - eased)
+	return drip.length * max(0, min(1, eased))
+end
+
+--- Le filet derrière la goutte : tronçons { x, y, w, h } en cases depuis son départ, et la
+-- place de la goutte. Il serpente un peu et s'amincit par endroits.
+function visor_blood.trail(drip, run)
+	local function sway(row)
+		return floor(sin(row * 0.17 + drip.phase) * 0.9 + sin(row * 0.06 + drip.phase * 2) * 1.6
+			- sin(drip.phase) * 0.9 - sin(drip.phase * 2) * 1.6 + 0.5)
+	end
+	local parts, last = {}, nil
+	for row = 0, floor(run) - 1 do
+		local x = sway(row)
+		local w = drip.width - ((sin(row * 0.31 + drip.phase * 3) > 0.25 and row > 3) and 1 or 0)
+		if last and last.x == x and last.w == w then
+			last.h = last.h + 1
+		else
+			last = { x = x, y = row, w = w, h = 1 }
+			parts[#parts + 1] = last
+		end
+	end
+	return parts, sway(floor(run)), floor(run)
+end
+
 --- Projette le sang d'un mort sur le verre : une gerbe de petites éclaboussures dispersées,
 -- jamais une seule tache. @param list éclaboussures en place
 -- angle : direction du mort vu du joueur ; near : 0 (loin) à 1 (contre lui)
@@ -43,14 +89,20 @@ function visor_blood.add(list, angle, near, now, rng)
 	for i = 1, count do
 		local a = angle + (rng() - 0.5) * 2.1
 		local r = 0.42 + rng() * 0.52 -- le milieu du verre reste lisible
-		local drips = {}
-		if rng() < 0.3 then
-			drips[1] = { x = floor((rng() - 0.5) * 30), y = floor((rng() - 0.5) * 24),
-				length = 6 + floor(rng() * 22 * (0.5 + near)), speed = 5 + rng() * 11, wait = rng() * 1.2 }
-		end
-		list[#list + 1] = { x = cos(a) * r, y = sin(a) * r, angle = a + (rng() - 0.5) * 0.5,
+		local splat = { x = cos(a) * r, y = sin(a) * r, angle = a + (rng() - 0.5) * 0.5,
 			born = now - rng() * 0.4, size = 0.45 + 0.25 * near + rng() * 0.3,
-			seed = floor(rng() * 100000) + 1, drips = drips }
+			seed = floor(rng() * 100000) + 1, drips = {} }
+		-- les grosses gouttes coulent : la première toujours, les deux autres souvent
+		local drops = visor_blood.drops(splat)
+		for n = 1, 3 do
+			if n == 1 and i % 2 == 1 or rng() < 0.3 + 0.3 * near then
+				splat.drips[#splat.drips + 1] = { x = drops[n].x, y = drops[n].y,
+					width = drops[n].r > 2.2 and 3 or 2,
+					length = 16 + floor(rng() * 46 * (0.5 + near * 0.5)), time = 2.5 + rng() * 4,
+					wait = 0.15 + rng() * 1.6, phase = rng() * 6.3 }
+			end
+		end
+		list[#list + 1] = splat
 	end
 	while #list > visor_blood.MAX do table.remove(list, 1) end
 end
@@ -83,13 +135,11 @@ function visor_blood.bytes(splat)
 			end
 		end
 	end
-	local cx, cy, z = W / 2, H / 2, splat.size
+	local cx, cy = W / 2, H / 2
 	local ax, ay = cos(splat.angle), sin(splat.angle)
 	-- des gouttes écrasées, petites et inégales, semées dans le sens du jet
-	for n = 1, 16 do
-		local along, side = (rng() - 0.4) * 56, (rng() - 0.5) * 40
-		local px, py = cx + ax * along - ay * side, cy + ay * along + ax * side
-		local r = (n <= 3 and 2.6 + rng() * 2.2 or 0.7 + rng() * rng() * 2.4) * z
+	for n, d in ipairs(visor_blood.drops(splat)) do
+		local px, py, r = cx + d.x, cy + d.y, d.r
 		local a = splat.angle + (rng() - 0.5) * 0.7
 		local k1 = rng() * 6.3
 		local reach = math.ceil(r * 2)
@@ -119,14 +169,14 @@ function visor_blood.bytes(splat)
 		if v then
 			local x, y = k % W, floor(k / W)
 			v = max(0.1, min(1, v + 0.12 * sin(x * 0.8 + sin(y * 0.5)) * sin(y * 0.7)))
-			-- dilué : on voit au travers ; là où il s'amasse, il fonce
+			-- épais : presque opaque là où il s'amasse, et plus sombre
 			local shade = 1.3 - 0.75 * v
 			local r, gr, b = floor(tone[1] * shade), floor(tone[2] * shade), floor(tone[3] * shade)
-			local a = floor(34 + 124 * v)
+			local a = floor(70 + 165 * v)
 			-- le bord sèche en premier ; la lumière prend le haut des gouttes
 			local bare = not thick[k - 1] or not thick[k + 1] or not thick[k + W]
-			if bare and v > 0.45 then r, gr, b, a = floor(tone[1] * 0.55), floor(tone[2] * 0.55), floor(tone[3] * 0.55), 170 end
-			if v > 0.55 and not thick[k - W] and not thick[k - 1] then r, gr, b, a = 176, 214, 128, 190 end
+			if bare and v > 0.45 then r, gr, b, a = floor(tone[1] * 0.55), floor(tone[2] * 0.55), floor(tone[3] * 0.55), 225 end
+			if v > 0.55 and not thick[k - W] and not thick[k - 1] then r, gr, b, a = 186, 224, 134, 225 end
 			parts[k + 1] = pixels.pack(min(255, r), min(255, gr), min(255, b), a)
 		else
 			parts[k + 1] = empty
@@ -136,6 +186,28 @@ function visor_blood.bytes(splat)
 end
 
 local images = setmetatable({}, { __mode = 'k' }) -- [éclaboussure] = image
+
+--- Une coulure : le filet (bord sombre, cœur plus clair) et la goutte bombée au bout.
+function visor_blood.drawDrip(g, drip, left, top, cell, run, alpha)
+	if run < 1 then return end
+	local tone = visor_blood.COLOR
+	local parts, x, y = visor_blood.trail(drip, run)
+	local function box(k, a, bx, by, w, h)
+		g.setColor(tone[1] * k, tone[2] * k, tone[3] * k, a * alpha)
+		g.rectangle('fill', left + bx * cell, top + by * cell, w * cell, h * cell)
+	end
+	for _, p in ipairs(parts) do
+		box(0.55, 205, p.x, p.y, p.w, p.h)
+		if p.w > 1 then box(1, 190, p.x, p.y, 1, p.h) end
+	end
+	local w = drip.width
+	box(0.5, 235, x, y - 1, w, 1)         -- le col
+	box(0.6, 240, x - 1, y, w + 2, 3)     -- le ventre
+	box(0.45, 240, x, y + 3, w, 1)        -- le dessous, qui pend
+	box(1, 235, x, y, w, 2)
+	g.setColor(196, 232, 148, 230 * alpha) -- le reflet
+	g.rectangle('fill', left + x * cell, top + y * cell, cell, cell)
+end
 
 --- Dessine la liste sur le verre. @param reduced mouvements réduits : coulures immobiles
 function visor_blood.draw(g, list, w, h, now, reduced)
@@ -153,15 +225,8 @@ function visor_blood.draw(g, list, w, h, now, reduced)
 			g.setColor(255, 255, 255, 255 * alpha)
 			g.draw(image, x, y, 0, cell, cell, visor_blood.W / 2, visor_blood.H / 2)
 			for _, d in ipairs(s.drips) do
-				local run = reduced and d.length or min(d.length, max(0, now - s.born - d.wait) * d.speed)
-				if run >= 1 then
-					local left, top = x + d.x * cell, y + d.y * cell
-					local tone = visor_blood.COLOR
-					g.setColor(tone[1], tone[2], tone[3], 95 * alpha) -- un filet clair
-					g.rectangle('fill', left, top, cell, floor(run) * cell)
-					g.setColor(tone[1] * 0.7, tone[2] * 0.7, tone[3] * 0.7, 170 * alpha) -- la goutte au bout
-					g.rectangle('fill', left, top + floor(run) * cell, cell, 2 * cell)
-				end
+				visor_blood.drawDrip(g, d, x + floor(d.x + 0.5) * cell, y + floor(d.y + 0.5) * cell, cell,
+					reduced and d.length or visor_blood.run(d, now - s.born), alpha)
 			end
 		end
 	end

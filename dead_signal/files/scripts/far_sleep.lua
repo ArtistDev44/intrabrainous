@@ -1,8 +1,9 @@
 -- DEAD SIGNAL — infectés endormis de la carte ANTIDOTE : les lointains et les hordes en réserve.
 -- La règle des lointains vaut aussi pour les missions de campagne (deux fois plus d'infectés).
 --
--- 1. LES LOINTAINS. La carte pose environ 250 infectés. Ceux qui sont loin du
---    joueur dorment sans rien coûter ; ils se remettent aux aguets bien avant
+-- 1. LES LOINTAINS. La carte pose près de 600 infectés. Ceux qui sont loin du
+--    joueur dorment, marqués z.away (scripts/near_zombies.lua : les boucles de chaque
+--    image les sautent) ; ils se remettent aux aguets bien avant
 --    qu'il puisse les voir, au plus far.awakeMax à la fois, les plus proches
 --    d'abord (config.horde.far). Avec ou sans Vagues ; jamais sur une autre carte.
 -- 2. LES RÉSERVES. Une horde qui n'arrive que plus tard dans l'histoire est posée
@@ -32,6 +33,7 @@ local horde_ai = require('scripts/horde_ai')
 local floors = require('scripts/floors')
 local campaign = require('scripts/campaign')
 local antidote_alert = require('scripts/antidote_alert')
+local near_zombies = require('scripts/near_zombies')
 
 local far_sleep = {}
 
@@ -81,6 +83,7 @@ function far_sleep.update(owner, dt, px, py)
 		if now >= (z.stirred or 0) then horde_ai.glueRest(z.actor) end
 	end
 	for _, z in ipairs(owner.zombies) do
+		z.away = nil
 		if z.besieger then
 			z.held = true -- assiégeant du centre de sécurité : armory_siege.lua le mène
 		elseif z.converted and z.senses and z.actor then
@@ -89,6 +92,7 @@ function far_sleep.update(owner, dt, px, py)
 				-- À un autre étage du bunker : sourd et endormi, si proche soit-il sur la grille.
 				z.held = story and (held(owner, z, x, y, px, py, far.wake) or floors.of(x, y) ~= here) or false
 				local gap = distance(x, y, px, py)
+				z.away = gap > far.sleep and not z.boss
 				if z.held or gap > (z.actor.__dsDormant and far.wake or far.sleep) then
 					rest(z)
 				else
@@ -99,6 +103,7 @@ function far_sleep.update(owner, dt, px, py)
 			left = left - 1 -- en chasse
 		end
 	end
+	owner.farX, owner.farY, owner.nearList = px, py, nil
 	table.sort(near, function(a, b) return a.gap < b.gap end)
 	for i, entry in ipairs(near) do
 		if i > math.max(left, entry.gap <= far_sleep.NEAR and far_sleep.NEAR_MIN or 0) then
@@ -119,6 +124,7 @@ end
 
 --- Panne : tout le monde de nouveau aux aguets, personne ne reste figé.
 function far_sleep.stop(owner)
+	near_zombies.forget(owner)
 	for _, z in ipairs(owner.zombies) do
 		if z.senses and z.actor and z.actor.__dsDormant then horde_ai.glueAttend(z.actor) end
 	end

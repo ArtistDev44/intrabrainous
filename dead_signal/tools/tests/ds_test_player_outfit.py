@@ -25,7 +25,7 @@ class TenuePeinte(unittest.TestCase):
     def test_tout_le_personnage_est_couvert(self):
         noms = [n for n, _, _ in self.peintes()]
         self.assertEqual(sum(n.startswith('sean/') for n in noms), 3100)
-        self.assertEqual(sum(n.startswith('steve/') for n in noms), 3447)
+        self.assertEqual(sum(n.startswith('steve/') for n in noms), 4008)
 
     def test_silhouette_inchangee(self):
         for nom, apres, avant in self.peintes():

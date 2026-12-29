@@ -244,6 +244,14 @@ function hud.escapeText(stats)
 	if stats.metres then
 		lines[#lines + 1] = fmt('%s : %d m', tr('ds_escape_left', 'Distance to the exit'), stats.metres)
 	end
+	local record = stats.record
+	local best = record and fmt('%d:%02d', math.floor(record.time / 60), record.time % 60)
+	if stats.newRecord then
+		lines[#lines + 1] = tr('ds_escape_new_record', 'NEW RECORD!')
+			.. (best and ' (' .. tr('ds_escape_previous', 'previous') .. ' : ' .. best .. ')' or '')
+	elseif best then
+		lines[#lines + 1] = fmt('%s : %s', tr('ds_escape_record', 'Best time'), best)
+	end
 	return table.concat(lines, '\n')
 end
 
@@ -255,9 +263,10 @@ function hud.escaped(stats, onRestart, onClosed)
 	local shown = nil
 	local ok, err = pcall(function()
 		if not (game and game.createPopup) then error('createPopup absent') end
-		local text = hud.escapeText({ time = stats.time, kills = stats.kills })
+		local text = hud.escapeText({ time = stats.time, kills = stats.kills,
+			record = stats.record, newRecord = stats.newRecord })
 			.. '\n\n' .. tr('ds_escape_note', 'The game level itself is not completed.')
-		local p = game.createPopup(520, tr('ds_escape_title', 'YOU ESCAPED'), text,
+		local p = game.createPopup(520, tr('ds_escape_title', 'BREAKTHROUGH'), text,
 			'pixellari24', 'pixellari20', true, nil)
 		if not p then error('popup nil') end
 		p:setAnimated(false)
@@ -340,11 +349,6 @@ end
 --- Valeurs du moment, à chaque frame de jeu (voir hud_overlay tick).
 function hud.tick(model, dt)
 	hud_overlay.get():tick(model, dt)
-end
-
---- Jauge des lunettes (nvg_battery view), ou nil pour la retirer.
-function hud.battery(view)
-	hud_overlay.get():setBattery(view)
 end
 
 --- Jauge et voile de l'infection (infection.lua view), ou nil pour les retirer.

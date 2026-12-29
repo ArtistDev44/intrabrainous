@@ -9,7 +9,8 @@ Synthèse originale, mono, dans files/sounds/player/ds_mask_*.ogg ; aucune resso
 Les respirations sont des coups séparés, pas une boucle : le jeu choisit la variante, le
 rythme, la hauteur et le volume à chaque souffle.
 
-Usage : python3 generate_gasmask_audio.py [--planche image.png]
+Usage : python3 generate_gasmask_audio.py [--seulement crack,shatter] [--planche image.png]
+--seulement : ne réécrit que les sons dont le nom contient un de ces mots.
 Prérequis : numpy, ffmpeg (et Pillow pour --planche).
 """
 import os
@@ -215,41 +216,45 @@ def creep(out, rng, start, span, count, gain):
 
 
 def crack(kind, variant):
+    """Un coup sur le verre. Il part avec le choc du jeu et le cri de l'infecté : la cassure est
+    dense (queue, tintements, saturation), sinon elle s'y noie (tests/ds_test_glass_loudness.py)."""
     seed = {'light': 700, 'heavy': 800, 'severe': 900}[kind] + variant
     rng = np.random.default_rng(seed)
-    dur, pings, decay = {'light': (0.34, 3, 38), 'heavy': (0.55, 5, 26), 'severe': (0.85, 8, 19)}[kind]
+    dur, pings, decay, drive = {'light': (0.5, 7, 32, 1.5), 'heavy': (0.75, 11, 24, 1.9),
+                                'severe': (1.05, 16, 17, 2.2)}[kind]
     out = np.zeros(int(dur * SR))
-    add(out, 0.004, snap(rng, 1500, 12000, 230), 1.0)
+    add(out, 0.004, snap(rng, 1500, 12000, 170), 1.0)
+    add(out, 0.012, snap(rng, 2600, 9000, 45), 0.16)  # la gerbe d'éclats derrière le claquement
     for _ in range(pings):
-        add(out, 0.004 + rng.uniform(0, 0.02), ping(rng, rng.uniform(2300, 7200), decay * rng.uniform(0.8, 1.6)),
-            rng.uniform(0.18, 0.4))
+        add(out, 0.004 + rng.uniform(0, 0.022), ping(rng, rng.uniform(2100, 6400), decay * rng.uniform(0.8, 1.6)),
+            rng.uniform(0.26, 0.5))
     if kind == 'light':
-        creep(out, rng, 0.03, 0.14, 6, 0.4)
+        creep(out, rng, 0.05, 0.25, 9, 0.5)
     elif kind == 'heavy':
         add(out, 0.004, thud(150, 34), 0.4)
-        add(out, rng.uniform(0.06, 0.1), snap(rng, 900, 9000, 150), 0.6)
-        creep(out, rng, 0.04, 0.3, 13, 0.55)
+        add(out, rng.uniform(0.06, 0.1), snap(rng, 900, 9000, 80), 0.7)
+        creep(out, rng, 0.05, 0.42, 17, 0.6)
     else:
         add(out, 0.004, thud(105, 22), 0.55)
         for at in (0.09, 0.21):
-            add(out, at + rng.uniform(0, 0.03), snap(rng, 700, 10000, 120), 0.7)
-            add(out, at + 0.01, ping(rng, rng.uniform(1700, 4200), 24), 0.3)
-        creep(out, rng, 0.06, 0.55, 26, 0.65)
-    return unit(np.tanh(1.4 * out))
+            add(out, at + rng.uniform(0, 0.03), snap(rng, 700, 10000, 70), 0.8)
+            add(out, at + 0.01, ping(rng, rng.uniform(1700, 4200), 18), 0.4)
+        creep(out, rng, 0.06, 0.7, 32, 0.7)
+    return unit(np.tanh(drive * unit(out)))
 
 
 def shatter():
     rng = np.random.default_rng(999)
-    out = np.zeros(int(1.5 * SR))
-    add(out, 0.004, snap(rng, 500, 13000, 45), 1.0)
+    out = np.zeros(int(1.6 * SR))
+    add(out, 0.004, snap(rng, 500, 13000, 40), 1.0)
     add(out, 0.004, thud(85, 16), 0.5)
-    add(out, 0.03, snap(rng, 2500, 12000, 11), 0.35)
+    add(out, 0.03, snap(rng, 2500, 12000, 11), 0.5)
     creep(out, rng, 0.02, 0.5, 45, 0.6)
     for _ in range(46):
         p = rng.uniform(0, 1) ** 1.8
-        add(out, 0.01 + 1.0 * p, ping(rng, rng.uniform(1900, 9000), rng.uniform(16, 60)),
-            0.42 * (1 - 0.75 * p) * rng.uniform(0.3, 1))
-    return unit(np.tanh(1.3 * out))
+        add(out, 0.01 + 1.0 * p, ping(rng, rng.uniform(1900, 9000), rng.uniform(12, 45)),
+            0.46 * (1 - 0.7 * p) * rng.uniform(0.3, 1))
+    return unit(np.tanh(3.6 * unit(out)))
 
 
 def sounds():
@@ -261,7 +266,7 @@ def sounds():
                 out.append(('ds_mask_%s_%s_%d' % (way, kind, v), breath(kind, way, v), level))
     out += [('ds_mask_gasp_%d' % v, gasp(v), 0.75) for v in (1, 2, 3)]
     out += [('ds_mask_cough_%d' % v, cough(v), 0.8) for v in (1, 2, 3)]
-    for kind, count, level in (('light', 3, 0.52), ('heavy', 2, 0.66), ('severe', 2, 0.74)):
+    for kind, count, level in (('light', 3, 0.74), ('heavy', 2, 0.82), ('severe', 2, 0.8)):
         out += [('ds_mask_crack_%s_%d' % (kind, v), crack(kind, v), level) for v in range(1, count + 1)]
     out.append(('ds_mask_shatter', shatter(), 0.72))
     return out
@@ -305,12 +310,15 @@ def sheet(names, path):
 
 def main():
     made = sounds()
+    if '--seulement' in sys.argv:
+        words = sys.argv[sys.argv.index('--seulement') + 1].split(',')
+        made = [m for m in made if any(w in m[0] for w in words)]
     for name, data, level in made:
         data = ga.fade_edges(ga.normalize(np.asarray(data, dtype=np.float64), level), 0.003, 0.04, SR)
         with tempfile.TemporaryDirectory() as tmp:
             wav = os.path.join(tmp, name + '.wav')
             ga.write_wav(wav, data, SR)
-            ga.ogg_encode(wav, os.path.join(OUT, name + '.ogg'), 4, SR)
+            ga.ogg_encode(wav, os.path.join(OUT, name + '.ogg'), 6 if 'crack' in name or 'shatter' in name else 4, SR)
     print('  %d sons dans sounds/player/ds_mask_*.ogg' % len(made))
     if '--planche' in sys.argv:
         sheet([m[0] for m in made], sys.argv[sys.argv.index('--planche') + 1])

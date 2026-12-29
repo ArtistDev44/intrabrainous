@@ -53,10 +53,12 @@ local screamer = require('scripts/screamer')
 local escape = require('scripts/escape')
 local escape_time = require('scripts/escape_time')
 local escape_steps = require('scripts/escape_steps')
+local breakthrough = require('scripts/breakthrough')
 local antidote = require('scripts/antidote')
 local world_art = require('scripts/world_art')
 local zombie_props = require('scripts/zombie_props')
 local far_sleep = require('scripts/far_sleep')
+local near_zombies = require('scripts/near_zombies') -- ceux que les boucles de chaque image traitent
 local antidote_alert = require('scripts/antidote_alert')
 local species = require('scripts/species') -- chaque espèce sa façon de chasser
 local elders = require('scripts/elders') -- les vieux : presque aveugles, à l'oreille
@@ -199,6 +201,7 @@ function controller.setModDirectory(directory)
 	controller.modDirectory = directory
 	zombie_types.setModDirectory(directory)
 	ambient_overlay.setModDirectory(directory)
+	require('scripts/gasmask_view').setModDirectory(directory) -- images du verre brisé
 end
 
 --- Features posées par les mutators du bootstrap. Avec Fuite, le bootstrap
@@ -318,7 +321,7 @@ function controller:ensureHorde()
 			horde_ai.glueWrapPlayerMeleeHit(player, function(attacker)
 				local z = self:findZombieEntry(attacker)
 				if z then run_report.hurt(z.category) zombie_talk.onHit(self) end
-				if z then require('scripts/visor_signs').struck(attacker) end -- griffes sur la visière
+				if z then require('scripts/visor_signs').struck(attacker) end -- d'où vient le coup
 				-- SOURDINE : seule la morsure contamine (scripts/bite.lua)
 				if z and self.infection and not self:biteOnly() then self.infection:onScratch(z.category) end
 				if not self.horde then return end
@@ -662,7 +665,7 @@ end
 -- détection ; une fouille finie ou sans chemin rend aussitôt le repos.
 function controller:updateSenses()
 	local ai, now = config.ai or {}, self.gameTime or 0
-	for _, z in ipairs(self.zombies) do
+	for _, z in ipairs(near_zombies.list(self)) do
 		local npc = z.actor
 		if npc and z.senses and not npc.__dsDormant then
 			local ok, seen = pcall(function() return npc:getEnemyInSight() end)
@@ -890,12 +893,6 @@ function controller:restoreDarkness()
 	if not ok then dlog('obscurite: retrait ERREUR: ' .. tostring(err)) end
 end
 
-local BATTERY_MESSAGES = {
-	low = { 'ds_nvg_msg_low', 'Battery low — Turn the goggles off to recharge them' },
-	empty = { 'ds_nvg_msg_empty', 'Battery empty — The goggles recharge while off' },
-	refused = { 'ds_nvg_msg_refused', 'Recharging — Goggles available at %d %%' },
-}
-
 --- Batterie et infection survivent à une sauvegarde rechargée. Le jeu enregistre
 -- les « facts » du joueur (actor.lua:383 setFact, 387 getFact) : de simples nombres,
 -- que le jeu sans le mod relit sans s'en servir.
@@ -912,7 +909,8 @@ function controller:keptFact(name)
 end
 
 --- Lunettes et batterie, avec le mutator Vision nocturne seul. Lit l'état des
--- lunettes, coupe celles d'une batterie vide, puis règle le noir et la jauge.
+-- lunettes, coupe celles d'une batterie vide, puis règle le noir. Ni jauge ni texte : le son
+-- et la teinte de la vision nocturne disent la charge.
 -- Sans éclairage du mod (config.lighting coupé), la vue reste celle d'avant.
 function controller:updateNightBattery(dt)
 	if not (self.features.night and self.currentWorldObj ~= nil and self.lightingApplied) then
@@ -942,23 +940,14 @@ function controller:updateNightBattery(dt)
 		end
 		if event then active = lighting.nvgActive() end
 		keepFact('ds_battery', self.battery:saved())
-		local text = BATTERY_MESSAGES[event]
-		if text and not (hud.isZombie and hud.isZombie()) then -- mode Zombie : pas d'aide
-			local message = _T and _T(text[1], text[2]) or text[2]
-			if event == 'refused' then
-				message = string.format(message, math.floor(cfg.restart * 100 + 0.5))
-			end
-			hud.message(message, 3, nil, { danger = true })
-		end
 		local reduced = config.hud and config.hud.overlay and config.hud.overlay.reducedMotion
 		if hud.isZombie and hud.isZombie() then
-			-- mode Zombie : ni jauge ni texte, les lunettes le disent (scripts/visor_signs.lua)
+			-- mode Zombie : les lunettes le disent (scripts/visor_signs.lua)
 			flicker = require('scripts/visor_signs').battery(self.battery, dt, reduced, event,
 				self:isPlayerDead() or darkness.inCutscene())
 		elseif not reduced then
 			flicker = self.battery:flicker()
 		end
-		hud.battery(self.battery:view())
 	end
 	if active and self.gogglesOn == false then
 		lighting.softenNVGStart(config.lighting.nvgStart)
@@ -1790,7 +1779,7 @@ function controller:updateZombieEffects(dt)
 	pcall(function() body_guard.check(getPlayerActor()) end)
 	self:updateVoices(dt)
 	local moveCfg = config.audio and config.audio.moveSoundIntervals or {}
-	for _, z in ipairs(self.zombies) do
+	for _, z in ipairs(near_zombies.list(self)) do
 		local npc = z.actor
 		if npc then
 			self:wrapZombieBlood(npc)
@@ -2735,7 +2724,7 @@ function controller:updateZombieMelee()
 	end
 
 	local attacks = 0
-	for _, z in ipairs(self.zombies) do
+	for _, z in ipairs(near_zombies.list(self)) do
 		local npc = z.actor
 		if npc and not self:isDormantZombie(z) and not self:isZombieBusy(z)
 			and not zombie_anim.locked(npc) -- visée figée d'un bond : ne pas le retourner
@@ -2814,7 +2803,7 @@ function controller:updateContactDistance()
 	local id = type(state) == 'table' and tostring(state.id) or ''
 	if id:find('chok') or id:find('kill') or id:find('finish') then return end
 	local px, py = self:getPlayerPos()
-	for _, z in ipairs(self.zombies) do
+	for _, z in ipairs(near_zombies.list(self)) do
 		local npc = z.actor
 		if npc and not self:isDormantZombie(z) and not npc.__dsSenses
 			and not npc.dead and not npc.unconscious and not npc.__dsDown
@@ -2837,7 +2826,7 @@ function controller:updateStuckZombies()
 	local px, py = self:getPlayerPos()
 	local visR2 = (config.ai and config.ai.visibleRadius or 700) ^ 2
 	local contact2 = (1.5 * (config.horde and config.horde.contactRange or 36)) ^ 2
-	for _, z in ipairs(self.zombies) do
+	for _, z in ipairs(near_zombies.list(self)) do
 		local a = z.actor
 		if a and not self:isDormantZombie(z) and a.getCenter then
 			local ok, zx, zy = pcall(a.getCenter, a)
@@ -2961,8 +2950,8 @@ function controller:finishKnockedOut(z)
 end
 
 function controller:pruneZombies()
-	local alive = {}
-	for _, z in ipairs(self.zombies) do
+	local gone -- { [entrée] = true }, créée au premier mort
+	for _, z in ipairs(near_zombies.list(self)) do
 		local a = z.actor
 		local dead = true
 		if a and a.isDead then
@@ -2972,9 +2961,9 @@ function controller:pruneZombies()
 			dead = false
 		end
 		if not dead then dead = self:finishKnockedOut(z) end
-		if not dead then
-			alive[#alive + 1] = z
-		else
+		if dead then
+			gone = gone or {}
+			gone[z] = true
 			-- Filet de securite si actor.EVENTS.DIED n'a pas ete recu : l'entree
 			-- est encore presente, donc la mort n'a pas encore ete comptée.
 			-- Sans cette notification, director.alive resterait bloque et la vague
@@ -2988,13 +2977,19 @@ function controller:pruneZombies()
 			if self.horde then self.horde:forget(a) end
 		end
 	end
-	self.zombies = alive
+	if gone then
+		local alive = {}
+		for _, z in ipairs(self.zombies) do
+			if not gone[z] then alive[#alive + 1] = z end
+		end
+		self.zombies = alive
+	end
 	-- Réconcilie les compteurs après la boucle d'événements, lorsqu'aucun
 	-- spawn n'est "en vol". Endormis et survivants sont transmis à part : ils
 	-- occupent le plafond de vivants sans retenir la vague.
 	if self.director and self.director.syncAlive then
 		local counts, others = wave_director.newCounts(), 0
-		for _, z in ipairs(alive) do
+		for _, z in ipairs(self.zombies) do
 			if self:isCurrentWaveZombie(z) then
 				counts[z.category] = (counts[z.category] or 0) + 1
 			elseif not z.converted then
@@ -3139,7 +3134,7 @@ function controller:updateTracking(px, py)
 	local h = config.horde
 	local now = self.gameTime or 0
 	local player = getPlayerActor and getPlayerActor() or nil
-	for _, z in ipairs(self.zombies) do
+	for _, z in ipairs(near_zombies.list(self)) do
 		local npc = z.actor
 		if npc and z.tracks then
 			local x, y = horde_ai.canonicalPlayerPos(npc)
@@ -3188,8 +3183,11 @@ function controller:updateHorde(dt)
 	for _, z in ipairs(self.zombies or {}) do
 		local npc = z.actor
 		if npc then
-			local x, y = horde_ai.canonicalPlayerPos(npc)
-			if x then horde:updatePosition(npc, x, y) end
+			-- un lointain endormi ne bouge pas ; sa blessure, elle, est lue à chaque image
+			if not near_zombies.isAway(z) then
+				local x, y = horde_ai.canonicalPlayerPos(npc)
+				if x then horde:updatePosition(npc, x, y) end
+			end
 			if self:isDormantZombie(z) then
 				local health = tonumber(npc.health)
 				if health and health < (z.health or health) then
@@ -3342,7 +3340,7 @@ function controller:updateGlobal(dt)
 	for _, z in ipairs(self.zombies) do
 		if z.category == 'tank' then tanks = tanks + 1 end
 	end
-	audio_director.setTankLayer(tanks > 0)
+	audio_director.setTankLayer(tanks > 0 and (config.audio.tankLayerVolume or 0) > 0)
 end
 
 --- Ligne de statut HUD du MODE GLOBAL (periodique) : infectes vivants,
@@ -3375,6 +3373,7 @@ end
 --- Boucle par frame (appelee via le wrap de game.updateDynamicObjects).
 function controller:update(dt)
 	intro.update(dt)
+	near_zombies.step(self) -- ANTIDOTE : les lointains endormis, quelques-uns par image
 	bite.update(self, dt) -- morsure dans le dos ; ici : la main est rendue quoi qu'il arrive
 	ending.update(self, dt)
 	equipment.update(function() self:adoptLoadout() end)
@@ -3385,8 +3384,9 @@ function controller:update(dt)
 	boss.update(self, dt)
 	sourdine.update(self, dt) -- scènes de SOURDINE ; avant le tir synchronisé, qu'elles allument
 	feedback.update(self, dt)
-	require('scripts/gasmask').update(self, dt) -- mode zombie : air toxique, masque et visière
+	require('scripts/gasmask').update(near_zombies.view(self), dt) -- mode zombie : air toxique, masque et visière
 	require('scripts/hud_quiet').update() -- mode zombie : ni aides de tir et de lunettes, ni munitions
+	require('scripts/mission_quiet').update(self, dt) -- missions : aucune indication tant qu'il reste un zombie
 	self:syncPlayerLook() -- tenue de survivant : avant le dessin de cette frame
 	self:updateAmbientOverlay(dt)
 	self:updateDarkness(dt)
@@ -3402,11 +3402,12 @@ function controller:update(dt)
 	first_steps.update(self, dt) -- début guidé ; avant le directeur, dont il retient la première nuit
 	minimap.update(self) -- mutator Mini-carte, dans tous les modes
 	cache_map.update(self) -- vue du ciel des caches (Ravitaillement éloigné)
-	zombie_anim.update(self, dt) -- poses, annonces et élan avant le coup
+	zombie_anim.update(near_zombies.view(self), dt) -- poses, annonces et élan avant le coup
 	shove.update(self, dt) -- assauts de face à repousser, plongeons de loin
 	feast.update(self, dt) -- infectés penchés sur un corps
 	maim.update(self, dt) -- démembrements et rampants
 	downed.update(self, dt) -- zombies à terre ; après maim, avant la zone de tout le corps
+	require('scripts/downed_fungus').update(self, dt) -- leur couronne de champignons
 	fake_dead.update(self, dt) -- infectés couchés qui semblent morts
 	require('scripts/mycelium').update(self, dt) -- tapis qui écoutent ; avant slumber, qui juge l'agitation
 	slumber.update(self, dt) -- infectés endormis dans le décor ; avant pace, qui les laisse en place
@@ -3419,7 +3420,7 @@ function controller:update(dt)
 	require('scripts/recoil').update(dt) -- recul court et progressif des infectés touchés
 	require('scripts/target_marker').update(self, dt) -- marqueur de l'ennemi visé (mode Zombie)
 	if love and love.physics then
-		local boxed, why = pcall(crawl_hitbox.update, dt, self.zombies, love.physics,
+		local boxed, why = pcall(crawl_hitbox.update, dt, near_zombies.list(self), love.physics,
 			self.rising and self.rising.bodies)
 		if not boxed and not self.crawlBoxFailed then
 			self.crawlBoxFailed = true
@@ -3597,7 +3598,7 @@ function controller:update(dt)
 	end
 	-- couche musicale tank
 	local tanksAlive = self.director.aliveByCategory.tank or 0
-	audio_director.setTankLayer(tanksAlive > 0)
+	audio_director.setTankLayer(tanksAlive > 0 and (config.audio.tankLayerVolume or 0) > 0)
 	-- Conversion des renforts/drops globaux lorsque Zombie est combiné à Waves.
 	-- Sans directeur, updateGlobal appelle cette même fonction puis retourne :
 	-- il n'y a donc jamais de double scan dans la boucle commune.
@@ -3778,6 +3779,7 @@ function controller:handleEvent(eventID, ...)
 	end
 	if eventID ~= nil and eventID == game.EVENTS.RETURNED_TO_MAIN_MENU then
 		base_save.forget()
+		breakthrough.forget()
 		sourdine.forget()
 		self.sdRemoved = nil
 		debug_mode.stop()
@@ -3795,6 +3797,7 @@ function controller:handleEvent(eventID, ...)
 		-- Détruire les références à l'ancienne run avant world:reset().
 		dlog('RESET_STARTED recu — ancienne run à nettoyer')
 		base_save.forget()
+		breakthrough.forget()
 		maim.forget() -- le jeu reprend les mêmes ennemis, avec tous leurs membres
 		require('scripts/corpse_rot').forget()
 		self:teardownMode()
@@ -3814,7 +3817,7 @@ function controller:handleEvent(eventID, ...)
 		-- sur loadMap frais comme sur chargement de savefile.
 		dlog('evenement MAP_LOADED recu (world finalise)')
 		self.resumed, self.savefileLoaded = self.savefileLoaded == true, nil
-		if not self.resumed then base_save.forget() door_breach.forget() wall_wake.forget() end
+		if not self.resumed then base_save.forget() breakthrough.forget() door_breach.forget() wall_wake.forget() end
 		self:onMapLoaded()
 		return
 	end
@@ -3824,6 +3827,7 @@ function controller:handleEvent(eventID, ...)
 		-- Il signale seulement que la partie qui arrive est une reprise.
 		self.savefileLoaded = true
 		base_save.stash(game.saveData)
+		breakthrough.stash(game.saveData)
 		door_breach.stash(game.saveData)
 		wall_wake.stash(game.saveData)
 		sourdine.stash(game.saveData)
@@ -4029,6 +4033,7 @@ end
 
 --- Arrete le mode precedent et nettoie les references vers l'ancien world.
 function controller:teardownMode()
+	require('scripts/mission_quiet').reset()
 	intro.stop()
 	sourdine.stop(self) -- avant boss.reset : elle rend l'apparition des zombies
 	bite.reset() -- avant zombie_anim.reset : il rend le joueur et le dessin du zombie
@@ -4058,6 +4063,7 @@ function controller:teardownMode()
 	feedback.reset()
 	require('scripts/gasmask').stop() -- rend la barre de vie
 	require('scripts/corpse_rot').reset()
+	require('scripts/downed_fungus').reset()
 	require('scripts/dialogue_front').stop()
 	wave_bonus.reset(self)
 	night_report.reset(self)
@@ -4090,6 +4096,7 @@ function controller:teardownMode()
 	self.infection, self.infectionFailed = nil, nil
 	if self.rising then self.rising:stop() end
 	self.rising, self.risingFailed = nil, nil
+	near_zombies.forget(self)
 	self.farWait, self.farFailed = nil, nil
 	self.radio = nil
 	radio.stop()
@@ -4375,7 +4382,7 @@ function controller:startGlobalMode(mapID)
 end
 
 -- ===========================================================================
--- MODE FUITE (règles : scripts/escape.lua)
+-- MODE FUITE, devenu la Percée (règles : scripts/escape.lua, scripts/breakthrough.lua)
 -- ===========================================================================
 
 --- Prépare la partie. La sortie est cherchée un peu plus tard, dans updateEscape :
@@ -4450,7 +4457,11 @@ function controller:searchEscapeExit(px, py)
 				i, step.kind, step.x, step.y, step.length, step.source))
 		end
 		escape.remember(mapID, exit, places)
-		local ideal, parts = self:idealEscapeTime(exit, steps)
+		-- Les poches d'abord : le délai compte aussi ceux qui ne sont pas encore là.
+		local route_cfg = config.escape.route
+		run.breach = route_cfg and route_cfg.enabled and breakthrough.new(route_cfg, exit, run.rng, self.resumed) or nil
+		if run.breach then dlog(#run.breach.pockets .. ' poche(s) sur le trajet') end
+		local ideal, parts = self:idealEscapeTime(exit, steps, run.breach and run.breach:threats())
 		run.timeParts = parts
 		run.steps = #steps > 0 and escape_steps.new(run.cfg.steps, steps) or nil
 		local seconds = run:setExit(exit, ideal)
@@ -4498,24 +4509,34 @@ function controller:stepEscape(dt)
 		self:searchEscapeExit(px, py)
 		return
 	end
+	local breach = run.breach
+	if breach and run:isRunning() then breach:update(self, dt, px, py) end
 	if run:wantsPoints(dt) then
 		run.points = escape.hordePoints(game.worldObject, px, py, run:target(), run.cfg, getPlayerActor())
+		if breach then run.points = breach:behind(run.points) end
 	end
 	-- livingCounts ignore les ennemis de la carte convertis, comme pour les vagues.
-	local awake, sleeping = self:livingCounts()
-	for _, ev in ipairs(run:update(dt, px, py, awake + sleeping + self:risingBodies())) do
+	local alive
+	if breach then
+		alive = breach:hordeAlive(self, run:aliveCap())
+	else
+		local awake, sleeping = self:livingCounts()
+		alive = awake + sleeping + self:risingBodies()
+	end
+	for _, ev in ipairs(run:update(dt, px, py, alive)) do
 		if ev.type == 'alert' then
 			local text = _T and _T('ds_escape_msg_alert', '%d seconds until the horde') or '%d seconds until the horde'
 			hud.message(string.format(text, ev.seconds), 3, nil, { danger = true })
 			audio_director.play('ds_spawn_distant')
 		elseif ev.type == 'horde' then
 			dlog('=== HORDE ===')
+			if breach then breach:startHorde(self) end
 			if run:step() then
 				hud.message(_T and _T('ds_escape_msg_horde_steps', 'The horde is coming — keep following the arrow')
 					or 'The horde is coming — keep following the arrow', 4, nil, { danger = true })
 			else
-				hud.message(_T and _T('ds_escape_msg_horde', 'The horde is coming — the exit stays open')
-					or 'The horde is coming — the exit stays open', 4, nil, { danger = true })
+				hud.message(_T and _T('ds_escape_msg_horde', 'The horde is coming from behind — push on')
+					or 'The horde is coming from behind — push on', 4, nil, { danger = true })
 			end
 			audio_director.play('ds_wave_start')
 		elseif ev.type == 'spawn' then
@@ -4529,10 +4550,13 @@ function controller:stepEscape(dt)
 			if not (ok and entry) then
 				if not ok then dlog('erreur horde : ' .. tostring(entry)) end
 				run:spawnFailed(ev.category)
+			elseif breach then
+				breach:adopt(entry)
 			end
 		elseif ev.type == 'escaped' then
 			self:onEscaped()
 		else
+			if breach and ev.type == 'step_noise' then breach:noise(self, ev.x, ev.y) end
 			escape_steps.onEvent(ev, getPlayerActor and getPlayerActor() or nil, dlog)
 		end
 	end
@@ -4545,8 +4569,10 @@ local ESCAPE_DIFFICULTY = { easy_real = 'easy', easy = 'normal', normal = 'hard'
 
 --- Délai idéal jusqu'à cette sortie, selon le trajet, l'équipement, les zombies en
 -- chemin, la batterie, la difficulté et le rythme du joueur.
--- @param steps étapes à faire avant elle (facultatif) ; @return secondes, détail du calcul
-function controller:idealEscapeTime(exit, steps)
+-- @param steps étapes à faire avant elle (facultatif)
+-- @param planned zombies prévus sur le trajet, par classe (facultatif)
+-- @return secondes, détail du calcul
+function controller:idealEscapeTime(exit, steps, planned)
 	local cfg, zombies, speed, difficulty = config.escape.time, {}, nil, nil
 	for _, z in ipairs(self.zombies) do
 		pcall(function()
@@ -4559,9 +4585,11 @@ function controller:idealEscapeTime(exit, steps)
 	pcall(function() difficulty = ESCAPE_DIFFICULTY[game.difficulty.id] end)
 	local battery = self.features.night and self.battery
 	local legs, actions, points = escape_steps.trip(config.escape.steps, steps, exit)
+	local threats = escape_time.threatsNear(cfg, points, zombies)
+	for category, count in pairs(planned or {}) do threats[category] = (threats[category] or 0) + count end
 	local seconds, parts = escape_time.compute(cfg, {
 		length = exit.length, climbs = exit.climbs, legs = legs, actions = actions, speed = speed,
-		threats = escape_time.threatsNear(cfg, points, zombies),
+		threats = threats,
 		night = self.features.night,
 		battery = battery and battery.level * config.battery.drainTime or nil,
 		difficulty = difficulty or 'normal', skill = escape_time.skill,
@@ -4582,6 +4610,10 @@ end
 function controller:onEscaped()
 	local stats = self.escape:stats()
 	self:learnEscapePace(stats.time)
+	local okRecord, errRecord = pcall(function()
+		stats.record, stats.newRecord = run_report.recordTime(self.currentMapID, stats.time, stats.kills)
+	end)
+	if not okRecord then dlog('record non enregistré : ' .. tostring(errRecord)) end
 	dlog(string.format('sortie atteinte en %.0f s, %d tues', stats.time, stats.kills))
 	run_report.finish('sortie atteinte')
 	audio_director.play('ds_wave_end')
@@ -4595,7 +4627,7 @@ function controller:onEscaped()
 	end)
 	if not self.escapePopup then
 		self:holdGame(false)
-		hud.message(_T and _T('ds_escape_title', 'YOU ESCAPED') or 'YOU ESCAPED', 6)
+		hud.message(_T and _T('ds_escape_title', 'BREAKTHROUGH') or 'BREAKTHROUGH', 6)
 	end
 end
 
@@ -4762,6 +4794,7 @@ function controller.start()
 		return controller.features.zombie == true and game.worldObject ~= nil
 	end, { log = dlog })
 	base_save.install(controller)
+	breakthrough.install(controller)
 	door_breach.install(function() return controller.currentMapID end)
 	sourdine.install()
 	controller.started = true

@@ -281,7 +281,8 @@ config.exploder = {
 	playerEdgePercent = 0.136,-- ...et au bord du rayon
 	playerCap = 0.80,         -- plafond d'une explosion, difficulté comprise
 	burstCap = 0.80,          -- plafond de plusieurs explosions en burstWindow :
-	burstWindow = 1.0,        -- s ; à pleine santé, elles ne tuent jamais
+	burstWindow = 1.0,        -- s ; les parts sont doublées (zombieDamageFactor), pas les plafonds :
+	                          -- à pleine santé, une explosion ne tue jamais à elle seule
 	zombieDamage = 120,       -- PV perdus par les autres zombies (vague 1)
 	zombieEdgeDamage = 25,
 	noiseRadius = 900,        -- px : réveille les endormis qui l'entendent
@@ -316,16 +317,19 @@ config.ai = {
 	-- jamais entrer en goon_combat.
 }
 
+-- Vague bloquée par des infectés qui n'avancent plus (scripts/stall_guard.lua) ; false le coupe.
+config.stallGuard = true
+
 -- --- Portes qui résistent et barricades (scripts/barricade.lua) -------------
--- Avec Zombie, durée mesurée avec le code du jeu : une porte intacte tient 11 s
--- contre un classique seul, 19 s contre un sprinter, 2,5 s contre un tank (dégâts par
--- coup, à la cadence attackInterval de la classe). Avec trois planches : 35 s, 40 s
--- (maxHold) et 10 s. Classiques à plusieurs, tous au contact (simulation sans
--- collisions entre zombies) : 4 s à deux, 2,4 s à trois, 1,4 s à cinq ; avec trois
--- planches : 13 s, 7,5 s et 3,4 s.
+-- Trois coups au plus ouvrent une porte (maxBlows), un seul pour un tank : environ 4 s contre un
+-- classique seul. Les planches encaissent en plus. En mission, une porte simplement verrouillée
+-- cède ; à clé, à carte, de garage, blindée ou utile à l'histoire, elle tient
+-- (barricade.plainLock, broken_doors.SCRIPTED).
 config.barricade = {
 	enabled = true,
 	doorPoints = 120,      -- résistance d'une porte intacte...
+	maxBlows = 3,          -- coups au plus pour ouvrir une porte, quelle qu'elle soit (planches en plus)
+	blows = { tank = 1 },  -- un gros l'ouvre du premier coup
 	-- ...multipliée (comme le délai maximal) selon sa sécurité : coulissante, verrou ou clé,
 	-- carte, garage, indestructible pour le joueur
 	security = { sliding = 2, locked = 2.5, keycard = 3.5, garage = 4, reinforced = 5 },
@@ -343,6 +347,7 @@ config.barricade = {
 	maxHold = 40,          -- s : la porte cède toujours avant la relance de vague (45 s)
 	noStrikeMax = 5,       -- s sans aucun coup possible : un coup d'épaule
 	burstDamage = 20,      -- PV perdus par qui est collé à la porte quand elle cède
+	breakVolume = 0.5,     -- volume du bruit d'une porte ou d'une planche qui casse (1 = plein)
 }
 
 -- --- Economy de munitions ------------------------------------------------
@@ -364,14 +369,16 @@ config.turrets = {
 	maxTurrets = 4,
 	maxLevel = 3,
 	kinds = {
-		mg = { hp = 60, range = 260, arc = 70, damage = 7, interval = 0.22 },
-		blast = { hp = 70, range = 230, arc = 90, damage = 45, interval = 2.5, radius = 60 },
+		-- ammo : chargeur ; 150 balles abattent une dizaine de classiques (105 PV), en 33 s de tir
+		mg = { hp = 60, range = 260, arc = 70, damage = 7, interval = 0.22, ammo = 150 },
+		blast = { hp = 70, range = 230, arc = 90, damage = 45, interval = 2.5, radius = 60, ammo = 12 },
 		scan = { hp = 40, range = 420, arc = 120, damage = 0, interval = 0.5 },
 	},
 	levelHp = 20,       -- par niveau au-dessus du premier
 	levelDamage = 0.35, -- +35 % par niveau
 	levelRange = 30,
 	levelArc = 10,
+	levelAmmo = 0.25,   -- +25 % de chargeur par niveau
 	markedRange = 1.2,  -- portée contre un infecté repéré
 	reach = 40,         -- distance pour réorienter ou améliorer
 	benchReach = 56,
@@ -380,6 +387,7 @@ config.turrets = {
 	benchDistance = 160, benchMin = 96, benchMax = 320, -- établi, depuis le départ
 	wreckTime = 8,      -- s
 	repairPrice = 4,    -- remettre une tourelle à neuf
+	reloadPrice = 3,    -- un chargeur entier ; à moitié vide, la moitié (arrondie au-dessus)
 	-- La base du « Ravitaillement éloigné » (scripts/base.lua).
 	base = {
 		half = 264,          -- demi-côté de la grande enceinte (+50 %)
@@ -459,6 +467,7 @@ config.supplies = {
 	price = { mg = 110, blast = 160, scan = 60 },
 	kitsPerWave = 1,     -- et l'établi n'en vend qu'une par vague
 	repairPrice = 30,    -- remettre une tourelle à neuf
+	reloadPrice = 6,     -- un chargeur entier ; les dix infectés qu'il abat en rapportent dix
 	killScrap = { normal = 1, sprinter = 1, spitter = 2, exploder = 2, screamer = 2, tank = 5 },
 	waveScrap = 25,
 	-- L'impulsion de l'émetteur : U à côté de lui, une fois par vague, les infectés proches titubent.
@@ -1086,7 +1095,7 @@ config.bosses = {
 	first = 5,             -- première vague à boss
 	every = 10,            -- puis toutes les `every` vagues (5 : deux fois plus souvent)
 	anyWaves = false,      -- true : aussi en Vagues sans Ravitaillement éloigné
-	disabled = {},         -- ex. { goule = true } : espèce jamais tirée
+	disabled = {},         -- ex. { ecorche = true } : espèce jamais tirée
 	healthMult = 1.0,      -- santé de tous les boss
 	bulletMult = 0.10,     -- balles (tourelles comprises) : très résistants
 	fireMult = 6,          -- feu : leur faiblesse
@@ -1099,13 +1108,9 @@ config.bosses = {
 	-- le fusil) ; med : part de la santé max ; kit : une tourelle ; rare : chance d'une arbalète.
 	loot = {
 		reach = 48, search = 1.6,
-		boucher = { scrap = 30, ammo = 40, med = 0.6, rare = 0.15 },
 		couveuse = { scrap = 30, med = 1, molotov = 2, kit = 'scan', rare = 0.1 },
-		sonneur = { scrap = 35, ammo = 30, kit = 'blast', rare = 0.15 },
 		blinde = { scrap = 50, ammo = 50, kit = 'mg', rare = 0.15 },
 		ecorche = { scrap = 30, med = 0.5, frag = 2, rare = 0.35 },
-		goule = { scrap = 30, med = 1, ammo = 30, rare = 0.15 },
-		brumeux = { scrap = 30, molotov = 2, ammo = 30, rare = 0.15 },
 	},
 }
 
@@ -1165,8 +1170,9 @@ config.bonus = {
 	},
 }
 
--- --- Mode Fuite (scripts/escape.lua) ----------------------------------------
--- Atteindre une sortie avant la horde. Avec le mutator Fuite seulement.
+-- --- Percée (scripts/escape.lua, scripts/breakthrough.lua) -------------------
+-- Aller de A à B par une route peuplée avant que la horde arrive par derrière. Avec le
+-- mutator Percée (identifiant « escape ») seulement.
 -- La composition, les groupes et le plafond de vivants viennent de config.waves.
 config.escape = {
 	enabled = true,
@@ -1186,14 +1192,46 @@ config.escape = {
 	searchMax = 5,           -- essais avant de prévenir le joueur
 	searchSlow = 15,         -- s entre deux essais ensuite
 	sceneWait = 10,          -- s : carte à histoire, attente maximale de l'introduction
-	-- Étapes avant l'ouverture de la sortie (scripts/escape_steps.lua). max = 0 : aucune.
-	-- Leur nombre est tiré au sort ; moins si la carte n'a pas la place.
+	-- Ce qui peuple la route (scripts/breakthrough.lua). enabled = false : route vide.
+	route = {
+		enabled = true,
+		min = 3, max = 4,        -- poches ; moins si le trajet est trop court
+		startClear = 450,        -- px de trajet sans poche après le départ
+		endClear = 300,          -- et avant la sortie
+		spacing = 300,           -- px de trajet au moins par poche
+		jitter = 0.2,            -- décalage au hasard, en part de l'écart entre poches
+		-- Composition, dans l'ordre du trajet : éveillés, endormis, faux morts.
+		-- 21 au plus, sous le plafond de 30 vivants.
+		pockets = {
+			{ sleep = { 'normal', 'normal', 'normal' }, feign = 1 },
+			{ awake = { 'normal' }, sleep = { 'normal', 'normal', 'spitter' }, feign = 1 },
+			{ awake = { 'normal' }, sleep = { 'normal', 'normal', 'tank' }, feign = 2 },
+			{ awake = { 'sprinter', 'normal' }, sleep = { 'normal', 'normal', 'normal' }, feign = 1 },
+		},
+		radius = 160,            -- px : étendue d'une poche
+		lane = 40,               -- px : ils laissent ce passage sur le trajet, si la place existe
+		gap = 40,                -- px entre deux
+		spawnAhead = 900,        -- px de trajet : la poche est posée à cette distance
+		minPlayer = 420,         -- px du joueur au moins
+		tries = 6,               -- lieux testés hors de vue par image
+		retry = 0.5,             -- s après un essai manqué
+		corridor = 400,          -- px : plus loin du trajet, la progression attend
+		behind = 150,            -- px de trajet : la horde arrive au moins aussi loin en arrière
+		hotRadius = 400,         -- px : le courant qu'on rétablit réveille jusque-là
+		-- Deux caches sur de petits détours : part du trajet et palier (config.scavenge).
+		caches = { { at = 0.35, tier = 1 }, { at = 0.7, tier = 2 } },
+		detourMin = 130, detourMax = 320, -- px à l'écart du trajet
+	},
+	-- Étape avant l'ouverture de la sortie (scripts/escape_steps.lua). max = 0 : aucune.
+	-- Une au plus : le courant à rétablir sur la route, à mi-parcours.
 	steps = {
-		min = 1, max = 2,
-		kinds = { 'power', 'key' },            -- retirer un type l'enlève du tirage
+		min = 0, max = 1,
+		midway = 0.5,                          -- part du trajet ; false : étapes à l'écart
+		kinds = { 'power' },                   -- 'key' reste disponible
 		power = { time = 6, radius = 64,       -- s à passer sur place, px autour du lieu
 			noise = 700, noiseEvery = 1.5 },   -- portée du bruit (px), toutes les 1,5 s
 		key = { time = 0, radius = 40 },       -- ramassée en arrivant dessus
+		-- Réglages des étapes à l'écart (midway = false).
 		pathMin = 600, pathMax = 1800,         -- px à pied jusqu'à l'étape suivante
 		straightMin = 300, farShare = 0.5,     -- mêmes règles que pour la sortie
 		exitMin = 800, exitMax = 3000,         -- px à pied de la dernière étape à la sortie
@@ -1206,6 +1244,7 @@ config.escape = {
 	time = {
 		pace = 0.9,          -- part de la vitesse de course tenue sur un vrai trajet
 		margin = { easy = 0.45, normal = 0.2, hard = 0.05 }, -- temps en plus
+		threatMax = 1.5,     -- les zombies ajoutent au plus 150 % du temps de course
 		min = 30, max = 240, -- s
 		adapt = 0.5,         -- 0 = ignore vos parties ; 1 = suit seulement la dernière
 	},
@@ -1324,8 +1363,16 @@ config.wallWake = {
 	max = 6,           -- au plus, par carte
 	range = 112,       -- px : le joueur, qui doit voir le mort, le réveille
 	closest = 40,      -- px : pas sous ses pieds
-	warning = 1.6,     -- s de frémissement et de craquements avant l'arrachement (1,2 au moins)
-	stagger = 0.7,     -- s hébété après être sorti
+	-- La sortie, dans l'ordre (un tir, un coup ou le joueur à moins de `snap` l'abrège) :
+	warning = 1.6,     -- s de frémissement et de craquements (1,2 au moins)
+	cracks = 0.9,      -- s : des fissures courent autour de lui
+	detach = 1.2,      -- s : la matière cède en trois morceaux, il s'affaisse
+	fall = 0.35,       -- s : la chute en avant
+	prone = 0.7,       -- s face contre terre
+	rise = 1.2,        -- s pour se relever, en trois temps
+	stagger = 0.7,     -- s hébété une fois debout
+	snap = 30,         -- px : le joueur aussi près, il se dresse d'un coup
+	reach = 30,        -- px du mur : où son corps s'affale (moins si le sol manque)
 	cooldown = 12,     -- s au moins entre deux réveils
 	campaign = false,  -- true : aussi pendant les chapitres de SOURDINE
 }
@@ -1419,7 +1466,9 @@ config.downed = {
 	stagger = 0.45,          -- s sonné par la première balle
 	knockback = 8,           -- px de recul (x staggerMult : le poids)
 	grace = 0.15,            -- s : les plombs de la même décharge ne l'achèvent pas
-	finishHits = 1,          -- coups à terre pour l'achever (explosion, feu et lame : un seul)
+	finishHits = 1,          -- balles à terre pour l'achever (explosion, feu et lame : une seule)
+	meleeHits = 2,           -- coups de crosse à terre pour le tuer ; chacun le blesse
+	meleeHold = 1.6,         -- s : un coup de crosse le garde au sol au moins ce temps
 	timerRing = false,       -- cadran au sol : le temps qu'il reste pour l'achever
 	delayMin = 5,            -- s au sol avant de se relever
 	delayMax = 8,
@@ -1433,19 +1482,24 @@ config.downed = {
 	noiseRange = 260,        -- px : un tir plus proche le réveille
 	feignHits = 2,           -- la première balle le réveille, la seconde l'achève
 	fallSplats = 2,          -- éclaboussures quand il s'effondre
-	-- Écraser un zombie à terre (scripts/stomp.lua), sans munition.
-	-- Touche : le coup au corps à corps (C d'origine) ; manette : X.
+	-- Achever au pied un zombie à terre (scripts/stomp.lua), sans munition : l'interaction
+	-- « Achever » du jeu, sa touche et son cadre. La touche de mêlée donne un coup de crosse.
 	stomp = {
 		enabled = true,
-		prompt = false,      -- invite à l'écran : non, le corps qui se débat suffit
-		range = 32,          -- px du joueur : à portée de la touche
-		cooldown = 0.7,      -- s entre deux coups
 		rises = false,       -- vrai : « Morts qui se relèvent » peut aussi relever un zombie écrasé
 		splats = 2,          -- éclaboussures à l'impact
 		sound = 'ds_impact_normal', volume = 0.6,
 		shake = 3, shakeTime = 0.12,          -- px, s : petite secousse
-		promptX = -34, promptY = -40,         -- invite au-dessus du zombie, unités de l'interface
 	},
+}
+
+--- Couronne de champignons des corps à terre (scripts/downed_fungus.lua) : elle dit qu'ils
+--- vivent encore. enabled = false la retire.
+config.downedFungus = {
+	enabled = true,
+	max = 40,      -- corps couronnés au plus ; les morts les plus anciens cèdent la place
+	wilt = 1.0,    -- s pour s'affaisser et brunir quand on l'achève
+	quiver = 11,   -- frémissements par seconde avant qu'il se relève (pas en mouvement réduit)
 }
 
 config.slumber = { -- infectés endormis dans le décor, pris dans le mycélium (scripts/slumber.lua)
@@ -1664,7 +1718,7 @@ config.gasmask = {
 	airDrain = 0.02,         -- part de santé perdue par seconde à bout d'air
 	crack = {                -- opacité des fêlures (elles suivent l'usure du masque)
 		peak = 1,            -- à l'impact…
-		rest = 0.8,          -- … puis au repos
+		rest = 0.95,         -- … puis au repos
 		fade = 2.5,          -- s pour passer de l'une à l'autre
 	},
 	lift = 0.16,             -- noir relevé sous le masque, pour voir les infectés (0 : aucun)
@@ -1674,11 +1728,10 @@ config.gasmask = {
 		hold = 4, fade = 9,  -- s : net, puis s'efface
 	},
 	aberration = 0.012,      -- décalage rouge/bleu maximal sur les bords ; 0 = aucun
-	glass = 1,           -- déformation de l'image par les fissures, comme un miroir brisé (0 : aucune)
+	glass = 1,               -- plaques de verre décalées et brèches (0 : aucune déformation)
 	visorOpacity = 1,        -- bords et coins sombres
 	signs = {                -- morsure, infection et lunettes sur le verre (scripts/visor_signs.lua)
 		enabled = true, strength = 1,
-		breathRange = 95,    -- px : en deçà, son souffle embue le verre de son côté
 		shake = true,        -- secousse au choc (jamais en « mouvements réduits » ni « douces »)
 	},
 	grade = 0.18,            -- air vicié : couleurs éteintes et froides (0 : aucune)
@@ -1783,6 +1836,25 @@ config.shove = {
 		gap = 9,             -- s entre deux plongeons de la horde
 		recharge = 16,       -- s avant que le même replonge
 		grace = 12,          -- pas de plongeon au début d'une mission
+	},
+}
+
+-- --- Grenades éclair et de gaz contre les infectés (scripts/grenades.lua) -------------
+config.grenades = {
+	enabled = true,
+	flash = {
+		-- s d'étourdissement (4 dans le jeu). Un ancien vit à l'oreille : le fracas le sonne plus.
+		time = { normal = 4, sprinter = 4, tank = 2.8, elder = 5, boss = 1.5 },
+		rest = 0.6,      -- s avant de pouvoir frapper, une fois remis
+		downed = 3,      -- s de plus au sol pour un infecté déjà à terre
+		bossRest = 1.5,  -- s sans attaque spéciale du boss après son étourdissement
+	},
+	gas = {
+		dose = { normal = 1, tank = 2.2 },            -- quantité de gaz avant de tomber à genoux
+		slow = { normal = 0.45, tank = 0.3, boss = 0.35 }, -- part de vitesse perdue dans le nuage
+		linger = 0.8,    -- s : encore gêné après la dernière bouffée
+		floor = 2,       -- s : un infecté à terre meurt après sa dernière bouffée
+		cough = 1.6, coughGap = 0.35, -- s entre deux quintes du même, et de deux infectés
 	},
 }
 

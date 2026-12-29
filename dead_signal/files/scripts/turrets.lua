@@ -10,10 +10,12 @@
 -- Touches (positions physiques, identiques en AZERTY) | manette :
 --   T | croix haut : ouvre ; puis pose la tourelle, réoriente la voisine, ou ferme l'établi.
 --   Y | croix gauche ou droite : choix ouvert, autre modèle ou autre article.
---   U | A : choix ouvert, achète, améliore, répare ; fermé, agit sur la barrière, le poste ou
+--   U | A : choix ouvert, achète, améliore, recharge, répare ; fermé, agit sur la barrière, le poste ou
 --       l'émetteur voisin (son invite est affichée).
 --   Échap | B : ferme le choix.
 -- La ferraille vient des infectés tués et des vagues nettoyées (config.turrets).
+-- Munitions : chaque tir vide le chargeur (turret.ammo) ; vide, la tourelle se tait jusqu'à ce qu'on
+-- la recharge contre de la ferraille. L'améliorer la remplit. Le repérage ne tire pas : sans chargeur.
 --
 -- Une tourelle n'a ni corps physique ni acteur : le mod la tient, la dessine et la fait tirer.
 -- Sans base, les infectés préfèrent le joueur : ils ne visent une tourelle que s'il est loin ou
@@ -173,6 +175,7 @@ function turrets.stats(kind, level)
 		damage = base.damage * (1 + c.levelDamage * extra),
 		interval = base.interval,
 		radius = base.radius,
+		ammo = base.ammo and math.floor(base.ammo * (1 + c.levelAmmo * extra)),
 	}
 end
 
@@ -211,6 +214,19 @@ local function newState(owner)
 		selected = 1, shop = 1, list = {}, wrecks = {}, tracers = {}, rings = {}, sparks = {}, marked = {},
 		bench = nil, time = 0, thinkIn = 0, nextID = 0 }
 end
+
+--- Chargeur plein d'une tourelle ; nil pour celle qui ne tire pas.
+local function capacity(turret) return turrets.stats(turret.kind, turret.level).ammo end
+
+--- Coups restants, et le chargeur plein ; nil pour celle qui ne tire pas. Une tourelle reprise d'une
+--- sauvegarde d'avant les munitions n'a pas de compte : elle est pleine.
+local function rounds(turret)
+	local full = capacity(turret)
+	if not full then return nil end
+	return math.min(turret.ammo or full, full), full
+end
+
+local function empty(turret) return rounds(turret) == 0 end
 
 local function play(name, x, y)
 	local ok, err = pcall(function() sound:playWorld(turrets.SOUNDS[name], nil, x, y) end)
@@ -325,7 +341,7 @@ local function deploy(player, px, py)
 	state.nextID = state.nextID + 1
 	local stats = turrets.stats(kind, 1)
 	state.list[#state.list + 1] = { id = state.nextID, kind = kind, level = 1, x = x, y = y,
-		angle = angle, head = angle, hp = stats.hp, cooldown = 0.5 }
+		angle = angle, head = angle, hp = stats.hp, ammo = stats.ammo, cooldown = 0.5 }
 	say(string.format(tr('ds_turret_placed', '%s deployed'), turrets.name(kind)))
 	dlog('pose ' .. kind .. ' @ ' .. math.floor(x) .. ',' .. math.floor(y))
 	return true
@@ -345,6 +361,7 @@ local function upgrade(turret)
 	state.stock[turret.kind] = state.stock[turret.kind] - 1
 	turret.level = turret.level + 1
 	turret.hp = turrets.stats(turret.kind, turret.level).hp
+	turret.ammo = capacity(turret)
 	say(string.format(tr('ds_turret_upgraded', '%s upgraded to level %d'), turrets.name(turret.kind), turret.level))
 end
 
@@ -425,6 +442,21 @@ local function repairTurret(turret)
 	end
 end
 
+--- Ce que coûtent les coups manquants ; nil si rien ne manque.
+local function reloadPrice(turret)
+	local left, full = rounds(turret)
+	if not left or left >= full then return nil end
+	return math.ceil(rule('reloadPrice', state.base) * (full - left) / full)
+end
+
+local function reloadTurret(turret)
+	if pay(reloadPrice(turret)) then
+		turret.ammo = capacity(turret)
+		play('repair', turret.x, turret.y)
+		say(string.format(tr('ds_turret_reloaded', '%s reloaded'), turrets.name(turret.kind)))
+	end
+end
+
 local function repairWall(segment)
 	if pay(config.turrets.base.wallRepairPrice) then
 		base.repairWall(state.base, segment)
@@ -480,11 +512,24 @@ local function structureAction(px, py)
 	return nil
 end
 
---- Ce que fait U sur une tourelle : 'upgrade', 'repair', 'max' ou 'nokit'.
+--- Ce que fait U sur une tourelle : 'upgrade', 'repair', 'reload', 'max' ou 'nokit'. Des coups et des
+--- PV manquent : le plus entamé d'abord, sauf s'il est trop cher et l'autre non.
+-- @return l'action, son prix en ferraille s'il y en a un
 local function turretAction(turret)
 	local full = turret.level >= cfg().maxLevel
 	if not full and state.stock[turret.kind] > 0 then return 'upgrade' end
-	if turret.hp < turrets.stats(turret.kind, turret.level).hp then return 'repair' end
+	local health = turret.hp / turrets.stats(turret.kind, turret.level).hp
+	local repair, reload = health < 1 and rule('repairPrice', state.base) or nil, reloadPrice(turret)
+	if repair and reload then
+		local left, all = rounds(turret)
+		local reloadFirst = left / all <= health
+		if state.scrap < (reloadFirst and reload or repair) and state.scrap >= math.min(reload, repair) then
+			reloadFirst = reload <= repair
+		end
+		if reloadFirst then repair = nil else reload = nil end
+	end
+	if repair then return 'repair', repair end
+	if reload then return 'reload', reload end
 	return full and 'max' or 'nokit'
 end
 
@@ -564,7 +609,10 @@ local function press(key)
 			buy()
 		elseif menu and menu.kind == 'turret' then
 			local action = turretAction(menu.turret)
-			if action == 'repair' then repairTurret(menu.turret) else upgrade(menu.turret) end
+			if action == 'repair' then repairTurret(menu.turret)
+			elseif action == 'reload' then reloadTurret(menu.turret)
+			else upgrade(menu.turret)
+			end
 		else
 			local action, target = structureAction(px, py)
 			if action then structure(action, target, player)
@@ -780,6 +828,10 @@ local function findTarget(turret, owner)
 end
 
 local function fire(turret, owner, player)
+	if empty(turret) then
+		turret.head = turret.angle
+		return
+	end
 	local s = turrets.stats(turret.kind, turret.level)
 	local z, x, y = findTarget(turret, owner)
 	if not z then
@@ -787,6 +839,10 @@ local function fire(turret, owner, player)
 		return
 	end
 	turret.cooldown = s.interval
+	turret.ammo = rounds(turret) - 1
+	if turret.ammo == 0 then
+		say(string.format(tr('ds_turret_dry', '%s: out of ammo'), turrets.name(turret.kind)))
+	end
 	turret.head = angleTo(turret.x, turret.y, x, y)
 	play(turret.kind, turret.x, turret.y)
 	if turret.kind == 'blast' then
@@ -1223,7 +1279,7 @@ local function drawOver(g)
 	end
 	for _, turret in ipairs(state.list) do
 		local blink = turret.kind == 'scan' and (state.time % 1 < 0.5 and 255 or 90) or 200
-		g.setColor(148, 224, 214, blink)
+		if empty(turret) then g.setColor(225, 70, 55, 255) else g.setColor(148, 224, 214, blink) end
 		g.rectangle('fill', turret.x - 1, turret.y - 1, 2, 2)
 	end
 	-- Repérage : un losange rouge autour de chaque infecté dans l'arc d'un détecteur.
@@ -1331,13 +1387,21 @@ local function turretRows(rows, player, turret, px, py)
 	if angleGap(aimOf(player), turret.angle) > turrets.AIM_GAP then
 		rows[#rows + 1] = row(T, tr('ds_turret_do_aim', 'Turn'))
 	end
-	local action, price = turretAction(turret), rule('repairPrice', state.base)
+	local left, full = rounds(turret)
+	if left then
+		rows[#rows + 1] = note(string.format(tr('ds_turret_ammo', 'Ammo %d/%d'), left, full))
+	end
+	local action, price = turretAction(turret)
 	if action == 'upgrade' then
 		rows[#rows + 1] = row(U, tr('ds_turret_do_upgrade', 'Upgrade'))
 	elseif action == 'repair' then
 		rows[#rows + 1] = state.scrap >= price
 			and row(U, string.format(tr('ds_turret_do_repair', 'Repair (%d)'), price))
 			or need(tr('ds_turret_word_repair', 'Repair'), price)
+	elseif action == 'reload' then
+		rows[#rows + 1] = state.scrap >= price
+			and row(U, string.format(tr('ds_turret_do_reload', 'Reload (%d)'), price))
+			or need(tr('ds_turret_word_reload', 'Reload'), price)
 	elseif action == 'max' then
 		rows[#rows + 1] = note(tr('ds_turret_do_max', 'Max level'))
 	end
@@ -1452,7 +1516,8 @@ function turrets.prompts()
 		local kind, turret = context(px, py)
 		if kind == 'turret' then
 			x, y = turret.x, turret.y
-			rows[1] = row(T, tr('ds_turret_inv_turret', 'Turret'))
+			rows[1] = row(T, empty(turret) and tr('ds_turret_inv_empty', 'Turret: out of ammo')
+				or tr('ds_turret_inv_turret', 'Turret'))
 		elseif kind == 'bench' then
 			x, y = state.bench.x, state.bench.y
 			rows[1] = row(T, tr('ds_turret_inv_bench', 'Workbench'))

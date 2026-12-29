@@ -3,7 +3,7 @@
 --
 --   Page suivante / Page précédente : vague suivante / précédente, lancée aussitôt.
 --   Fin : jour -> soir -> nuit (la vague) -> jour.
---   Début (« Origine ») : menu — vague au choix, jour suivant, les sept boss, objectif
+--   Début (« Origine ») : menu — vague au choix, jour suivant, les trois boss, objectif
 --   extérieur, ferraille, kits, munitions.
 --
 -- Le terrain est vidé à chaque changement de phase, sans kill ni récompense, puis le

@@ -74,7 +74,7 @@ local function place(owner)
 	run.posed, run.placed = true, true
 end
 
-local function wake(owner, one)
+local function wake(owner, run, one)
 	local x, y = center(one.z)
 	local ok, woke = pcall(owner.wakeZombie, owner, one.z, nil, 'bruit')
 	if not (ok and woke) then return end
@@ -87,10 +87,19 @@ local function wake(owner, one)
 	end
 end
 
---- @param warn appelé quand un dormeur remue
-function M.update(owner, dt, px, py, warn)
-	if not run or owner.sheltered then return end
-	if not run.placed then place(owner) end
+--- Un groupe à part, posé par son auteur (Percée, scripts/breakthrough.lua).
+function M.crowd() return { liste = {} } end
+
+function M.doze(crowd, z, now)
+	if z.actor then
+		asleep(z)
+		z.nextSight = (now or 0) + 1
+		crowd.liste[#crowd.liste + 1] = { z = z, agite = 0 }
+	end
+end
+
+--- Une image d'un groupe. @param warn appelé quand un dormeur remue
+function M.tick(run, owner, dt, px, py, warn)
 	local speed = run.x and dt > 0 and math.sqrt((px - run.x) ^ 2 + (py - run.y) ^ 2) / dt or 0
 	if speed > 2000 then speed = 0 end -- déplacement par script
 	run.x, run.y = px, py
@@ -113,7 +122,7 @@ function M.update(owner, dt, px, py, warn)
 					one.agite = 1
 				end
 				if one.agite >= 1 then
-					wake(owner, one)
+					wake(owner, run, one)
 				elseif one.agite >= M.cfg.alerte and not one.prevenu then
 					one.prevenu = true
 					pcall(function() sound:playWorld('door_interact_blocked', nil, x, y) end)
@@ -124,6 +133,13 @@ function M.update(owner, dt, px, py, warn)
 			end
 		end
 	end
+end
+
+--- @param warn appelé quand un dormeur remue
+function M.update(owner, dt, px, py, warn)
+	if not run or owner.sheltered then return end
+	if not run.placed then place(owner) end
+	M.tick(run, owner, dt, px, py, warn)
 end
 
 function M.posed() return run and run.posed or nil end

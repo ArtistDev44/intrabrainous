@@ -35,9 +35,9 @@ local function newEnv(cfg)
 	env.deps = {
 		log = function(msg) env.logs[#env.logs + 1] = msg end,
 		objectSelector = env.selector, priorityRenderer = env.renderer,
-		sound = { playWorld = function(_, name, _, x, y)
+		sound = { playWorld = function(_, name, _, x, y, volume)
 			if env.brokenSound then error('son absent') end
-			env.sounds[#env.sounds + 1] = { name = name, x = x, y = y }
+			env.sounds[#env.sounds + 1] = { name = name, x = x, y = y, volume = volume }
 		end },
 		gui = { create = function(class)
 			local prompt = { class = class, valid = true }
@@ -56,7 +56,10 @@ local function newEnv(cfg)
 		cutscene = { state = { getCutscene = function() return env.scene end } },
 		onPlanks = function(gained, total) env.planks[#env.planks + 1] = { gained, total } end,
 	}
-	env.module = barricade.new(cfg, env.deps)
+	-- la règle « 3 coups au plus » a son propre essai : ailleurs, coups comptés un par un
+	local own = { maxBlows = 1e9, blows = {} }
+	for k, v in pairs(cfg or {}) do own[k] = v end
+	env.module = barricade.new(own, env.deps)
 	return env.module
 end
 
@@ -126,6 +129,35 @@ T.test('réglages de config : ceux du module, connus un par un', function()
 		T.assertTrue(config.barricade.damage[class] ~= nil, 'dégâts manquants : ' .. class)
 	end
 	T.assertTrue(config.barricade.maxHold < config.waves.stallTimeout, 'avant la relance de vague')
+end)
+
+T.test('porte qui casse : son atténué par breakVolume, les autres sons de porte intacts', function()
+	newEnv()
+	local door = newDoor()
+	door.remove = function(self) self.valid = false end
+	door.openRotation, door.closedRotation = 180, 90 -- s'ouvre vers le zombie : brisée
+	run(1, { newZombie(door) })
+	press()
+	run(30, { newZombie(door) })
+	local heard = {}
+	for _, s in ipairs(env.sounds) do
+		heard[s.name] = true
+		if s.name == 'door_break' then
+			T.assertEqual(s.volume, config.barricade.breakVolume, 'atténué')
+		else
+			T.assertEqual(s.volume, nil, s.name .. ' inchangé')
+		end
+	end
+	T.assertTrue(heard.door_break and heard.door_bash, 'les deux entendus')
+	T.assertTrue(config.barricade.breakVolume > 0 and config.barricade.breakVolume < 1)
+	newEnv({ breakVolume = 0.2 })
+	local other = newDoor()
+	other.remove = door.remove
+	other.openRotation, other.closedRotation = 180, 90
+	run(30, { newZombie(other) })
+	for _, s in ipairs(env.sounds) do
+		if s.name == 'door_break' then T.assertEqual(s.volume, 0.2, 'réglable') end
+	end
 end)
 
 T.test('portes exclues : carte, garage, scellée, verrou, clé, histoire, indestructible', function()
@@ -753,15 +785,17 @@ T.test('zombie calme : au repos il ne frappe pas, en route vers quelque chose il
 	end
 end)
 
-T.test('traque : une porte verrouillée reste fermée à l\'infecté qui n\'a rien vu', function()
-	for _, stayOut in ipairs({ true, false }) do
-		newEnv()
-		local door = newDoor({ locked = true })
+T.test('traque : il force un verrou ordinaire de campagne, jamais une porte d\'histoire', function()
+	for _, case in ipairs({ { {}, true, true }, { { key = 'office' }, true, false },
+		{ { unbreakableWhenLocked = true }, true, false }, { {}, false, false } }) do
+		newEnv({ maxBlows = 3 })
+		local door = newDoor({ locked = true, id = 'door_u_7' })
+		for k, v in pairs(case[1]) do door[k] = v end
 		local z = withState(newZombie(door), 'goon_alert')
-		z.stalk = {}
-		run(20, { z }, { stayOut = stayOut })
-		T.assertEqual(z.actor.hits, 0)
-		T.assertTrue(door.locked)
+		z.stalk, z.probe = {}, { x = 250, y = 0 }
+		run(20, { z }, { story = true, stayOut = case[2], mapID = 'iv2_map15' })
+		T.assertEqual(door.bashes, case[3] and 1 or 0)
+		if not case[3] then T.assertEqual(z.actor.hits, 0, 'il ne s\'y acharne pas') end
 	end
 end)
 
@@ -892,6 +926,19 @@ T.test('cible de son côté : il quitte la porte et son regard est libre', funct
 	T.assertNear(math.cos(math.rad(z.actor.__dsDoorAim)), 1, 1e-6, 'tourné vers le panneau')
 	run(0.1, { z }, { player = { getCenter = function() return 40, 0 end } })
 	T.assertEqual(z.actor.__dsDoorAim, nil)
+end)
+
+T.test('trois coups au plus pour toute porte, un seul pour un gros', function()
+	for _, case in ipairs({ { 'normal', 3 }, { 'sprinter', 3 }, { 'tank', 1 } }) do
+		for _, fields in ipairs({ {}, { locked = true }, { class = 'keycard_door' } }) do
+			newEnv({ maxBlows = 3, blows = { tank = 1 } })
+			local door = newDoor(fields)
+			local z = newZombie(door, case[1])
+			timeToYield(door, { z }, 20)
+			T.assertEqual(door.bashes, 1, case[1])
+			T.assertEqual(env.module:getState().strikes, case[2], case[1])
+		end
+	end
 end)
 
 T.run()

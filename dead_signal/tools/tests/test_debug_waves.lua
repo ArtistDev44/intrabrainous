@@ -128,10 +128,10 @@ T.test('menu : vague au choix, boss, fenêtre refermée et jeu rendu', function(
 	debug_waves.update(o)
 	local list = require('scripts/boss_data').list
 	T.assertEqual(#windows[#windows].o.labels, #list + 1)
-	T.assertEqual(#list, 7)
-	windows[#windows]:pick(list[7].id)
+	T.assertEqual(#list, 3)
+	windows[#windows]:pick(list[3].id)
 	debug_waves.update(o)
-	T.assertEqual(summoned[#summoned], list[7].id)
+	T.assertEqual(summoned[#summoned], list[3].id)
 	T.assertEqual(held[#held], false)
 end)
 

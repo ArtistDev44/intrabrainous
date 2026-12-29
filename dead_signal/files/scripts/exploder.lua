@@ -142,15 +142,16 @@ function exploder.falloff(distance, fullRadius, radius)
 	return 1 - (distance - fullRadius) / (radius - fullRadius)
 end
 
---- Dégâts au joueur : part de sa santé max, dégressive et plafonnée.
+--- Dégâts au joueur : part de sa santé max, dégressive et plafonnée. Ni la difficulté (mult) ni le
+--- facteur des zombies (factor) ne montent les plafonds : seul, il ne tue pas à pleine santé.
 -- @param already dégâts déjà reçus d'explosifs dans la fenêtre burstWindow
 function exploder.playerDamage(cfg, maxHealth, distance, mult, already, factor)
 	factor = factor or 1
 	if not finite(maxHealth) or maxHealth <= 0 then maxHealth = 100 end
 	local share = cfg.playerEdgePercent + (cfg.playerPercent - cfg.playerEdgePercent)
 		* exploder.falloff(distance, cfg.fullRadius, cfg.radius)
-	share = math.min(share * (finite(mult) and mult or 1), cfg.playerCap) * factor
-	local left = math.max(0, cfg.burstCap * factor * maxHealth - (already or 0))
+	share = math.min(share * (finite(mult) and mult or 1) * factor, cfg.playerCap)
+	local left = math.max(0, cfg.burstCap * maxHealth - (already or 0))
 	return math.floor(math.min(share * maxHealth, left) + 0.5)
 end
 

@@ -498,7 +498,7 @@ T.test('sans le bon modificateur, chaque situation dit pourquoi', function()
 	for key, reason in pairs({ ds_bench_normal = 'Zombie or Waves', ds_bench_crowd = 'Zombie or Waves',
 		ds_bench_door = 'Zombie', ds_bench_rush = 'Waves', ds_bench_bonus = 'Waves', ds_bench_supply = 'Waves',
 		ds_bench_hold = 'Waves', ds_bench_infection_50 = 'Infection', ds_bench_battery_0 = 'Night vision',
-		ds_bench_step = 'Escape', ds_bench_exit = 'Escape', ds_bench_rise = 'Rising Dead' }) do
+		ds_bench_step = 'Breakthrough', ds_bench_exit = 'Breakthrough', ds_bench_rise = 'Rising Dead' }) do
 		pick(key)
 		T.assertTrue(said('Needs the ' .. reason .. ' modifier'), key .. ' : ' .. table.concat(messages, '\n'))
 	end

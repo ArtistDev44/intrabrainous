@@ -156,11 +156,15 @@ end
 
 T.test('dégâts au joueur : la difficulté compte une seule fois, le plafond tient', function()
 	local cfg = exploder.DEFAULTS
-	T.assertNear(playerLoss(1, 1), cfg.playerPercent, 0.011, 'normale')
-	T.assertNear(playerLoss(1, 0.67), cfg.playerPercent * 0.67, 0.011, 'facile')
-	T.assertNear(playerLoss(0.75, 0.67), cfg.playerPercent * 0.75 * 0.67, 0.011, 'throwback')
-	T.assertNear(playerLoss(1.5, 1), cfg.playerCap, 0.011, 'true')
-	T.assertNear(playerLoss(2, 1), cfg.playerCap, 0.011, 'personnalisée, au plus fort')
+	local factor = require('scripts/config').zombieDamageFactor -- dégâts doublés, pas le plafond
+	local function near(got, share, what)
+		T.assertNear(got, math.min(share * factor, cfg.playerCap), 0.011, what)
+	end
+	near(playerLoss(1, 1), cfg.playerPercent, 'normale')
+	near(playerLoss(1, 0.67), cfg.playerPercent * 0.67, 'facile')
+	near(playerLoss(0.75, 0.67), cfg.playerPercent * 0.75 * 0.67, 'throwback') -- sous le plafond
+	near(playerLoss(1.5, 1), cfg.playerCap, 'true')
+	near(playerLoss(2, 1), cfg.playerCap, 'personnalisée, au plus fort')
 end)
 
 T.run()

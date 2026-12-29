@@ -103,6 +103,26 @@ T.test('la Couveuse arrive au point de l\'arène, réglée pour la scène, puis 
 	T.assertEqual(events[#events][1], 'vaincu')
 end)
 
+T.test('dans les scènes, les pouvoirs repris aux boss retirés sont coupés', function()
+	for scene, off in pairs({ c2s6 = { 'spores' }, c3s5 = { 'charge', 'reseal' } }) do
+		reset()
+		local owner = game_()
+		lancer(owner, scene, {})
+		tourner(owner, 2)
+		local b = owner.boss.active[1]
+		for _, key in ipairs(off) do
+			T.assertEqual(b.def.params[key], false, scene .. ' ' .. key)
+			T.assertTrue(data.byID[b.def.id].params[key], 'les vagues gardent ' .. key)
+		end
+		b.z.actor.hp, b.burned = math.floor(b.maxHealth * 0.3), b.maxHealth
+		tourner(owner, 30)
+		T.assertFalse(b.cloudy or false)
+		if scene == 'c3s5' then T.assertEqual(b.phase, 'chase', 'pas de charge') end
+		if scene == 'c3s5' then T.assertTrue(b.broken, 'pas de ressoudure') end
+		reset(owner)
+	end
+end)
+
 T.test('le boss aide le joueur après plusieurs morts, sans descendre sous le plancher', function()
 	T.assertEqual(layer.facteur(0), 1)
 	T.assertEqual(layer.facteur(1), 1)

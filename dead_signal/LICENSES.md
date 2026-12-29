@@ -51,13 +51,14 @@ images déjà installées avec le jeu de chaque joueur. Rien n'est écrit sur le
 
 ### Autres images — originales, licence CC0 1.0 (domaine public)
 
-Dessinées par programme avec `tools/generate_assets.py`
-et `tools/generate_ambient_clouds.py` (Pillow, numpy), sans image du
+Dessinées par programme avec `tools/generate_assets.py`, `tools/generate_ambient_clouds.py`
+et `tools/generate_visor_glass.py` (Pillow, numpy), sans image du
 jeu, sans police de caractères ni ressource tierce :
 
 - `files/textures/ui/ds_icons.png` + `.txt`
 - `files/textures/effects/ds_decals.png` + `.txt`, `ds_explosion.png` + `.txt`,
   `ds_ambient_toxic_clouds.png`
+- `files/textures/visor/ds_glass_*.png`, `ds_crack_*.png` (verre brisé de la visière)
 
 ### Image de présentation — faite avec un tableau du jeu
 

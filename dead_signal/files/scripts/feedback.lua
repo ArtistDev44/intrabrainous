@@ -10,6 +10,7 @@ local feedback = {}
 local config = require('scripts/config')
 local log = require('scripts/log')
 local audio_director = require('scripts/audio_director')
+local near_zombies = require('scripts/near_zombies')
 
 local function dlog(msg) log.write('[retours] ' .. tostring(msg)) end
 local function cfg() return config.feedback or {} end
@@ -140,7 +141,7 @@ function feedback.update(owner, dt)
 		state.owner = owner
 		state.clock = state.clock + dt
 		hookBlasts()
-		for _, z in ipairs(owner.zombies or {}) do listen(owner, z) end
+		for _, z in ipairs(near_zombies.list(owner)) do listen(owner, z) end
 		if state.shake <= 0 then return end
 		state.shake, state.wait = state.shake - dt, state.wait - dt
 		if state.wait > 0 then return end

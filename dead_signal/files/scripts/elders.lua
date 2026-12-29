@@ -410,7 +410,8 @@ local function step(owner, dt, px, py)
 	state.alive = n
 	for _, z in ipairs(owner.zombies) do
 		local npc = z.actor
-		if npc and alive(npc) then
+		-- déjà vu et ordinaire (presque tous) : rien à demander au jeu
+		if npc and (z.elder or not z.elderSeen) and alive(npc) then
 			if z.elder then
 				advance(owner, state, z, dt, px, py, player)
 			elseif not z.elderSeen then

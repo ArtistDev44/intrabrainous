@@ -136,7 +136,7 @@ T.test('personnage de scène, assiégeant, réserve : laissés tranquilles', fun
 	add(520, 0).held = true
 	add(540, 0).besieger = true
 	local _, boss = add(560, 0, 'tank')
-	boss.__dsBoss = 'boucher'
+	boss.__dsBoss = 'blinde'
 	play(H.grace + 2)
 	T.assertEqual(hunt.count(controller), 0)
 end)
@@ -311,7 +311,7 @@ end)
 T.test('boss et module coupé : rien ne change ; hors mode zombie, tout est rendu', function()
 	reset()
 	local z, npc = add(400, 0, 'tank')
-	npc.__dsBoss, z.boss = 'boucher', 'boucher'
+	npc.__dsBoss, z.boss = 'blinde', 'blinde'
 	chase(z)
 	play(1)
 	T.assertEqual(npc.__dsStep, nil)

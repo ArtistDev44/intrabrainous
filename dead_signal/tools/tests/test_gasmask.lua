@@ -267,6 +267,16 @@ T.test('sang sur le verre : près du mort, hors du centre, puis effacé', functi
 	T.assertTrue(#list >= 2)
 	for _, s in ipairs(list) do T.assertTrue(s.x * s.x + s.y * s.y >= 0.2) end
 	T.assertEqual(#blood.bytes(list[1]), blood.W * blood.H * 4)
+	local d = list[1].drips[1]
+	T.assertTrue(d ~= nil, 'le sang coule')
+	local last = 0
+	for i = 0, 100 do
+		local run = blood.run(d, i * 0.1)
+		T.assertTrue(run >= last, 'la goutte ne remonte jamais')
+		last = run
+	end
+	T.assertNear(last, d.length)
+	T.assertEqual(blood.run(d, 0), 0)
 	T.assertEqual(blood.alpha(1), 1)
 	T.assertTrue(blood.alpha(8) > 0 and blood.alpha(8) < 1)
 	blood.prune(list, 60)
@@ -300,11 +310,9 @@ T.test('filtre saturé : l\'air fond, puis la santé, lentement ; un neuf rend t
 	m:breathe(f.choke, false)
 	T.assertEqual(m.air, 0)
 	T.assertEqual(m:drainRate(), f.drain)
-	T.assertEqual(m:clog(), 1)
 	m:refilter()
 	T.assertEqual(m.air, 1)
 	T.assertEqual(m:drainRate(), 0)
-	T.assertEqual(m:clog(), 0)
 end)
 
 T.test('filtres posés, proposés à portée, pris par la touche d\'interaction du jeu', function()
@@ -340,7 +348,6 @@ T.test('filtres posés, proposés à portée, pris par la touche d\'interaction 
 	run(owner, 0.2)
 	T.assertEqual(prompt.command, 'interact')
 	T.assertEqual(prompt.at, spot)
-	T.assertTrue(shown.clog > 0)
 	objectSelector:attemptInteract(player, 2)
 	T.assertEqual(#state.filters, before, 'molette : au jeu')
 	T.assertTrue(objectSelector:attemptInteract(player))

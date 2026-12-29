@@ -206,6 +206,81 @@ T.test('la mitraillette ne tire que dans son arc ; un infecté repéré est pris
 	T.assertTrue(far.actor.health < 70)
 end)
 
+T.test('chaque tir vide le chargeur ; vide, la tourelle se tait et le dit une fois', function()
+	local o, s = begin()
+	deploy()
+	local turret, full = s.list[1], config.turrets.kinds.mg.ammo
+	T.assertEqual(turret.ammo, full)
+	run(o, 2)
+	T.assertEqual(turret.ammo, full, 'personne en vue : rien de tiré')
+	local z = zombie(200, 0)
+	z.actor.health = 1e6
+	o.zombies = { z }
+	run(o, 2)
+	local shots = (1e6 - z.actor.health) / config.turrets.kinds.mg.damage
+	T.assertTrue(shots > 0)
+	T.assertEqual(turret.ammo, full - shots)
+	turret.ammo, messages = 3, {}
+	local before = z.actor.health
+	run(o, 5)
+	T.assertEqual(turret.ammo, 0)
+	T.assertEqual(before - z.actor.health, 3 * config.turrets.kinds.mg.damage)
+	T.assertEqual(#messages, 1)
+	T.assertEqual(turret.head, turret.angle, 'elle revient à sa garde')
+end)
+
+T.test('la tourelle de zone compte ses obus, le repérage n en a pas', function()
+	local o, s = begin()
+	s.stock.blast, s.selected = 1, 2
+	deploy()
+	o.zombies = { zombie(150, 0), zombie(160, 10) }
+	run(o, 0.6)
+	T.assertEqual(s.list[1].ammo, config.turrets.kinds.blast.ammo - 1, 'un obus pour le groupe')
+	player.y = 80
+	s.stock.scan, s.selected = 1, 3
+	deploy()
+	T.assertEqual(#s.list, 2)
+	T.assertEqual(s.list[2].ammo, nil)
+	run(o, 1)
+	T.assertTrue(next(s.marked) ~= nil, 'il repère toujours')
+end)
+
+T.test('U recharge contre de la ferraille, au prix des coups manquants', function()
+	local o, s = begin()
+	local price = config.turrets.reloadPrice
+	deploy()
+	local turret, full = s.list[1], config.turrets.kinds.mg.ammo
+	player.x, player.y = turret.x, turret.y
+	turret.ammo, s.scrap = 0, price - 1
+	T.assertEqual(turrets.prompts()[1].rows[1][2], 'Turret: out of ammo')
+	use()
+	T.assertEqual(turret.ammo, 0, 'trop cher')
+	T.assertEqual(s.scrap, price - 1)
+	s.scrap = price
+	use()
+	T.assertEqual(turret.ammo, full)
+	T.assertEqual(s.scrap, 0)
+	turret.ammo, s.scrap = full - 1, 10
+	use()
+	T.assertEqual(s.scrap, 9, 'une balle manquante : le prix minimum')
+	use()
+	T.assertEqual(s.scrap, 9, 'pleine : rien à payer')
+	-- le plus entamé d'abord ; trop cher, l'autre
+	turret.hp, turret.ammo, s.scrap = 6, full / 2, 50
+	use()
+	T.assertEqual(turret.hp, config.turrets.kinds.mg.hp)
+	T.assertEqual(turret.ammo, full / 2)
+	turret.hp, turret.ammo, s.scrap = 6, full / 2, config.turrets.repairPrice - 1
+	use()
+	T.assertEqual(turret.hp, 6)
+	T.assertEqual(turret.ammo, full)
+	-- un kit l'améliore et la remplit, avec un plus grand chargeur
+	turret.ammo, s.stock.mg = 0, 1
+	use()
+	T.assertEqual(turret.level, 2)
+	T.assertEqual(turret.ammo, math.floor(full * (1 + config.turrets.levelAmmo)))
+end)
+
 T.test('la tourelle de zone blesse le groupe, jamais le joueur', function()
 	local o, s = begin()
 	s.stock.blast, s.selected = 1, 2
@@ -973,8 +1048,9 @@ T.test('sauvegarde : lignes, PV, tourelles, ferraille, stocks et achats repris',
 	b.stock.molotov, b.stock.ammo, b.stock.grenade, b.stock.med = 5, 1, 0, 2
 	s.scrap, s.kits, s.pulsed, s.nextID, s.selected, s.shop = 333, 1, true, 4, 2, 5
 	s.stock.mg, s.stock.blast, s.stock.scan = 0, 2, 1
-	s.list = { { id = 4, kind = 'blast', level = 3, x = 12, y = -40, angle = 135, head = 90, hp = 61,
-		cooldown = 0, shake = 0.2 } }
+	s.list = { { id = 4, kind = 'blast', level = 3, x = 12, y = -40, angle = 135, head = 90, hp = 61, ammo = 2,
+		cooldown = 0, shake = 0.2 },
+		{ id = 5, kind = 'mg', level = 1, x = 60, y = -40, angle = 0, head = 0, hp = 60 } } -- d'avant les munitions
 	local count = #b.segments
 	local data = base_save.capture(o)
 	local o2 = reload(o, data)
@@ -1001,8 +1077,13 @@ T.test('sauvegarde : lignes, PV, tourelles, ferraille, stocks et achats repris',
 	T.assertEqual(t.level, 3)
 	T.assertEqual(t.angle, 135)
 	T.assertEqual(t.hp, 61)
+	T.assertEqual(t.ammo, 2)
 	T.assertEqual(t.x, 12)
 	T.assertEqual(r.bench.y, b.y - 92)
+	player.x, player.y, r.stock.mg = r.list[2].x, r.list[2].y, 0
+	o2.zombies = { zombie(200, -40) }
+	run(o2, 0.7)
+	T.assertEqual(r.list[2].ammo, config.turrets.kinds.mg.ammo - 1, 'ancienne sauvegarde : elle part pleine')
 end)
 
 T.test('sauvegarde : la nuit garde son compte, les infectés rechargés rejoignent la vague', function()

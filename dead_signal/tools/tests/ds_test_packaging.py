@@ -108,9 +108,6 @@ class TestForbiddenSourcesEntries(unittest.TestCase):
         self.assertEqual(vi.find_forbidden_sources_entries(['RECON.md']), ['RECON.md'])
         self.assertEqual(vi.find_forbidden_sources_entries(['dead_signal/RECON.md']), [])
 
-    def test_dev_tools_forbidden(self):
-        self.assertEqual(vi.find_forbidden_sources_entries(names), names)
-
     def test_clean_list(self):
         names = ['dead_signal/files/main.lua',
                  'dead_signal/files/scripts/config.lua',

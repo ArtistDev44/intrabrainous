@@ -669,15 +669,23 @@ class TestBrasAvantWalkRun(unittest.TestCase):
 
     def test_explosif_mort_ne_brille_plus(self):
         """Il a sauté : le cadavre montre un trou noir, jamais un cœur intact
-        qui le ferait passer pour encore dangereux."""
+        qui le ferait passer pour encore dangereux. Les lèvres du sac crevé, elles,
+        gardent quelques points clairs : on cherche un carré plein de 3 px."""
         img, entries = load_sheet('exploder')
+
+        def heart(arr):
+            lit = (arr[:, :, :3] == color('EMBER_CORE')).all(axis=2)
+            return any(lit[y:y + 3, x:x + 3].all()
+                       for y in range(lit.shape[0] - 2) for x in range(lit.shape[1] - 2))
+        alive = [frame_array(img, e) for e in entries if '_unarmed_idle_' in e[0]]
+        self.assertTrue(alive and all(heart(arr) for arr in alive), 'vivant : un cœur plein')
         craters = 0
         for entry in entries:
             if not entry[0].startswith('ds_zombie_exploder_death_'):
                 continue
             arr = frame_array(img, entry)
             with self.subTest(frame=entry[0]):
-                self.assertFalse((arr[:, :, :3] == color('EMBER_CORE')).all(axis=2).any())
+                self.assertFalse(heart(arr))
             craters += bool((arr[:, :, :3] == color('CRATER')).all(axis=2).any())
         self.assertGreaterEqual(craters, 45)
 
@@ -826,7 +834,7 @@ class TestPlanchesLivrees(unittest.TestCase):
         for category in CATEGORIES + ('soldier', 'elder') + zs.BOSSES + zs.FUNGUS_SHEETS:
             png = ZDIR / f'ds_zombie_{category}.png'
             with self.subTest(planche=png.name), Image.open(png) as img:
-                self.assertEqual((img.mode, img.size), ('RGBA', (510, 1273)))
+                self.assertEqual((img.mode, img.size), ('RGBA', (510, 1318)))
                 self.assertEqual(img.getextrema(), ((0, 0),) * 4)
                 self.assertEqual(img.info, {}, 'métadonnées inattendues')
                 self.assertLess(png.stat().st_size, 4096)
@@ -885,7 +893,7 @@ class TestDeterminisme(unittest.TestCase):
             for _name, x, y, w, h in entries:
                 outside[y:y + h, x:x + w] = 0
             with self.subTest(category=category):
-                self.assertEqual(img.size, (510, 1273))
+                self.assertEqual(img.size, (510, 1318))
                 self.assertFalse(outside.any())
 
 

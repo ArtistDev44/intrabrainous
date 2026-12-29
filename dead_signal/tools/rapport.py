@@ -81,6 +81,8 @@ def read_runs(path):
             continue
         run = {'info': info, 'number': int(number(info['partie']))}
         run['bands'] = {k: v.split('/') for k, v in pairs(fields.get('fps', [('', '')])[0][1]).items()}
+        run['spent'] = pairs(fields.get('mod', [('', '')])[0][1])
+        run['perf'] = [value for _, value in sorted(fields.get('perf', []))]
         run['memory'] = pairs(fields.get('mem', [('', '')])[0][1])
         run['errors'] = [value for _, value in sorted(fields.get('e', []))]
         run['answers'] = [value.split(' | ') for _, value in sorted(fields.get('b', []))]
@@ -110,6 +112,9 @@ def describe_run(run):
         fps, worst, seconds = (values + ['0', '0', '0'])[:3]
         lines.append('  fluidité, %s zombies : %.0f images/s en moyenne, pire image %.0f ms (%s mesurées)' % (
             band, number(fps), number(worst), duration(seconds)))
+        if band in run['spent']:
+            lines.append('    dont %.1f ms par image dans le mod' % number(run['spent'][band]))
+    lines += ['  sonde : ' + text for text in run['perf']]
     memory = run['memory']
     if memory:
         kind = 'mémoire Lua' if memory.get('type') == 'lua' else 'mémoire des images'

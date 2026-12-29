@@ -119,6 +119,7 @@ T.test('une partie : infos, fluidité par nombre de zombies, mémoire, fautes, m
 		T.assertTrue(info:find(part, 1, true) ~= nil, part .. ' absent de ' .. info)
 	end
 	T.assertTrue(field('r1_fps'):find('^0%-9:50%.0/20/30; 20%-29:25%.%d/40/1%d$') ~= nil, field('r1_fps'))
+	T.assertTrue(field('r1_mod'):find('^0%-9:%d+%.%d; 20%-29:%d+%.%d$') ~= nil, field('r1_mod'))
 	T.assertEqual(field('r1_mem'), 'type:images; debut:200; fin:200; max:200')
 	T.assertEqual(field('r1_e01'), '2x ERREUR update: scripts/x.lua:12: nil')
 	T.assertEqual(field('r1_e02'), nil)

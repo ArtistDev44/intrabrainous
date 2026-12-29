@@ -1,4 +1,5 @@
--- DEAD SIGNAL — mode Fuite : atteindre une sortie avant l'arrivée d'une horde.
+-- DEAD SIGNAL — Percée (identifiant « escape ») : rejoindre une sortie, horde aux trousses.
+-- Ce qui peuple le trajet est dans scripts/breakthrough.lua.
 --
 -- Choix de la sortie, compte à rebours, zone d'arrivée et cadence de la horde.
 -- Rien ici ne crée d'acteur ni n'affiche : controller.lua exécute les événements
@@ -523,6 +524,22 @@ function escape.hordePoints(world, px, py, exit, cfg, player)
 		if reaches(all, cfg.spawnMin / 2) then return all end
 	end
 	return all
+end
+
+--- Lieux dégagés qu'on rejoint à pied depuis (x, y), à moins de `radius` px de marche
+-- (poches et caches de la Percée, scripts/breakthrough.lua).
+function escape.around(world, x, y, radius, player)
+	local grid, sx, sy = survey(world, x, y, player, true)
+	local points = {}
+	if not grid then return points end
+	for _, index in ipairs(escape.flood(grid, sx, sy, radius * STRAIGHT / grid.tile).order) do
+		local gx = index % grid.stride
+		local gy = (index - gx) / grid.stride
+		if gx % 2 == 0 and gy % 2 == 0 and escape.isRoomy(grid, gx, gy, 1) and hasFloor(grid, index) then
+			points[#points + 1] = { x = (gx - 0.5) * grid.tile, y = (gy - 0.5) * grid.tile }
+		end
+	end
+	return points
 end
 
 function escape.formatTime(seconds)

@@ -8,9 +8,22 @@
 -- repos, sa physique ne bouge plus) n'était touché qu'au centre. Le corps est donc reposé à
 -- sa place après chaque changement.
 --
+-- MÊLÉE. Pour savoir qui un coup atteint, le jeu (actor.findMeleeAttackTarget) lance un rayon
+-- entre les deux centres et n'accepte que la zone d'origine de la cible, sans écarter les zones
+-- de celui qui frappe. Celle posée devant un rampant arrêtait donc ses propres coups, et ceux du
+-- joueur contre lui. Nos zones s'effacent le temps de cette recherche (search).
+--
+-- VUE. Pour savoir si un infecté voit le joueur (state._checkVision), ou si le joueur peut agir sur
+-- un corps (objectSelector : « Achever »), le jeu lance un rayon jusqu'au centre et compare ce qu'il
+-- touche à la zone d'origine. La nôtre, touchée avant elle, rendait le rampant aveugle quand il
+-- faisait face au joueur. Un rayon qui la touche annonce donc la zone d'origine (guardRays). Les
+-- balles ont leur propre rappel (bullet.rayCastCallback) : rien n'y change.
+--
 -- SURLIGNAGE. Le contour de visée et de sélection du jeu (playerAvatar:drawOutline, puis
 -- anim:rawDrawNoColor) redessine l'image DU JEU, debout, à côté du corps qu'on voit. Chaque
 -- animation retient ce qu'elle a montré en dernier, et le contour reprend exactement cela.
+-- Un corps au sol garde l'orange de la visée à toute distance ; seule la silhouette verte des
+-- objets à portée est retirée de près, elle recouvrait le joueur.
 local crawl_hitbox = {}
 
 local zombie_anim = require('scripts/zombie_anim')
@@ -37,7 +50,7 @@ crawl_hitbox.FALLS = {
 }
 local FULL_FROM = { death_1 = 13, death_3 = 5 }
 crawl_hitbox.SAME_SHOT = 0.1 -- s : la même balle ne blesse pas deux fois en traversant le corps
--- px : plus près du joueur, la silhouette de sélection du jeu le recouvrirait
+-- px : plus près du joueur, la silhouette verte (objet à portée) le recouvrirait
 crawl_hitbox.OUTLINE_GAP = 40
 
 local added = {} -- [npc] = { fixtures }
@@ -67,6 +80,41 @@ local function guardBullet(npc)
 	end
 end
 
+--- Cherche la cible d'un coup au corps à corps, nos zones effacées : les rayons du jeu passent
+-- à travers les capteurs (generic_height_raycast.lua).
+function crawl_hitbox.search(find, attacker, ...)
+	if next(added) == nil then return find(attacker, ...) end
+	local function aside(on)
+		for _, list in pairs(added) do
+			for _, fixture in ipairs(list) do pcall(fixture.setSensor, fixture, on) end
+		end
+	end
+	aside(true)
+	local ok, target, hit, x, y = pcall(find, attacker, ...)
+	aside(false)
+	if not ok then error(target, 0) end
+	return target, hit, x, y
+end
+
+local function guardMelee(npc)
+	local original = npc.findMeleeAttackTarget
+	if npc.__dsReach or type(original) ~= 'function' then return end
+	npc.__dsReach = true
+	npc.findMeleeAttackTarget = function(self, ...) return crawl_hitbox.search(original, self, ...) end
+end
+
+local function guardRays(npc)
+	local original = npc.resolveHeight
+	if npc.__dsRays or type(original) ~= 'function' then return end
+	npc.__dsRays = true
+	npc.resolveHeight = function(self, hit, fixture, ...)
+		for _, ours in ipairs(added[self] or {}) do
+			if fixture == ours then fixture = self.fixture break end
+		end
+		return original(self, hit, fixture, ...)
+	end
+end
+
 local function add(physics, npc)
 	local body, main = npc.body, npc.fixture
 	if not body or not main then return end
@@ -82,6 +130,8 @@ local function add(physics, npc)
 		list[#list + 1] = fixture
 	end
 	guardBullet(npc)
+	guardMelee(npc)
+	guardRays(npc)
 end
 
 --- Longueur montrée de part et d'autre du centre. @return avant, arrière (px)
@@ -152,9 +202,26 @@ local function remember(anim)
 	anim.drawAnimation = record
 end
 
+local function grounded(npc)
+	return npc.__dsDown ~= nil or npc.unconscious == true
+end
+
+--- Le joueur vise-t-il ce corps au sol ? (playerActor.aimObj, vidé quand il cesse de viser)
+local function aimed(npc)
+	if not grounded(npc) then return false end
+	local ok, same = pcall(function() return getPlayerActor().aimObj == npc end)
+	return ok and same == true
+end
+
+--- La couleur de visée du jeu. « Achever » est à portée au même moment : sans cela, le corps
+--- visé prendrait le vert des objets à portée, selon le dernier des deux qui l'a demandé.
+local function aimColor()
+	love.graphics.setColor(outlineShader.OUTLINE_COLOR_AIM:unpack())
+end
+
 --- Ce corps au sol est-il sur le joueur ? Sa silhouette verte (objet à portée) le cacherait.
 local function hidesPlayer(npc)
-	if not (npc.__dsDown or npc.unconscious == true) then return false end
+	if not grounded(npc) then return false end
 	local ok, near = pcall(function()
 		local px, py = getPlayerActor():getCenter()
 		local x, y = npc:getCenter()
@@ -171,7 +238,11 @@ local function trueOutline(npc)
 		local original = avatar.rawDrawSectionNoColor
 		avatar.__dsOutline = true
 		avatar.rawDrawSectionNoColor = function(self, section, rot, x, y, ...)
-			if hidesPlayer(npc) then return end
+			if aimed(npc) then
+				pcall(aimColor)
+			elseif hidesPlayer(npc) then
+				return
+			end
 			local anim = self.animsBySection[section]
 			local shown = anim and rawget(anim, '__dsShown')
 			if not (shown and shown.quad) then return original(self, section, rot, x, y, ...) end

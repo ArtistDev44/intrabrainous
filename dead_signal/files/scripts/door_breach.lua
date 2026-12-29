@@ -75,13 +75,13 @@ function door_breach.opensToward(door, x, y)
 	return side * swing > 0
 end
 
---- Porte d'histoire qu'on ne détruit jamais : ouverte ou fermée par une cinématique,
--- nommée, ou liée à un dialogue.
+--- Porte d'histoire qu'on ne détruit jamais : une cinématique ou un objectif s'en sert, nommée,
+-- ou liée à un dialogue.
 function door_breach.protected(mapID, door)
 	if door.interactDialogue then return true end
 	local id = door.id
 	if type(id) ~= 'string' then return false end
-	return broken_doors.KEEP[mapID] == id or not id:find('^door_u_%d+$')
+	return broken_doors.isKept(mapID, id) or not id:find('^door_u_%d+$')
 end
 
 local function segmentDistance(px, py, ax, ay, bx, by)

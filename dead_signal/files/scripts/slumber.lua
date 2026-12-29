@@ -22,8 +22,10 @@ local slumber = {}
 local config = require('scripts/config')
 local log = require('scripts/log')
 local zombie_anim = require('scripts/zombie_anim')
+local pace = require('scripts/pace')
 local global_mode = require('scripts/global_mode')
 local settings = require('scripts/settings')
+local spread = require('scripts/spread')
 
 local floor, ceil, max, min, sin, cos, sqrt, abs, pi =
 	math.floor, math.ceil, math.max, math.min, math.sin, math.cos, math.sqrt, math.abs, math.pi
@@ -86,12 +88,40 @@ local function isSeat(quad)
 	return false
 end
 
+local function order(a, b)
+	if a.key ~= b.key then return a.key < b.key end
+	if a.x ~= b.x then return a.x < b.x end
+	return a.y < b.y
+end
+
+--- Range selon order(), par petits paquets d'empreintes voisines : d'un bloc, les cases
+-- d'ANTIDOTE prenaient près d'une demi-seconde. Les empreintes vont de 0 à 2147483646.
+local function sorted(list)
+	local packs, out = {}, {}
+	local count = max(1, ceil(#list / 64))
+	for i, p in ipairs(list) do
+		local k = floor(p.key / 2147483647 * count) + 1
+		packs[k] = packs[k] or {}
+		packs[k][#packs[k] + 1] = p
+		if i % 500 == 0 then spread.pause() end
+	end
+	for k = 1, count do
+		if packs[k] then
+			table.sort(packs[k], order)
+			for _, p in ipairs(packs[k]) do out[#out + 1] = p end
+			spread.pause()
+		end
+	end
+	return out
+end
+
 --- Lit le décor et les cases accessibles. Les sièges d'abord, puis le reste, chacun dans
 -- l'ordre de son empreinte.
 local function survey(owner, px, py)
 	local map = tostring(owner.currentMapID)
 	local seats, floors, doors = {}, {}, {}
-	for _, object in ipairs(owner.currentWorldObj and owner.currentWorldObj.objects or {}) do
+	for i, object in ipairs(owner.currentWorldObj and owner.currentWorldObj.objects or {}) do
+		if i % 100 == 0 then spread.pause() end
 		local seat = isSeat(object.quad)
 		if seat or tostring(object.class):find('door', 1, true) then
 			local x, y = try(object, 'getCenter')
@@ -103,20 +133,14 @@ local function survey(owner, px, py)
 			end
 		end
 	end
-	for _, p in ipairs(global_mode.reachablePoints(px, py) or {}) do
+	for i, p in ipairs(global_mode.reachablePoints(px, py) or {}) do
 		floors[#floors + 1] = { x = p.x, y = p.y, key = hash(map, p.x, p.y) }
+		if i % 200 == 0 then spread.pause() end
 	end
-	local function order(a, b)
-		if a.key ~= b.key then return a.key < b.key end
-		if a.x ~= b.x then return a.x < b.x end
-		return a.y < b.y
-	end
-	table.sort(seats, order)
-	table.sort(floors, order)
 	-- au plus la moitié sur des sièges
 	local spots = {}
-	for _, s in ipairs(seats) do spots[#spots + 1] = s end
-	for _, s in ipairs(floors) do spots[#spots + 1] = s end
+	for _, s in ipairs(sorted(seats)) do spots[#spots + 1] = s end
+	for _, s in ipairs(sorted(floors)) do spots[#spots + 1] = s end
 	return spots, doors
 end
 
@@ -321,7 +345,14 @@ local function rose(st)
 	release(npc)
 	if isGone(npc) then return end
 	try(npc, 'setCanUsePath', true)
-	if st.spot.exit and not npc.__dsDown then try(npc, 'setPos', st.spot.exit[1], st.spot.exit[2]) end
+	local exit = st.spot.exit
+	if exit and not npc.__dsDown then
+		-- assis, il glisse jusqu'à sa place debout au lieu d'y apparaître (scripts/pace.lua)
+		local x, y = try(npc, 'getCenter')
+		if not (x and (x - exit[1]) ^ 2 + (y - exit[2]) ^ 2 > 1 and pace.slide(npc, exit[1], exit[2])) then
+			try(npc, 'setPos', exit[1], exit[2])
+		end
+	end
 	if type(npc.meleeCooldown) == 'number' then npc.meleeCooldown = max(npc.meleeCooldown, cfg().grace) end
 end
 
@@ -463,7 +494,9 @@ local function step(owner, dt)
 	state.wait = state.wait - dt
 	if state.wait > 0 then return end
 	if not state.spots then
-		state.spots, state.doors = survey(owner, px, py)
+		local this = state
+		this.survey = this.survey or spread.new(function() this.spots, this.doors = survey(owner, px, py) end)
+		if spread.step(this.survey) then this.survey = nil end
 		return
 	end
 	choose(wanted)

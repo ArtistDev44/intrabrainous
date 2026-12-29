@@ -15,6 +15,8 @@ function help_sheet.rows(h)
 	return {
 		{ tr('Combat et survie', 'Combat and survival') },
 		{ tr('Morsure : marteler pour se dégager', 'Bitten: mash to break free'), cmd('MELEE'), 'X' },
+		game('Zombie à terre : coup de crosse', 'Downed zombie: rifle butt', 'MELEE'),
+		game('Zombie à terre : achever au pied', 'Downed zombie: finish off', 'INTERACT'),
 		game('Viser (un corps qui se relève aussi)', 'Aim (rising corpses too)', 'AIM'),
 		game('Tirer (arbalète comprise)', 'Shoot (crossbow too)', 'FIRE'),
 		game('Recharger', 'Reload', 'RELOAD'),
@@ -35,6 +37,7 @@ function help_sheet.rows(h)
 		{ tr('Choix ouvert : modèle ou article suivant', 'Choice open: next turret or item'), key(mod_keys.current('category')),
 			tr('croix gauche / droite', 'D-pad left / right') },
 		{ tr('Acheter, réparer, améliorer, prendre', 'Buy, repair, upgrade, take'), key(mod_keys.current('buy')), 'A' },
+		{ tr('Choix ouvert : recharger la tourelle', 'Choice open: reload the turret'), key(mod_keys.current('buy')), 'A' },
 		{ tr('Fermer le choix (ou s’éloigner)', 'Close the choice (or walk away)'), key('escape'), 'B' },
 
 		{ tr('Récit et bonus', 'Story and bonuses') },

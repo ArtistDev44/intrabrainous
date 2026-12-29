@@ -72,7 +72,7 @@ for _, name in ipairs({ 'engine/extramath', 'engine/extratable', 'game/noise', '
 	'game/actors/states/npc_states', 'game/actors/states/state', 'game/actors/states/base_goon_state',
 	'game/actors/states/goon_states' }) do realRequire(name) end
 _G.objects = nil
-for _, name in ipairs({ 'engine/classify', 'game/entity', 'game/objects/objects', 'game/objects/map_object',
+for _, name in ipairs({ 'engine/classify', 'game/hitdata', 'game/entity', 'game/objects/objects', 'game/objects/map_object',
 	'game/objects/generic_object', 'game/objects/map_decor', 'game/actor', 'game/world/world' }) do
 	-- world.lua s'arrête après ses fonctions, sur une ressource graphique absente.
 	pcall(realRequire, name)
@@ -633,6 +633,169 @@ T.test('ANTIDOTE : le corps fouillé devient un zombie, jamais les deux, jamais 
 	T.assertEqual(#world.objects, 4)
 	T.assertTrue(#controller.rising.plan <= options.mapBodiesMax - 1, 'le corps déjà relevé compte dans le total')
 	antidote.wakingBodies = waking
+end)
+
+T.test('à terre : le vrai goon propose « Achever » seul, avec la touche du jeu ; debout ou mort, rien', function()
+	local downed, stomp = require('scripts/downed'), require('scripts/stomp')
+	local pace, bite = require('scripts/pace'), require('scripts/bite')
+	local anim = require('scripts/zombie_anim')
+	local quadOf, free = anim.quadOf, bite.free
+	anim.quadOf = function() return { quad = 'q', w = 48, h = 48 } end
+	bite.free = function() return true end
+	play(false)
+	local tree = {}
+	world.getInteractionQuadTree = function()
+		return { insert = function(_, o) tree[o] = true end, remove = function(_, o) tree[o] = nil end }
+	end
+	player.hasInteraction = function() return true end
+	player.getPos = function() return player.x, player.y end
+	player.getCenter = player.getPos
+	local asked
+	player.finishOffEnemy = function(self, target)
+		asked = target
+		self.state = { id = 'player_finishing_enemy_off', target = target }
+	end
+	local npc = spawn('normal', 20)
+	pace.noCarry(npc)
+	local function options_()
+		local names = {}
+		-- le jeu n'examine que les corps de son arbre (object_selector.lua:643)
+		if not (tree[npc] and npc:getCanInteract()) then return '' end
+		for _, o in ipairs(npc:getInteractOptions(player, true).options) do names[#names + 1] = o.getText(npc) end
+		return table.concat(names, ' ')
+	end
+	local function frame(n)
+		for _ = 1, n or 1 do downed.update(controller, 0.05) stomp.update(controller) end
+	end
+	frame()
+	T.assertEqual(options_(), '')
+	T.assertEqual(tree[npc], nil)
+	T.assertTrue(downed.drop(npc, 1))
+	frame(4)
+	T.assertTrue(tree[npc], 'dans l arbre des interactions')
+	T.assertTrue(npc:getCanInteract() and npc:canPlayerInteract())
+	T.assertEqual(options_(), 'Finish off')
+	npc:getInteractOptions(player, true).options[1].interact(npc, player)
+	T.assertTrue(asked == npc, 'le geste du jeu')
+	T.assertEqual(options_(), '')
+	player.state = nil -- geste interrompu, puis il se relève
+	frame()
+	T.assertEqual(options_(), 'Finish off')
+	frame(60)
+	T.assertFalse(downed.isDown(npc))
+	T.assertEqual(options_(), '')
+	T.assertEqual(tree[npc], nil)
+	downed.drop(npc, 3)
+	frame(4)
+	T.assertEqual(options_(), 'Finish off')
+	npc:onHitMelee(player, 40, DAMAGE.MELEE)
+	T.assertFalse(npc.dead or npc.unconscious or npc.IN_DEATH_QUEUE, 'la crosse blesse')
+	frame(4)
+	npc:onHitMelee(player, 40, DAMAGE.MELEE)
+	T.assertTrue(npc.dead or npc.IN_DEATH_QUEUE, 'le second coup tue')
+	step(0.1)
+	T.assertTrue(npc.dead)
+	frame()
+	T.assertEqual(options_(), '', 'un cadavre ne propose rien')
+	anim.quadOf, bite.free = quadOf, free
+	stomp.reset()
+	downed.reset()
+end)
+
+-- ---------------------------------------------------------------------------
+-- Corps au corps avec un rampant : le vrai rayon du jeu, contre des cercles comme Box2D
+-- ---------------------------------------------------------------------------
+local function circleHit(cx, cy, r, x1, y1, x2, y2)
+	local sx, sy, dx, dy = x1 - cx, y1 - cy, x2 - x1, y2 - y1
+	local b, c, rr = sx * sx + sy * sy - r * r, sx * dx + sy * dy, dx * dx + dy * dy
+	local sigma = c * c - rr * b
+	if sigma < 0 or rr < 1e-9 then return nil end
+	local a = -(c + math.sqrt(sigma))
+	return a >= 0 and a <= rr and a / rr or nil -- parti de l'intérieur : rien, comme Box2D
+end
+
+local function duel(distance)
+	local crawl_hitbox, anim = require('scripts/crawl_hitbox'), require('scripts/zombie_anim')
+	play(false)
+	noise.emit = function() end
+	local shapes = {}
+	local function fixture(owner, r)
+		local f = { x = 0, y = 0, r = r, owner = owner }
+		f.getUserData, f.setUserData = function() return owner end, function() end
+		f.isSensor, f.setSensor = function(self) return self.sensor == true end, function(self, on) self.sensor = on end
+		f.getFilterData, f.setFilterData = function() return 4, 0, 0 end, function() end
+		f.getShape = function(self) return { setPoint = function(_, x, y) self.x, self.y = x, y end } end
+		f.destroy = function(self) self.gone = true end
+		shapes[#shapes + 1] = f
+		return f
+	end
+	local tree = {}
+	local function fighter(x, look)
+		local who = spawn('normal', x)
+		local main = fixture(who, 8)
+		who.fixture, who.getFixture = main, function() return main end
+		who.body = { getAngle = function() return 0 end, getMass = function() return 1 end, setMass = function() end,
+			getPosition = function() return who.x, who.y end, setPosition = function() end }
+		who.getCenter = function(self) return self.x, self.y end
+		who.getMeleePosition = who.getCenter
+		who.viewAngle, who.getViewAngle = look, function() return look end
+		who.getViewAngleRad = function() return math.rad(look) end
+		who.physics = { rayCast = function(_, x1, y1, x2, y2, seen)
+			for _, f in ipairs(shapes) do
+				local at = not f.gone and circleHit(f.owner.x + f.x, f.owner.y + f.y, f.r, x1, y1, x2, y2)
+				if at then seen(f, x1 + (x2 - x1) * at, y1 + (y2 - y1) * at, 0, 0, at) end
+			end
+		end }
+		who.quadtree = { query = function() return { tree[1], tree[2] } end }
+		-- entity.lua les prend dans world.lua, chargé après elle ici
+		who.resolveHeight, who.P_CATEGORY = _G.world.genericResolveHeight, _G.world.PHYS_CATEGORIES.NPC
+		who.getVirtualHeight = function() return 190 end
+		assert(type(who.resolveHeight) == 'function' and type(_G.world.BITMASK_SOLID) == 'number')
+		tree[#tree + 1] = who
+		return who
+	end
+	local hero, crawler = fighter(0, 0), fighter(distance, 180)
+	table.remove(controller.zombies, 1)
+	crawler.__dsMaim = 'crawl'
+	player = hero
+	crawl_hitbox.update(0.02, controller.zombies, { newCircleShape = function() return {} end,
+		newFixture = function() return fixture(crawler, crawl_hitbox.RADIUS) end })
+	T.assertEqual(crawl_hitbox.count(crawler), 2)
+	return hero, crawler, crawl_hitbox, anim
+end
+
+T.test('rampant : ses zones de tir n arrêtent ni ses coups, ni ceux du joueur contre lui', function()
+	for _, distance in ipairs({ 14, 22, 26, 31 }) do
+		local hero, crawler, crawl_hitbox, anim = duel(distance)
+		local struck
+		hero.onHitMelee = function(_, attacker) struck = attacker end
+		crawler:_performMelee()
+		T.assertTrue(struck == crawler, 'il blesse le joueur à ' .. distance .. ' px')
+		anim.update(controller, 0.02) -- enveloppe la recherche du joueur
+		T.assertTrue(hero:findMeleeAttackTarget() == crawler, 'le joueur le touche à ' .. distance .. ' px')
+		-- et les zones redeviennent touchables par les balles
+		local shot = 0
+		hero.physics:rayCast(0, 0, distance, 0, function(f) if f.owner == crawler and not f:isSensor() then shot = shot + 1 end end)
+		T.assertTrue(shot >= 1)
+		anim.reset()
+		crawl_hitbox.reset()
+	end
+end)
+
+T.test('rampant : il voit le joueur en face de lui, et le joueur peut agir sur lui', function()
+	for _, distance in ipairs({ 40, 120, 300 }) do
+		local hero, crawler, crawl_hitbox, anim = duel(distance)
+		crawler.isWithinView = function() return true end
+		local state = crawler:getState()
+		T.assertEqual(debug.getinfo(state._checkVision, 'S').linedefined, 532, 'la vraie vue du jeu (state.lua)')
+		local seen, clear = state:_checkVision(hero)
+		T.assertTrue(seen == hero and clear == true, 'il voit le joueur à ' .. distance .. ' px')
+		local hit = hero:runGenericRaycast(0, 0, distance, 0, crawler, _G.world.BITMASK_SOLID, hero)
+		T.assertTrue(hit.fixture == crawler:getFixture(), 'le rayon du joueur annonce sa zone d origine')
+		T.assertTrue(hit.x < distance - crawl_hitbox.RADIUS, 'arrêté là où le corps commence')
+		anim.reset()
+		crawl_hitbox.reset()
+	end
 end)
 
 T.run()

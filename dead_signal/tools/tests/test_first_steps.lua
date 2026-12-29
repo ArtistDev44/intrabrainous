@@ -130,7 +130,7 @@ T.test('bilan : tués, dégâts malgré les réparations, gains, un écran ferm�
 	night_report.onEvent(owner, { type = 'wave_start', wave = 3 })
 	night_report.onKill(owner, { actor = {} })
 	night_report.onKill(owner, { actor = { __dsTurretShot = true } })
-	night_report.onKill(owner, { actor = { __dsKilledByTurret = true }, boss = 'boucher' })
+	night_report.onKill(owner, { actor = { __dsKilledByTurret = true }, boss = 'blinde' })
 	night_report.onKill(owner, { actor = {}, selfDestruct = true })
 	b.emitter.hp = b.emitter.max - 150
 	b.segments[1].hp = 0

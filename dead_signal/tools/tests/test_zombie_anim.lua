@@ -637,4 +637,15 @@ T.test('bond aux distances du jeu : il parcourt du chemin et suit le joueur qui 
 	for key, value in pairs(saved) do anim.cfg[key] = value end
 end)
 
+T.test('porte attaquée : le dessin est coupé au milieu du battant', function()
+	local anim = require('scripts/zombie_anim')
+	local function door(angle) return { x = 200, y = 100, body = { getAngle = function() return angle end } } end
+	local axis, at, side = anim.doorClip(door(math.pi / 2), 180, 100)
+	T.assertEqual(axis, 'x') T.assertEqual(at, 200) T.assertEqual(side, -1)
+	axis, at, side = anim.doorClip(door(0), 200, 130)
+	T.assertEqual(axis, 'y') T.assertEqual(at, 100) T.assertEqual(side, 1)
+	T.assertEqual(anim.doorClip(door(0.7), 180, 100), nil)
+	T.assertEqual(anim.doorClip(door(0), 900, 100), nil)
+end)
+
 T.run()

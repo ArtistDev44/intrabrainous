@@ -24,6 +24,8 @@ T.test('une ligne toutes les 10 s : images par seconde, pire image, part du mod'
 	T.assertTrue(lines[1]:find('pire 100 ms', 1, true) ~= nil, lines[1])
 	T.assertTrue(lines[1]:find('mod 3.0 ms/image', 1, true) ~= nil, lines[1])
 	T.assertTrue(lines[1]:find('30 zombies', 1, true) ~= nil, lines[1])
+	local band = probe.bands[4] -- pour le compte rendu de la partie
+	T.assertTrue(math.abs(band.spent / band.frames - 0.003) < 1e-6, 'temps du mod par image')
 	run(probe, clock, 21, 0.02, 0.003)
 	T.assertEqual(#lines, 3)
 end)

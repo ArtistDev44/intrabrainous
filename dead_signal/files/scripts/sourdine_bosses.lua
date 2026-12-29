@@ -16,9 +16,11 @@ local function dlog(msg) log.write('[sourdine boss] ' .. tostring(msg)) end
 
 sourdine_bosses.SCENES = {
 	-- La maternité : moins de petits et une ponte moins fréquente que dans les vagues.
-	c2s6 = { id = 'couveuse', paliers = { 0.66, 0.33 }, params = { every = 11, maxBrood = 6 } },
+	-- Les scènes gardent le combat d'origine : sans les pouvoirs repris aux boss retirés.
+	c2s6 = { id = 'couveuse', paliers = { 0.66, 0.33 },
+		params = { every = 11, maxBrood = 6, spores = false } },
 	-- La sortie du bunker.
-	c3s5 = { id = 'blinde', paliers = { 0.5, 0.25 } },
+	c3s5 = { id = 'blinde', paliers = { 0.5, 0.25 }, params = { charge = false, reseal = false } },
 }
 
 sourdine_bosses.RELANCES = 2       -- fois où un boss perdu revient avant qu'on l'abandonne

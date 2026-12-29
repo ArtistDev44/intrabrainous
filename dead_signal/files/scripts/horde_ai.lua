@@ -836,6 +836,15 @@ function horde_ai.isPassingState(id)
 	return PHYSICAL_STATES[id] == true and not HELD_STATES[id]
 end
 
+--- Aveuglé par une grenade éclair ou en train de suffoquer dans le gaz (états du jeu).
+-- Rien ne l'en sort avant la fin : ni bruit (à commencer par celui de la grenade, porté à
+-- 900 px), ni ordre de chasse, ni balle. Voir setState dans glueSimplify.
+function horde_ai.isStunned(npc)
+	local id = horde_ai.stateID(npc)
+	if id == 'goon_dizzy' then return true end
+	return id == 'goon_flashbanged' and (tonumber(npc:getState().time) or 0) > 0
+end
+
 --- Remet le corps debout et mobile. Répare un zombie sorti de
 -- goon_combat_tripped sans être passé par l'état de relevé : son corps restait
 -- statique, donc immobile à vie malgré un état et un chemin corrects.
@@ -861,6 +870,7 @@ local function forceAlert(npc)
 	local alert = npc:getStateObject(npc.ALERT_STATE or 'goon_alert')
 	if not alert or npc:getState() == alert then return false end
 	npc:setState(alert)
+	if npc:getState() ~= alert and horde_ai.isStunned(npc) then return false end
 	-- « always » empêche tout retour au calme (alert.lua:834).
 	if alert.setAlways then alert:setAlways(not npc.__dsSenses) end
 	if alert.setCanSearch then alert:setCanSearch(true) end
@@ -870,6 +880,7 @@ end
 --- Met en marche (goon_alert) un zombie aux aguets qui va à une fenêtre.
 function horde_ai.glueWalk(npc)
 	return pcall(function()
+		if horde_ai.isStunned(npc) then return end
 		if horde_ai.stateID(npc) ~= 'goon_alert' then forceAlert(npc) end
 		if npc.setCanUsePath then npc:setCanUsePath(true) end
 		local state = npc.getState and npc:getState()
@@ -947,7 +958,18 @@ local function simplifyState(npc, state)
 		end
 	end
 	local function attack(self)
-		if npc.__dsSenses and not npc.__dsDormant then return detect(npc) end
+		if npc.__dsSenses and not npc.__dsDormant then
+			local answer = detect(npc)
+			-- Fin d'un étourdissement ou d'un relevé sans joueur en vue : detect ne change rien
+			-- à un état physique, et le zombie y restait figé jusqu'au garde-fou (8 s).
+			if npc.__dsSenses and npc:getState() == self and horde_ai.isPassingState(self.id)
+				and self.id ~= 'goon_combat_tripped' and not horde_ai.isStunned(npc)
+				and (tonumber(self.getUpTime) or 0) <= 0 and not callFlag(npc, 'isDead')
+				and not callFlag(npc, 'isUnconscious') then
+				npc:setState(npc:getStateObject(npc.IDLE_STATE or 'goon_idle'))
+			end
+			return answer
+		end
 		return leaveState(self, npc)
 	end
 	state.goToFear, state.goToCombat = attack, attack
@@ -1022,6 +1044,9 @@ function horde_ai.glueSimplify(npc)
 				simplifyState(self, state)
 				return original(self, state, ...)
 			end
+			-- Aveuglé ou suffoquant : seuls une chute, le feu ou la mort l'interrompent.
+			if (id == 'goon_alert' or MENTAL_STATES[id]) and not self.__dsUnstun
+				and horde_ai.isStunned(self) then return false end
 			if self.__dsSenses and not self.__dsDormant then
 				if HUMAN_STATES[id] then return false end
 				if ATTACK_STATES[id] then return detect(self) end
@@ -1135,7 +1160,9 @@ function horde_ai.glueUnblock(npc, attempt)
 	return pcall(function()
 		local id = horde_ai.stateID(npc)
 		if id and id ~= 'goon_alert' and not HELD_STATES[id] then
-			forceAlert(npc)
+			npc.__dsUnstun = true -- garde-fou : même un étourdissement sans fin
+			pcall(forceAlert, npc)
+			npc.__dsUnstun = nil
 		end
 		if npc.bodyStatic then standUp(npc) end
 		local state = npc.getState and npc:getState() or nil

@@ -14,9 +14,25 @@ local log = require('scripts/log')
 local downed = require('scripts/downed')
 local global_mode = require('scripts/global_mode')
 
-local state -- { world, wait, placed, list = { [z] = true }, pool }
+fake_dead.CELLS = 1500 -- cases parcourues par image (parcours étalé : pas d'à-coup)
+
+local state -- { world, wait, placed, list = { [z] = true }, search, pool }
 
 local function dlog(msg) log.write('[DS] faux mort : ' .. tostring(msg)) end
+
+--- Les cases accessibles, cherchées une fois, un peu à chaque image. @return vrai quand c'est prêt
+local function explored(owner)
+	if state.pool ~= nil then return true end
+	if not state.search then
+		local px, py = owner:getPlayerPos()
+		if not px then return true end
+		state.search = global_mode.reachStart(px, py)
+		if not state.search then return true end -- findSleeperSpot se débrouille sans
+	end
+	local points, failed = global_mode.reachStep(state.search, fake_dead.CELLS)
+	if points or failed then state.pool, state.search = points or false, nil end
+	return state.pool ~= nil
+end
 
 --- Emplacement tiré comme pour les endormis des vagues : accessible, loin, hors de vue.
 local function findSpot(owner)
@@ -69,6 +85,7 @@ function fake_dead.update(owner, dt)
 		return
 	end
 	local ok, err = pcall(function()
+		if not explored(owner) then return end -- la suite aux prochaines images
 		local spot = findSpot(owner)
 		local z = spot and fake_dead.place(owner, spot.x, spot.y, math.random() * 360)
 		if z then

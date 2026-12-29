@@ -118,12 +118,15 @@ T.test('une balle énorme couche d\'un coup ; explosion, feu et lame tuent debou
 	T.assertTrue(blast.dead and blade.dead and fire.dead)
 end)
 
-T.test('coups de crosse : jamais assommé debout ; à terre, un coup le tue', function()
+T.test('coups de crosse : jamais assommé debout ; à terre, le premier blesse, le second tue', function()
 	local z, npc = zombie()
 	local owner = world(z)
 	npc:takeDamage(100, actor.DAMAGE_TYPE.MELEE)
 	npc:takeDamage(10, actor.DAMAGE_TYPE.MELEE)
 	T.assertFalse(npc.unconscious)
+	T.assertTrue(downed.isDown(npc))
+	run(owner, 0.3)
+	npc:takeDamage(10, actor.DAMAGE_TYPE.MELEE)
 	T.assertTrue(downed.isDown(npc))
 	run(owner, 0.3)
 	npc:takeDamage(10, actor.DAMAGE_TYPE.MELEE)
@@ -335,6 +338,20 @@ T.test('repoussé : le corps à terre glisse jusqu à sa place', function()
 	T.assertTrue(npc.x > 100 and npc.x < 140, 'en route')
 	for _ = 1, 10 do downed.update(owner, 0.05) end
 	T.assertNear(npc.x, 140, 0.01)
+end)
+
+T.test('abattu en plein saut de fenêtre : ramené hors du cadre en glissant', function()
+	local z, npc = zombie(nil, 100)
+	local owner = world(z)
+	local saved = package.loaded['scripts/window_vault']
+	-- comme window_vault.abort : le corps reposé d'un côté de la vitre
+	package.loaded['scripts/window_vault'] = { release = function(n) n:setPos(130, 0) end }
+	T.assertTrue(downed.drop(npc, 3))
+	package.loaded['scripts/window_vault'] = saved
+	downed.update(owner, 0.05)
+	T.assertTrue(npc.x > 100 and npc.x < 130, 'en route, pas sauté : ' .. npc.x)
+	for _ = 1, 10 do downed.update(owner, 0.05) end
+	T.assertNear(npc.x, 130, 0.01)
 end)
 
 os.exit(T.run() and 0 or 1)

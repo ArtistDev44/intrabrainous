@@ -207,6 +207,25 @@ function run_report.record(map, wave, kills)
 	return previous, beaten
 end
 
+--- Record d'une carte en Percée : le meilleur temps, puis le plus de tués.
+-- @return { time, kills } d'avant cette partie (nil : première), et vrai si elle est battue
+function run_report.recordTime(map, time, kills)
+	if type(game.setModSavePreference) ~= 'function' or not configLoader then return nil, false end
+	local field = 'record_percee_' .. (tostring(map or 'carte'):gsub('[^%w_]', '_'):sub(1, 60))
+	time, kills = math.max(1, math.floor(time or 0)), math.floor(kills or 0)
+	local previous, beaten
+	onFile(function()
+		local t, k = (stored[field] or ''):match('^(%d+):(%d+)$')
+		if t then previous = { time = tonumber(t), kills = tonumber(k) } end
+		beaten = not previous or time < previous.time or time == previous.time and kills > previous.kills
+		if beaten then
+			stored[field] = time .. ':' .. kills
+			save()
+		end
+	end)
+	return previous, beaten
+end
+
 --- Trace du groupe « Zombie » de « Load map » (scripts/bootstrap.lua) : sans --debug, print
 -- ne va nulle part, et le journal n'est pas encore chargé au démarrage.
 function run_report.writeGroupNote(text)
@@ -273,14 +292,19 @@ local function compose()
 		run.number, config.modVersion, run.map, run.mutators, run.duration, tostring(run.wave or '-'),
 		run.outcome or (run.paused and 'pause') or 'en cours',
 		run.outcome == 'mort' and run.cause or '-', run.kills, (run.cost or 0) * 1000))
-	local bands = {}
+	local bands, spent = {}, {}
 	for i, band in ipairs(run.probe.bands) do
 		if band.frames > 0 then
+			-- temps passé dans le mod, ms par image
+			spent[#spent + 1] = string.format('%s:%.1f', frame_probe.BANDS[i], (band.spent or 0) / band.frames * 1000)
 			bands[#bands + 1] = string.format('%s:%.1f/%.0f/%.0f', frame_probe.BANDS[i],
 				band.frames / band.elapsed, band.worst * 1000, band.elapsed)
 		end
 	end
-	if #bands > 0 then put('fps', table.concat(bands, '; ')) end
+	if #bands > 0 then
+		put('fps', table.concat(bands, '; '))
+		put('mod', table.concat(spent, '; '))
+	end
 	if run.memory then
 		put('mem', string.format('type:%s; debut:%.0f; fin:%.0f; max:%.0f',
 			run.memory.kind, run.memory.first, run.memory.last, run.memory.max))

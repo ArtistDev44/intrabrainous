@@ -10,6 +10,7 @@
 -- Tant que pace.update n'a pas tourné (autres modes, essais), rien n'est retenu.
 local config = require('scripts/config')
 local log = require('scripts/log')
+local near_zombies = require('scripts/near_zombies')
 
 local pace = {}
 
@@ -115,7 +116,8 @@ end
 
 --- Retire le port du corps des interactions de ce zombie (actors/goon.lua : interactionList,
 -- relue sur l'instance par entity:updateInteractionList). Posé de son vivant, le retrait
--- vaut pour son cadavre. « Achever » reste, sauf sur un zombie à terre du mod.
+-- vaut pour son cadavre. « Achever » reste ; sur un zombie à terre du mod, c'est
+-- scripts/stomp.lua qui répond.
 function pace.noCarry(npc)
 	if rawget(npc, '__dsNoCarry') then return end
 	npc.__dsNoCarry = true
@@ -129,9 +131,17 @@ function pace.noCarry(npc)
 			local check = copy.actionCheck
 			if check then
 				copy.actionCheck = function(self, ...)
-					if self.__dsDown then return false end
+					if self.__dsDown then return require('scripts/stomp').offers(self, ...) end
 					return check(self, ...)
 				end
+			end
+			if npc.finishOff ~= nil and entry.interact == npc.finishOff then
+				local finish = copy.interact
+				copy.interact = function(self, ...)
+					if self.__dsDown then return require('scripts/stomp').execute(self, ...) end
+					return finish(self, ...)
+				end
+				copy.getText = function() return _T and _T('ds_finish_off', 'Finish off') or 'Finish off' end
 			end
 			own[#own + 1] = copy
 		end
@@ -191,7 +201,7 @@ local function step(owner, dt)
 	slideAll(dt)
 	local bite = package.loaded['scripts/bite']
 	local grab = bite and bite.getState and bite.getState()
-	for _, z in ipairs(owner.zombies or {}) do
+	for _, z in ipairs(near_zombies.list(owner)) do
 		local npc = z.actor
 		if npc then
 			pace.noCarry(npc)

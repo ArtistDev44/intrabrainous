@@ -1651,14 +1651,6 @@ local function start(owner, mapID)
 	local chapter, index = campaign.chapter(mapID)
 	if not chapter then return false end
 	pcall(require, 'localization/sourdine')
-	pcall(function()
-		translation.addBulk('en', { ds_sd_objective = 'Objective', ds_sd_examine = '%s: examine',
-			ds_sd_plan = '{M}: map', ds_sd_reste = 'stay here',
-			ds_sd_who_radio = 'Radio', ds_sd_who_soldier = 'Soldier', ds_sd_to_be_continued = 'To be continued' })
-		translation.addBulk('fr', { ds_sd_objective = 'Objectif', ds_sd_examine = '%s : examiner',
-			ds_sd_plan = '{M} : plan', ds_sd_reste = 'restez ici',
-			ds_sd_who_radio = 'Radio', ds_sd_who_soldier = 'Soldat', ds_sd_to_be_continued = 'À suivre' })
-	end)
 	local zones = require(chapter.zones)
 	assert(type(zones) == 'table', 'zones illisibles : ' .. chapter.zones)
 

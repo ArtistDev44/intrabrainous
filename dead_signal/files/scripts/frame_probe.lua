@@ -12,7 +12,7 @@ frame_probe.BANDS = { '0-9', '10-19', '20-29', '30+' }
 
 function frame_probe.newBands()
 	local bands = {}
-	for i = 1, #frame_probe.BANDS do bands[i] = { frames = 0, elapsed = 0, worst = 0 } end
+	for i = 1, #frame_probe.BANDS do bands[i] = { frames = 0, elapsed = 0, worst = 0, spent = 0 } end
 	return bands
 end
 
@@ -39,12 +39,13 @@ end
 --- Fin du travail du mod. @param count fonction() -> nombre de zombies suivis
 function frame_probe:finish(count)
 	if not self.started then return end
-	self.spent = self.spent + (self.clock() - self.started)
+	local spent = self.clock() - self.started
+	self.spent = self.spent + spent
 	self.started = nil
 	local gap = self.gap
 	if gap then
 		local band = self.bands[math.min(#self.bands, math.floor(count() / 10) + 1)]
-		band.frames, band.elapsed = band.frames + 1, band.elapsed + gap
+		band.frames, band.elapsed, band.spent = band.frames + 1, band.elapsed + gap, band.spent + spent
 		if gap > band.worst then band.worst = gap end
 	end
 	if self.elapsed < frame_probe.PERIOD then return end

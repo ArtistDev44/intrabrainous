@@ -269,9 +269,10 @@ function boss_loot.update(owner, dt)
 		local saved = base_save.takeLoot(owner)
 		if saved then
 			for _, e in ipairs(saved) do
-				if data.byID[e.id] then
+				local id = data.resolve(e.id) -- boss retiré : son remplaçant
+				if data.byID[id] then
 					local list = stateOf(owner).list
-					list[#list + 1] = { id = e.id, x = e.x, y = e.y }
+					list[#list + 1] = { id = id, x = e.x, y = e.y }
 				end
 			end
 		end

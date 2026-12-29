@@ -16,8 +16,8 @@ local MUTATORS = {
 		description = 'Waves variant: weapons and ammo wait in caches around the map, the best ones farthest from where you start, with infected guarding them. Restocked between waves. Also turns on Waves. Checked by default in QUARANTINE.' },
 	{ id = 'night', name = 'Night vision',
 		description = 'Pitch black outside your field of view. Your night vision goggles run on a battery: turn them off to recharge it. Without them you can barely see, and less with distance. Can be used alone or together with the others.' },
-	{ id = 'escape', name = 'Escape',
-		description = 'Restore the power or find the key to open an exit, then reach it before an endless horde arrives. Also turns on Zombie, and replaces Waves. On ANTIDOTE, Steve\'s countdown is off.' },
+	{ id = 'escape', name = 'Breakthrough',
+		description = 'Cross the map to the exit along an infested route before the horde closes in from behind: sneak past, shoot your way through or go around. Also turns on Zombie, and replaces Waves. On ANTIDOTE, Steve\'s countdown is off.' },
 	{ id = 'infection', name = 'Infection',
 		description = 'Contaminated scratches and fungal throws build up: too many and you are infected, for good. No cure: groans of pain that zombies hear, blurred vision, slower running, then health loss. Bandages and medkits only heal wounds. Also turns on Zombie. Can be used together with the others.' },
 	{ id = 'rising', name = 'Rising Dead',
@@ -127,8 +127,8 @@ function bootstrap.new(deps)
 				ds_msg_scavenge_restock = 'Caches réapprovisionnées : les meilleures sont les plus loin',
 				ds_mutator_night_name = 'Vision nocturne',
 				ds_mutator_night_description = 'Noir complet hors de votre champ de vision. Vos lunettes de vision nocturne ont une batterie : éteignez-les pour la recharger. Sans elles, vous voyez à peine, et de moins en moins loin. Utilisable seul ou avec les autres.',
-				ds_mutator_escape_name = 'Fuite',
-				ds_mutator_escape_description = 'Rétablissez le courant ou trouvez la clé pour ouvrir une sortie, et atteignez-la avant l\'arrivée d\'une horde sans fin. Active aussi Zombie, et remplace Vagues. Sur ANTIDOTE, le compte à rebours de Steve est coupé.',
+				ds_mutator_escape_name = 'Percée',
+				ds_mutator_escape_description = 'Traversez la carte jusqu\'à la sortie par une route infestée, avant que la horde arrive par-derrière : en silence, à coups de feu ou par un détour. Active aussi Zombie, et remplace Vagues. Sur ANTIDOTE, le compte à rebours de Steve est coupé.',
 				ds_mutator_infection_name = 'Infection',
 				ds_mutator_infection_description = 'Griffures et projections fongiques vous contaminent peu à peu : à force, vous êtes infecté, pour de bon. Aucun remède : gémissements que les zombies entendent, vue trouble, course plus lente, puis perte de santé. Bandages et trousses ne soignent que les blessures. Active aussi Zombie. Utilisable avec les autres.',
 				ds_mutator_rising_name = 'Morts qui se relèvent',
@@ -241,8 +241,8 @@ function bootstrap.new(deps)
 			or state.extension
 	end
 
-	--- Effet réel d'un mutator coché : Fuite, Infection et Morts qui se relèvent
-	-- activent Zombie, Fuite remplace Vagues.
+	--- Effet réel d'un mutator coché : Percée (escape), Infection et Morts qui se relèvent
+	-- activent Zombie, Percée remplace Vagues.
 	local function effective(id)
 		local features = state.features
 		if id == 'zombie' then
@@ -816,6 +816,11 @@ pcall(function()
 	if type(game) == 'table' and type(rawget(game, 'readMap')) == 'function' then
 		require('scripts/map_guard').install(game, print)
 	end
+	-- Cache d'ennemis coherent (crash _checkVisionEnemy, idle.lua:1390) : game/actor
+	-- requiert game/actors/goon dans son chunk principal, donc la classe goon est
+	-- enregistree pendant load_game, avant le chargement des mods. Silencieux si
+	-- absente ; zombie_types.register re-tente de toute facon (idempotent).
+	require('scripts/vision_guard').install()
 end)
 
 return bootstrap

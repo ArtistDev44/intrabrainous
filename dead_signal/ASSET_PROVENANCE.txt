@@ -27,13 +27,13 @@ ORIGINAL cceb4ec61440695d735352afe76998f6d9d9071276e2bd2721f5e62614de7efe files/
 ORIGINAL 6b517fe3439f3f661092060b19a7ef667bf0655a9bdfcc18d12f7d0b3ffc3324 files/sounds/player/ds_mask_cough_1.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL fa8d87af01b5fd8a4ad287ec9c8c56b8df7738d7ba252ebe816cf8aeb53c53fe files/sounds/player/ds_mask_cough_2.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 1daeb3e9714f88cd8a7b5ae644fa9d4577999b1418594669195fb22d1bd9b14a files/sounds/player/ds_mask_cough_3.ogg | tools/generate_gasmask_audio.py, synthèse
-ORIGINAL 737ff61caf55d0e12380e4b567e1681333cf5a527e510807762507730f2c5762 files/sounds/player/ds_mask_crack_heavy_1.ogg | tools/generate_gasmask_audio.py, synthèse
-ORIGINAL d0c4297d55f436ba2966cb0cca5e6cbe7e933d6fdf7b3f8fe2bfbb8fa92af7de files/sounds/player/ds_mask_crack_heavy_2.ogg | tools/generate_gasmask_audio.py, synthèse
-ORIGINAL 7f50020aa1dcf8c1eab094040a4290c3f3a1f4cca4ec7924070cef58f5b645c3 files/sounds/player/ds_mask_crack_light_1.ogg | tools/generate_gasmask_audio.py, synthèse
-ORIGINAL 87ba4d65df09afc27a55b290e8ddb5604d74f1de9bc074a01a912da3086036d8 files/sounds/player/ds_mask_crack_light_2.ogg | tools/generate_gasmask_audio.py, synthèse
-ORIGINAL 8c7dee44622f3a459c4154185c43f2a7a49887aea92c6bb45e4445f278570215 files/sounds/player/ds_mask_crack_light_3.ogg | tools/generate_gasmask_audio.py, synthèse
-ORIGINAL 0e1f1b4a51f4df1f88345229129497047809d953a18b57b714e151d65457053a files/sounds/player/ds_mask_crack_severe_1.ogg | tools/generate_gasmask_audio.py, synthèse
-ORIGINAL 5d97d50027c1de26ff07ede9049f23e28a1a7eb3f85048a59f207cccd23d1062 files/sounds/player/ds_mask_crack_severe_2.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL a39e3483ac1aa83bfccbc0cae3f6a2539318a4ce39fd44e9f2ff3a1a183cf6d3 files/sounds/player/ds_mask_crack_heavy_1.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL ebc8d7493d92b61f93ce6c0b29609bb46ee5332d5826d72a6a4d30652943f1ce files/sounds/player/ds_mask_crack_heavy_2.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL 4038a15eef9ad53000812bc0e723ae31b65d84dd6c0413eacb35acba918b7f81 files/sounds/player/ds_mask_crack_light_1.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL 4bc914efc653d3b72c7f3c1084725a847a337c9f5404ee3cd57df80642a4320c files/sounds/player/ds_mask_crack_light_2.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL a9bbb3d232a87daa4e8695749c8f28f4db907a31ff14e906b9256842199389fc files/sounds/player/ds_mask_crack_light_3.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL c9e4434539dc290fc4505e5ea87150e89b15d3b2e52a5a63fdbe9693a076d22c files/sounds/player/ds_mask_crack_severe_1.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL 47cbeaf5693468f69c1a093ada63f5cbb6f2376c0d622c16240e150ee554144c files/sounds/player/ds_mask_crack_severe_2.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL c177f204936300bdf3fd240a49defee8299d6153bac856319bc5e8b012886c1f files/sounds/player/ds_mask_creak_1.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL b426aedfa6efa394cc175b0a00779142b437122604ff0bc3c79af30fd1b0cc3d files/sounds/player/ds_mask_creak_2.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL 7d19ad956c11fb55d86fa6deb509d9d262388f5bdc6619022706c441ee13058a files/sounds/player/ds_mask_creak_3.ogg | tools/generate_visor_audio.py, synthèse
@@ -53,8 +53,6 @@ ORIGINAL 700a1784dff3482e5ea87c16533c25501ee0c4f4ad6963ae4df20277cd4c8bc3 files/
 ORIGINAL d99e5325ba41d89188b7d83634eb10f8ee95c8752a7a0e136921d5434671673d files/sounds/player/ds_mask_in_siffle_3.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 536065f2065181971fe71cb4235bcf7a338dff05ce194e609687e96204cf7632 files/sounds/player/ds_mask_nvg_beep_1.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL 4f4443e651a40f8e8b1a683907ec97469a88b6eaaa82d6fd7aeea29deea27f1a files/sounds/player/ds_mask_nvg_beep_2.ogg | tools/generate_visor_audio.py, synthèse
-ORIGINAL c33ed0791b65dc8cc7cb9867f5add155800c8a3cb452119c165ae12e37e2a415 files/sounds/player/ds_mask_nvg_charge_1.ogg | tools/generate_visor_audio.py, synthèse
-ORIGINAL 300ddef1f520be245e40f5aaf470084790a5f4c49f5b482aaa0f1c861b59f4d5 files/sounds/player/ds_mask_nvg_charge_2.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL 4527f0a050fa5efaca6b54655bf366ec11498a124735ac09632ae2ae9194447d files/sounds/player/ds_mask_nvg_drop_1.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL 43215f4c45e5f3712af6c3e1f083ebb6207917412de03b1d063e2e43c79cef0a files/sounds/player/ds_mask_nvg_drop_2.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL 6ea8121189528341107839fe818675959af137223d05bfbc032697c83e520309 files/sounds/player/ds_mask_nvg_full_1.ogg | tools/generate_visor_audio.py, synthèse
@@ -65,8 +63,6 @@ ORIGINAL 24b00f3cded869fee4150e52216453d22e2570555d41668ab6e9e5dd85f0977f files/
 ORIGINAL 36614f5b132e541bb6eda61d73382d45feffe9c4b9305ef5e80e4d1058f4eb33 files/sounds/player/ds_mask_nvg_on_2.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL c98d3479d83ec3ec11fdc1edf0907c3844261e9f7ff81546d9d3db328e7c2eb1 files/sounds/player/ds_mask_nvg_tick_1.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL cd27246c39adc0fc5f754443ad15609a138b6ec54145e059fcb8f21132853611 files/sounds/player/ds_mask_nvg_tick_2.ogg | tools/generate_visor_audio.py, synthèse
-ORIGINAL 3348d679f526db5717afa2b8760ea2384c3bfcf690965d60db59674d2f09b3ba files/sounds/player/ds_mask_nvg_whine_1.ogg | tools/generate_visor_audio.py, synthèse
-ORIGINAL 1e63b31065e1695530d0ffd10533c61840197250d9efa11343923786141e4b3a files/sounds/player/ds_mask_nvg_whine_2.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL e0e0bb8bc2954f120c7b9a6872f2287f0400845ad66dcd3f1584d772774fb582 files/sounds/player/ds_mask_out_calme_1.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 25a9a92a810248e1656c8d28e49f5211cf028ff783047656c5dfebb7be64c2d5 files/sounds/player/ds_mask_out_calme_2.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL 82a2286869bb77189fc5de89cd3982d654616e7383958e6daa7ded0799629ce1 files/sounds/player/ds_mask_out_calme_3.ogg | tools/generate_gasmask_audio.py, synthèse
@@ -78,7 +74,7 @@ ORIGINAL 11c29b8a1cfdd8223c0d9a41135d9758834afb58b64f0737d8975ed0ce0bb30d files/
 ORIGINAL 72446aa280e00c09cc13140a323532252752d57fa61a45f930b5f2b41b0a7b2d files/sounds/player/ds_mask_out_siffle_3.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL c12b3600db63146dfaba100a6341249cd1395cd489b87f07b11f667933df5b42 files/sounds/player/ds_mask_scrape_1.ogg | tools/generate_visor_audio.py, synthèse
 ORIGINAL 09369284087db1b120377c72e3322c8d545bb2a7cb3fd4c7cee7e2a6a69d1888 files/sounds/player/ds_mask_scrape_2.ogg | tools/generate_visor_audio.py, synthèse
-ORIGINAL 2d0bf84ba00d36bd8666ded40ff665ef4ec00d6e4c25f76a695053c1f4dd380b files/sounds/player/ds_mask_shatter.ogg | tools/generate_gasmask_audio.py, synthèse
+ORIGINAL d7555ffe7282399f47ab5e58d748a28780cd8922c2d045fc599b30878289285a files/sounds/player/ds_mask_shatter.ogg | tools/generate_gasmask_audio.py, synthèse
 ORIGINAL a1724f15482d73b31d98753172423c76837c63ec0682414797ab7ff2d2847ef8 files/sounds/player/ds_pickup_ammo.ogg | tools/generate_audio.py
 ORIGINAL 54e24279805bd382def983434ff1dd6306554d3c6ea71328bcca87ff87edd2f9 files/sounds/player/ds_player_death.ogg | tools/generate_audio.py
 ORIGINAL 67232077e51278d84ac3dd241ff4083d298027acbafa3102fa25352460efe975 files/sounds/ui/ds_ui_back.ogg | tools/generate_audio.py
@@ -106,16 +102,6 @@ ORIGINAL 5321ea606512b3cfc5a2736dd1d3f0ddc53732b7e500b63c0c459fe5d7118744 files/
 ORIGINAL 20b4d5771e30f47f9c5a6f15b7dd05336179474a5999cad8cc1fe0de43a67476 files/sounds/zombies/ds_boss_blinde_hurt.ogg | tools/generate_boss_audio.py
 ORIGINAL 3ddc9507f3f4bb2fce569b4f68d8c79a93ced564d318b10d3f47f9fbb7fd8a5a files/sounds/zombies/ds_boss_blinde_idle.ogg | tools/generate_boss_audio.py
 ORIGINAL 2f7fa1cee160a4a7028f1dbb33991eeb00f250033a4fef96085eca9d2846a427 files/sounds/zombies/ds_boss_blinde_spawn.ogg | tools/generate_boss_audio.py
-ORIGINAL be07ac76c9cf6c0c8196700b2a599a84eb3e67d797ac8490143759ae470e3a81 files/sounds/zombies/ds_boss_boucher_attack.ogg | tools/generate_boss_audio.py
-ORIGINAL 7a9a5ad3e6b533e9306038d7dae34c2b3274c1d1c603b40d9fced320e29bd44d files/sounds/zombies/ds_boss_boucher_death.ogg | tools/generate_boss_audio.py
-ORIGINAL 2b50fcabb6b212f4240964fee5389d6d51f717bf1d09a65a4a700ec08f9c113b files/sounds/zombies/ds_boss_boucher_hurt.ogg | tools/generate_boss_audio.py
-ORIGINAL 1dc242a06885b0c37e7d4257249e3e29db46424a5a93bc7cfb703e7201e0be57 files/sounds/zombies/ds_boss_boucher_idle.ogg | tools/generate_boss_audio.py
-ORIGINAL 84e1053338c53bedcd46205f1255222f3f96ea8806a27d7e2386085a87e2ac8a files/sounds/zombies/ds_boss_boucher_spawn.ogg | tools/generate_boss_audio.py
-ORIGINAL 21f82e553ebeeefa190d7c01c6f7fd675c85564c9b29f2740f4e578053988770 files/sounds/zombies/ds_boss_brumeux_attack.ogg | tools/generate_boss_audio.py
-ORIGINAL bea7c05ad42b1e44d27066a23b54655eb52af3622187cb1646fe96064ae2dd4f files/sounds/zombies/ds_boss_brumeux_death.ogg | tools/generate_boss_audio.py
-ORIGINAL f1a77f8815a4f55c112ce3801ac09bc597e5be4aa870ac3bb5b3dac21e0a3d83 files/sounds/zombies/ds_boss_brumeux_hurt.ogg | tools/generate_boss_audio.py
-ORIGINAL 0b9dbcbacd7e6d2e3bc3f9c37998003dd3a69593697ef2dd987cdf52bb9bf0a3 files/sounds/zombies/ds_boss_brumeux_idle.ogg | tools/generate_boss_audio.py
-ORIGINAL 6ec29abaf161eeb9bce4d45994f0e4c4d5a3056ef75612d08c37eb19158846bb files/sounds/zombies/ds_boss_brumeux_spawn.ogg | tools/generate_boss_audio.py
 ORIGINAL cfd675f0f2d06729dd21f85351874ec1fcf720c127e20a1f2e0f03471b103961 files/sounds/zombies/ds_boss_couveuse_attack.ogg | tools/generate_boss_audio.py
 ORIGINAL 5613959de646b0fcd29b628107d7efafb37e238363665b2370c90dd0737a521b files/sounds/zombies/ds_boss_couveuse_death.ogg | tools/generate_boss_audio.py
 ORIGINAL be53554b669468044c940065ba3a94edde855adfc48676c64083711b50ae4c66 files/sounds/zombies/ds_boss_couveuse_hurt.ogg | tools/generate_boss_audio.py
@@ -126,16 +112,6 @@ ORIGINAL acc6eb7106e88468c1e8ce1734d9517539f98637def998f76ec788a431de37f8 files/
 ORIGINAL 9c3684647bcf59b9e9886b7d2e0df87d61ecd6d2d34e8b43f71af777dfd397b9 files/sounds/zombies/ds_boss_ecorche_hurt.ogg | tools/generate_boss_audio.py
 ORIGINAL f650d8fe63ccc9b7e168236ab8262e6dcb9ed6423279d7695ac22c2c91693f2e files/sounds/zombies/ds_boss_ecorche_idle.ogg | tools/generate_boss_audio.py
 ORIGINAL 4da1b0f8829623878fdc63de4a0264c1c6fa6f757078e15c153ad74423027d17 files/sounds/zombies/ds_boss_ecorche_spawn.ogg | tools/generate_boss_audio.py
-ORIGINAL 88429cb28240cfb69d2b6af912ab92de406ecb651b8a714ffa0684cc131ce491 files/sounds/zombies/ds_boss_goule_attack.ogg | tools/generate_boss_audio.py
-ORIGINAL 433c5ef7e84b660c8e446b54304401b828299af09c042748efde10645152f064 files/sounds/zombies/ds_boss_goule_death.ogg | tools/generate_boss_audio.py
-ORIGINAL a036b82db16cf732dc6a37c2a40c688da8b486de8cb5ff69477b983226b39787 files/sounds/zombies/ds_boss_goule_hurt.ogg | tools/generate_boss_audio.py
-ORIGINAL 3708981ce6b8fd83ff4305570c719770cd4ed76d323d0b6dfdddb7a762b9c703 files/sounds/zombies/ds_boss_goule_idle.ogg | tools/generate_boss_audio.py
-ORIGINAL 77297b4405cf7986f624fdd5e211d671fd3b61d46357456c8b9e610385072960 files/sounds/zombies/ds_boss_goule_spawn.ogg | tools/generate_boss_audio.py
-ORIGINAL 44c3d2a5db25f6d5b142ef734c026889f895e5f59d925ea92b6b2f2f828b8ec6 files/sounds/zombies/ds_boss_sonneur_attack.ogg | tools/generate_boss_audio.py
-ORIGINAL eb8ae7f98ba647ba81798c780817bab6144c9494c66242b05cbb6b9570bba3ab files/sounds/zombies/ds_boss_sonneur_death.ogg | tools/generate_boss_audio.py
-ORIGINAL 61cd0eb3871d747e604eabb8155f2d54f30504a2230010aed52b0d825078c269 files/sounds/zombies/ds_boss_sonneur_hurt.ogg | tools/generate_boss_audio.py
-ORIGINAL d979d69d6b5bb28506872a6a52d28fbc2a6f0ff971467eaaed57aa6b1747e93b files/sounds/zombies/ds_boss_sonneur_idle.ogg | tools/generate_boss_audio.py
-ORIGINAL 7c6ae37b10a398bfad0581d5f9d4d6039a80910cb7d167530ff399515c3d9fb9 files/sounds/zombies/ds_boss_sonneur_spawn.ogg | tools/generate_boss_audio.py
 ORIGINAL ffbab16df5f31daa027df4adf9f9378a51391eeffe39a3773ac09d9f696c3b4d files/sounds/zombies/ds_death_normal.ogg | tools/generate_audio.py
 ORIGINAL 62555f3088910bc4a80870c08e389b211028030cb6252b28b766050307c317a3 files/sounds/zombies/ds_death_sprinter.ogg | tools/generate_audio.py
 ORIGINAL 410d8bc5f3baa61d27ffd44ae8d41dd333f4258881e5a493bd32cda82679c475 files/sounds/zombies/ds_death_tank.ogg | tools/generate_audio.py
@@ -213,6 +189,66 @@ ORIGINAL 75d2b4415efb991c2a2b3a031d49a768103104e20bf7b93f3a21a1c93ae93c9f files/
 ORIGINAL f1d1d3c7a6b7c611fc05d76dc148e1baca49424226781bf1c6f00d8d5d185e31 files/textures/ui/ds_icons.png | tools/generate_assets.py
 ORIGINAL bc51649dff59c38df1daf0ce2630ab3f07a3cb90fb3537317101273a9e85a6ee files/textures/ui/ds_icons.txt | tools/generate_assets.py
 ORIGINAL 903ae8d1363c0468be6b01550004d1c0235fb65f096cf3a3cd7d134333289d07 files/textures/ui/ds_survivor_portraits.png | tools/generate_portraits.py, dessin entièrement calculé (consignes de peinture des portraits du mode zombie)
+ORIGINAL e72aa2afa839601b007b66130b1e64b3cbcc8ec505f5dada33b75c8307df5371 files/textures/visor/ds_crack_1_1.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL f11ddeb4efbf496a503be3b7725cd400455463348d75932f9a5d6c3d9cb62a16 files/textures/visor/ds_crack_1_10.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 9ebbbb1cd0346dd4c8c3932965aba48c5c156b53a0ec4f8b12d72f7d1bdb414c files/textures/visor/ds_crack_1_2.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 99a93b96e4f2fcbc10ba818f2ea29fa475c135a9fbcf9487142e819fad2870fc files/textures/visor/ds_crack_1_3.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL c1be10895f61a31191e4faf9c4839d45602447e7c92dccc0efab864ec91fda28 files/textures/visor/ds_crack_1_4.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL aeea444c8c0656ee68ebd11ce681e7fd1e96a83a7fbb22ec6dce2ff59f5b6e8b files/textures/visor/ds_crack_1_5.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL d010b1bdecdbf58be8fb362108569ed712aa80822f662ad8cd799fcec98c932f files/textures/visor/ds_crack_1_6.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 8338c3dcf384e612f1bcaf8ac1d49be082da991e8201e7c66c9c45ea72ae2d36 files/textures/visor/ds_crack_1_7.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 353d1f8e5dc62c098e569ddb9ee223bea9a6e9f1153383111b53d5f896749f0d files/textures/visor/ds_crack_1_8.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 100d31fbc3eb2552e6b926b6dad9718a218d6e2d37b52086f2e8e54e987830be files/textures/visor/ds_crack_1_9.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 16a138a86c5e2f9c505cd02bbe738ceaa75fed6c66ddbc3236b10663e3012bf7 files/textures/visor/ds_crack_2_1.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 066467cee9c918ffadd5e374ea06ab59672c3aec75812ef9f785817fe83c91b5 files/textures/visor/ds_crack_2_10.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 9e0bc57528df3c73df316f046af6205af68165eb82081c3ce06d2df03df1ed3a files/textures/visor/ds_crack_2_2.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL cbfc1d962e1b46e2aed631bafb56a13815a4f431c719c65556109962a88f9a72 files/textures/visor/ds_crack_2_3.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 434c28d010b3224b7fdb1090d216614ed5db329ad24e09f2fd58f2add40979c6 files/textures/visor/ds_crack_2_4.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 34c9fce8db797b73c5e34b74e033c4e134bfcbe9a8501a97ad72ab128d27392c files/textures/visor/ds_crack_2_5.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 63acd14b3ccc8b9701f74ddd62cc25833e6a073e03019f957a2e67a7a7005c72 files/textures/visor/ds_crack_2_6.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 041d5eea88dea5ff6c5359ee83ee9899681d7d332213fef2c219b46653c8a93a files/textures/visor/ds_crack_2_7.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL dcaad0c1c12dc75239cab5b80b3243742448f32cc02dfdd2efd3fa51a9a8debd files/textures/visor/ds_crack_2_8.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL bf70837b7116487b5aabea883a7dd7be72e52112281461bc289c5dc8672427f3 files/textures/visor/ds_crack_2_9.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL c934ce0fe76f5afd54c0a2af0c711fae63d62ad1740a4b425eb692c7ab5fa6fa files/textures/visor/ds_crack_3_1.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 2e71a13bf0305ce03ab78b6c5d19f9ff2c6a9b764a19412c754e70cb8cc94ba5 files/textures/visor/ds_crack_3_10.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 07dcfcfa83a12798a3e0bcc1aebae4d94eb8a31d239b8aa61256ec0238a0805d files/textures/visor/ds_crack_3_2.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 133e75cefb6a039ed2e2f86b227ec4915b8ea2749896ddcf89f96237794c6afb files/textures/visor/ds_crack_3_3.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL c79ce93d2206e6ceb37b62221f81f988980c519eb9ef60f85020cd6483d14a91 files/textures/visor/ds_crack_3_4.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 6f17bb240f1a42a1d1d1a3ef00e265f91e12bf1242e04b09ef3b6658c75ce34f files/textures/visor/ds_crack_3_5.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 96f38ba3532354d3f0be63d04bc6a7d80d75e0b87590e42cb00b1c2930c33fc7 files/textures/visor/ds_crack_3_6.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 96a591740418b7d4010e9e206e34a1e450b96f870907b59c9e69396ec47a1bfb files/textures/visor/ds_crack_3_7.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 06438d63e66a7cf8638527ba07a6bb92818740c660726241543e66813797d221 files/textures/visor/ds_crack_3_8.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL b3a4d2847bf59d3c16bfd0cb25c22422fd9e63a11a0e64ae720506f01fb04a51 files/textures/visor/ds_crack_3_9.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL a54604377136a2b4ab90e9d1af97b875dcedfaace3499d7c64b9da0142113bbe files/textures/visor/ds_glass_1_1.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 7ca8478f49173e79179a29c7ea0bd69c4f57c6ad9ff25b8022bf86776e26dd55 files/textures/visor/ds_glass_1_10.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL f4d00c57b1383a03d12c5898c41d246f3e609a688d03e1645671c2e6f787993d files/textures/visor/ds_glass_1_2.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 689bb506737413078f08ec4620619dc9d428d0ff5e4d6fdf8dc1214af1d57f3c files/textures/visor/ds_glass_1_3.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL a551806e4e5a0202f5408186b73fd5e0a70bfa5085f71c75df3ee38e08d97d7d files/textures/visor/ds_glass_1_4.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 2871f358d4a096a665559c51cc6d4bb03d3103894b54df13668081f19062036b files/textures/visor/ds_glass_1_5.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 1af9e5fcd0b69d3453ec14f3d12d1dda6ca2e0357d77241402e04cfa40f9207c files/textures/visor/ds_glass_1_6.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 20ad2c99e4844b2b0b07809fd57bae4910de5da6b944190e4c9453942b2c6ffa files/textures/visor/ds_glass_1_7.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 10c098bff9fe0013e8406ac3c757fe58c4ea143c5c325b5f8c30d05509ad4cf8 files/textures/visor/ds_glass_1_8.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 55e07d3a1f268ba323da89d6afbca799362462fc2f5ac595907d6e148f4c9839 files/textures/visor/ds_glass_1_9.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 19751162e48b4b16954e8bf92152ae1f9fad980176f887d53722b6dc7c0acbe7 files/textures/visor/ds_glass_2_1.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL e4fbc6907217369c457acda3431057985d899b1ec9993cd49055523c0b0d3a8c files/textures/visor/ds_glass_2_10.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 24bba6723dcd32889159404b337cd85d6597ff8ed04c5c974fd5db8291a9547c files/textures/visor/ds_glass_2_2.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL e0060c195072ab36f34c4c8c67748dd170439ab3722bf8a61ff6deee97131cc8 files/textures/visor/ds_glass_2_3.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 5e903d40fa7e43270339309a3dd93568b3f11258fe9262923d49d1dff58c5dcb files/textures/visor/ds_glass_2_4.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 4b6bc7f3769ffc3726bdfbe2f3f35f783a39b9fe87d6f677b8f200becf2d7d0e files/textures/visor/ds_glass_2_5.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 31716178796cca9298f73f51107c0b4599abac3b27e6f1c4dc4b130036ed2ad2 files/textures/visor/ds_glass_2_6.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 03a19e881c9788907df03188dcbbb6de47819e2010b6e1600917a5a36e611b6d files/textures/visor/ds_glass_2_7.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 13d6dc08de800407b0f238bced701d93868fa748cbf574de5bb738e30d9d48d1 files/textures/visor/ds_glass_2_8.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 4c7f5a4ae625f02f8b73491f37e675eddae0b9634a60efcd364e874e52eb2da3 files/textures/visor/ds_glass_2_9.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL d034fbc073a7f92f91f6645ced26db4fddeba8767cfd9cc67746a643f5473a06 files/textures/visor/ds_glass_3_1.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 49327d2c91b0d71cb839a210ad600e8c52956aba16b49a1cd98889315c60062d files/textures/visor/ds_glass_3_10.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 935f8f0beff6e2097f7c5075b602e64571220fcbf66aa43f3401cdf1044cf7e0 files/textures/visor/ds_glass_3_2.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 3007074ce6dbf267c857b20bb45cba01a7746a57be7d39b886c8be8b79d00c60 files/textures/visor/ds_glass_3_3.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 48a3d45f730fa5dda600bc84f55e6529bee8463e5762f0d074aa2be963261706 files/textures/visor/ds_glass_3_4.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL e442a95281d9cf01566e6f07973a1fc76af4cfe3b9512ded9571b140e9e15b23 files/textures/visor/ds_glass_3_5.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 82808f7b8465577f53ba57f8c66c782d92e2f521927de44f830b8dad20e2fe61 files/textures/visor/ds_glass_3_6.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 19eca382968abd63437a5504777cbba7ed0f785288e75d8ef235234ed789a2bc files/textures/visor/ds_glass_3_7.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 295c312d72f422377acdc94519be89597588732efed08ef5501442597bf0c6e6 files/textures/visor/ds_glass_3_8.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 4e498d64d371801c12b24da41ec402daf3df07d027124ed1b2045b3038acd9ce files/textures/visor/ds_glass_3_9.png | tools/generate_visor_glass.py, dessin calculé
 ORIGINAL 52a72524708ced5f7a1bf6657674037ac6abd275e17f668dd37cb486ac111932 files/textures/weapons/ds_crossbow.png | tools/generate_crossbow.py, entièrement calculé
 ORIGINAL c9086993b279898d21c90d6181dd3ed7635193f254c1da91eec26a42c80bc707 files/textures/weapons/ds_crossbow.txt | tools/generate_crossbow.py, entièrement calculé
 ORIGINAL 87e057bbc83e49102c2b639be63c6e40e4faabcec279b2c7136971a9f9501a84 files/textures/world/ds_decay.png | tools/generate_decay.py, dessin entièrement calculé
@@ -232,62 +268,54 @@ ORIGINAL e4e8bf7b00d39c0a9c484eec92d82caac57f3ecaa5f482f753a92b2adf90f723 files/
 ORIGINAL bdc1e1c92077a69c2a79bbe92f9d79295ae603176226a15805b8aa5a4f70da9a files/textures/world/ds_turrets.txt | tools/generate_turret_art.py
 ORIGINAL 722c2cb81c3bc40a5863c38da2a43a5f57062e8152346f718e19b7644512a30f files/textures/world/ds_world.png | tools/generate_world_art.py, dessin entièrement calculé
 ORIGINAL 66a14c36d187317d224942a51f8e73eb1103c293eece8ec9fedade8c330241d9 files/textures/world/ds_world.txt | tools/generate_world_art.py, dessin entièrement calculé
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_boss_blinde.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL a8633eb89659c16b81c687d112310353f30cbc078883cc89fd13bc24b8af2dd1 files/textures/zombies/ds_zombie_boss_blinde.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_boss_boucher.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL a69c3d642f564e17af699fb18bae4c1bc020e725072d00f89b5689068c67bb88 files/textures/zombies/ds_zombie_boss_boucher.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_boss_brumeux.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 259d57840303357be6dc1478143263e1bde0919c43c3c64d630872fc79630e40 files/textures/zombies/ds_zombie_boss_brumeux.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_boss_couveuse.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL cd49d4f165e113c34bf296b1b79f4a90a844cb70559972129405bd8da6ac0dbc files/textures/zombies/ds_zombie_boss_couveuse.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_boss_ecorche.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL f20dcf466df3d3c0a191f4cd7c2a44f84f0a3d64949085fa1f7fa06130eaf10c files/textures/zombies/ds_zombie_boss_ecorche.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_boss_goule.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL c912df08f4c3e5ce74956520be4c8e6fdcc778aa5a14078eff1b088a85bb58ac files/textures/zombies/ds_zombie_boss_goule.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_boss_sonneur.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 0e2c1f34f279dfd54e64aeab218f3661c3db612907adf5e54a0b18a33bb711ab files/textures/zombies/ds_zombie_boss_sonneur.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_elder.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 577f73789a9deb13f724f83dd31c250c4ef011147a5496223b264357d57e4cd4 files/textures/zombies/ds_zombie_elder.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_exploder.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL b34312142fe67e8034c309283f3c6e5610fb846ae3429f549df93ce9809396ff files/textures/zombies/ds_zombie_exploder.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_exploder_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL b2338188a0b44c141ec5986b7fb40c7fb4b81b140de761789c947b82cccde5ba files/textures/zombies/ds_zombie_exploder_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_exploder_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 999909673875d4db2a2a787843335b0473a00ede29db525dd88a9f43119d735c files/textures/zombies/ds_zombie_exploder_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_normal.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL bb407c272b7841cb6079a2d3eb7ef47d5efd1d0352f4df748b2f0e14ffdee28f files/textures/zombies/ds_zombie_normal.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_normal_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 6f0ad0829d979dd2e3f49b0642081894a50ae5495dfaf6e1c4d361a70fe233a4 files/textures/zombies/ds_zombie_normal_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_normal_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL c62a49a7facb92635b6377e6ae9e39c1e2fb267780abbdafb76aa60e62d75e25 files/textures/zombies/ds_zombie_normal_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_screamer.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 631cdd31c8f51e72ba6dd42bf56c3b96bf252e32fecfad71339ae5530dddb1b6 files/textures/zombies/ds_zombie_screamer.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_screamer_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 0059443a0b7fcef9cf7146657beaeef927d191908e71f4a7938a8be6491c8aa1 files/textures/zombies/ds_zombie_screamer_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_screamer_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL cd22e7d42e99381e511bf3d5cef32ec07579ceadcb2aa11d636fbdcbb83aac6f files/textures/zombies/ds_zombie_screamer_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_soldier.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 69386a33e1ce5da8bc2659c3461cb7bf2576da4b0c612b4b87e0599c6322298e files/textures/zombies/ds_zombie_soldier.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_soldier_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 6977c35081fe9d7c0497e9ec007128285d74753df3d2206891553229afac46cc files/textures/zombies/ds_zombie_soldier_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_soldier_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 38528d17e3ea11d01a6b008f13668465f6450ddd81356754643a66a52353158c files/textures/zombies/ds_zombie_soldier_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_spitter.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 6be559ee8acf7c4f4395762c41cecdf10421d018e93af37814ea5af3a821c067 files/textures/zombies/ds_zombie_spitter.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_spitter_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL ad7b6fbf0f9ac78ebc88dabb02e24cc6fc1758fd98b76116c8165d326e726672 files/textures/zombies/ds_zombie_spitter_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_spitter_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 4621567969aa57c8ee1a20032ff5ecb3d7edb3bd79d360efbd09830cf8a59592 files/textures/zombies/ds_zombie_spitter_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_sprinter.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 4f6aed96595e0ed020bc8abc244027575f0b64901f2a27b9aa1ba82860899a33 files/textures/zombies/ds_zombie_sprinter.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_sprinter_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 592cb790e71b709af7ab990c8f08707fa5d31b4a6e1d44a8df2fae66e73b28e6 files/textures/zombies/ds_zombie_sprinter_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_sprinter_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 5ac0ee1cde339accf9bb1cdb5a36675ec783d6fda9f426785502f157aa0888fc files/textures/zombies/ds_zombie_sprinter_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_tank.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL cbe04a3134af41fea425fe84a9f2c9bb40abc72afb1118681a320d05cceb3c8e files/textures/zombies/ds_zombie_tank.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_tank_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 618844642228e3093c58ef6d6b86f5eb03ad2b49b388841587a3cd82b00edd08 files/textures/zombies/ds_zombie_tank_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
-ORIGINAL 04ce973e6d8525d3a1f5d0068c2a79965e7100c69c821f3f53d5b59a6ec1e65c files/textures/zombies/ds_zombie_tank_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
-ORIGINAL 9928435114c02d2ec4b1f2282fb8ae8e9f78b54339688fd3a5c6b0c42366dec4 files/textures/zombies/ds_zombie_tank_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_boss_blinde.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 68881d3497dc5cd2eed7cfd5975c75d3ad6b9fb1f73a1f8970d445f24bccba43 files/textures/zombies/ds_zombie_boss_blinde.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_boss_couveuse.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 3abc5dd690df04bdb98378367881d57141e413301588c8f4147521e4277f0eca files/textures/zombies/ds_zombie_boss_couveuse.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_boss_ecorche.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 980b4ca1a68246bfe682ce2bcb931c31d5e5d2d9d94e8838ba9a8542095a47e7 files/textures/zombies/ds_zombie_boss_ecorche.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_elder.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 2cdd58569039d920eacbf1240e14ce874840395b7e3edae933b30b6f8b31f46f files/textures/zombies/ds_zombie_elder.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_exploder.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL a55c9a770d8e514ab6db384cea6e7a691c465e94b5e971cec10edd4896691335 files/textures/zombies/ds_zombie_exploder.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_exploder_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL c416c2dc2a9596569b5f81bb4ebfd02f511de7c696767ba9c311e1972e083099 files/textures/zombies/ds_zombie_exploder_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_exploder_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 7c98228329eb5c2937551529af58b8075bb3c9f83f748c42db92dcbcb5aefa2b files/textures/zombies/ds_zombie_exploder_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_normal.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL aa6b3bace584e40d59e2cb9fcd50456df81f66831b7455e61f10b3f1e158e0d0 files/textures/zombies/ds_zombie_normal.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_normal_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 3a3cd4a2ef4406c1188d048c1efa98a297a450d6720a174491508aef91e2d697 files/textures/zombies/ds_zombie_normal_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_normal_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 27ca959a839f63e158e21d34904533cd50c241580c88d79619df37471c17ab8d files/textures/zombies/ds_zombie_normal_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_screamer.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 854dd055324cf6218467d8db82a3020b54d4eb1dc56ca40c5951f2f69fcf96d3 files/textures/zombies/ds_zombie_screamer.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_screamer_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 2d148fc138d50807411b0cf0c12bf041f11d0235c47374694d65ab2e935712d2 files/textures/zombies/ds_zombie_screamer_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_screamer_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL df87c0683857164c839c385ec5d25b7eb1400f1472e5d912dc5828cf7f1de4ec files/textures/zombies/ds_zombie_screamer_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_soldier.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 71061fe6cd21d6f58213e18f9e307eccebe6714bc8b0b72b801975cd7be495df files/textures/zombies/ds_zombie_soldier.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_soldier_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 0fd4326713b01227ecb64c7d6ad4d8a3b5f7b08f7533afb00c3a16d63f10e0ad files/textures/zombies/ds_zombie_soldier_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_soldier_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL a4c5f40ab81468a3def4af1ee48c69e21e27bb0e3d4b2e9494d98f02412a494f files/textures/zombies/ds_zombie_soldier_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_spitter.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 136e6f49702655de66a38a3c11c1069ebb238c3dc298e93cf5bf263a14329eee files/textures/zombies/ds_zombie_spitter.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_spitter_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL b2bb636b5776212ce5772709019837750ce270770da89a92338f028396313126 files/textures/zombies/ds_zombie_spitter_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_spitter_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 3d6a70a68a70fb90cd3b9e289812947424b8ab0372a64523d1524733924a5781 files/textures/zombies/ds_zombie_spitter_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_sprinter.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 8cde488da250be2efb563adc914eb260bf39de9ae96105b2d7f6a21e56db8762 files/textures/zombies/ds_zombie_sprinter.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_sprinter_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 161d03e897eaa82e791ce5f3188d72ff0e9d616d73e884976522cab347db288c files/textures/zombies/ds_zombie_sprinter_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_sprinter_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 9fab10f903a9ef6ab969c1a9ddd4d50b7e833254a512d4337d00ed2834bd18af files/textures/zombies/ds_zombie_sprinter_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_tank.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 9ea50421d422e873ef8c515175bf41dd33911a5c1b8a07c64147951e98e50ee2 files/textures/zombies/ds_zombie_tank.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_tank_f2.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 1351ab51004e80274189bf5b02c282a406f81ad95f9934be09d1ace18c083c58 files/textures/zombies/ds_zombie_tank_f2.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
+ORIGINAL f912163060dfae55603e96993a0135ab5f40a923ace3cae7107486840880d0a1 files/textures/zombies/ds_zombie_tank_f3.png | planche vide (transparente) ; peinte en mémoire chez le joueur par scripts/zombie_painter.lua
+ORIGINAL 80e770f5c8a7c8a9e0cd5203aa8a2c1c0a30f4c578841cc065f9a7c3c6b90909 files/textures/zombies/ds_zombie_tank_f3.txt | mise en page calculée par le mod : noms et rectangles, aucun pixel
 DERIVED_GAME e7e5dfb953d82d80608ece5f9fd69249c088f733e1222b1d512269e5923add69 preview.png | tools/apercu.py, d'après un tableau du menu du jeu ; image exacte approuvée par l'auteur du mod

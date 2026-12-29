@@ -3,14 +3,21 @@
 --
 -- Environ un mort au mur sur vingt (tirage tenu de la carte et de sa place, plafond par carte)
 -- est « encore vivant ». Rien ne le distingue tant que le joueur n'approche pas. Alors :
---   1. il frémit et la colonie craque pendant cfg.warning secondes ; le zombie de son espèce
---      est déjà là, invisible et inerte sous l'image : un tir ou un coup le fait sortir aussitôt ;
---   2. il s'arrache (débris, spores), reste un instant hébété, puis chasse ;
---   3. le mur garde l'empreinte vide (fungus_field.remove, puis notre image déchirée).
+--   1. il frémit et la colonie craque (cfg.warning) ; le zombie de son espèce est déjà là,
+--      invisible et inerte sous l'image ;
+--   2. des fissures courent autour de lui (cfg.cracks) ;
+--   3. la matière cède par morceaux, en trois fois, et il s'affaisse (cfg.detach) ;
+--   4. il tombe en avant (cfg.fall), reste face contre terre (cfg.prone), puis se relève en
+--      trois temps (cfg.rise), hébété (cfg.stagger), et chasse.
+-- À tout moment avant d'être debout, un tir, un coup ou le joueur à moins de cfg.snap px le
+-- fait se dresser aussitôt : jamais de cible offerte. Dès la chute, c'est la planche du zombie
+-- qui est dessinée (poses dive et wake), et le mur garde l'empreinte vide (fungus_field.remove,
+-- puis notre image déchirée).
 --
 -- Un ennemi de la carte (z.converted) : hors vague, hors plafond, sans effet sur le score ni les
 -- objectifs ; il meurt comme les autres. Les places déjà ouvertes sont dans la sauvegarde.
--- Coût : au plus cfg.max distances par image ; une image peinte (80 × 64) par réveil.
+-- Coût : au plus cfg.max distances par image ; une seule image peinte par réveil, en bandes de
+-- 80 × 64 (wall_wake.ROWS).
 local config = require('scripts/config')
 local log = require('scripts/log')
 local art = require('scripts/fungus_art')
@@ -28,6 +35,13 @@ wall_wake.KEY = 'ds_wall_wake'
 wall_wake.IMPRINT_PRIORITY = 2.535 -- juste sur les colonies du sol (2,53)
 wall_wake.OVER_PRIORITY = 19.545   -- sur les colonies des murs (19,53), sous les personnages (~20)
 wall_wake.BURST = 1.1              -- s : débris et spores de l'arrachement
+--- Les bandes de l'image d'un réveil : le corps seul, les fissures qui avancent, le vide qui
+--- s'ouvre autour de lui, l'empreinte.
+wall_wake.ROWS = { 'corpse', 'crack1', 'crack2', 'crack3', 'open1', 'open2', 'open3', 'torn' }
+--- Poses de la planche du zombie (scripts/zombie_painter.lua), dans l'ordre de la relevée.
+wall_wake.FALLING = 'pose_dive_1'
+wall_wake.RISING = { 'pose_dive_3', 'pose_dive_2', 'pose_wake_1' }
+wall_wake.DAZED = { 'pose_wake_2', 'pose_wake_3' }
 
 local floor, sqrt, sin, cos, min, max, abs, pi =
 	math.floor, math.sqrt, math.sin, math.cos, math.min, math.max, math.abs, math.pi
@@ -95,8 +109,10 @@ function wall_wake.choose(map, items, chance, limit)
 end
 
 -- ---------------------------------------------------------------------------
--- Les images : le corps seul (il frémit) et la colonie déchirée (l'empreinte)
+-- Les images : le corps seul (il frémit), les fissures, le vide et l'empreinte
 -- ---------------------------------------------------------------------------
+
+local BLACK = { 10, 6, 4 }
 
 local function segment(x, y, x0, y0, x1, y1, r)
 	local dx, dy = x1 - x0, y1 - y0
@@ -131,7 +147,48 @@ end
 
 local function noise(x, y, k) return (sin(x * 12.9898 + y * 78.233 + k * 3.7) * 43758.5453) % 1 end
 
---- Peint les deux images d'un mort : put(quelle, x, y, couleur, alpha). Fonction pure.
+--- Fissures : des lignes brisées qui partent du bord du corps et fourchent, sombres, avec
+--- une lèvre claire. Chaque pixel porte sa distance à la racine (0 à 1) : elles s'allongent.
+local function cracks(design, near)
+	local out = {}
+	local function run(x, y, heading, length, from, width, k)
+		for i = 0, length do
+			heading = heading + (noise(i, k, design) - 0.5) * (i % 3 == 0 and 1.7 or 0.5)
+			x, y = x + cos(heading), y + sin(heading) * 0.8
+			local at = from + (1 - from) * i / length
+			local px, py = floor(x + 0.5), floor(y + 0.5)
+			-- large à la racine, fendue jusqu'au noir ; la lèvre du bas prend un peu de lumière
+			local wide = i < length * width and 1 or 0
+			if i % 3 ~= 2 then out[#out + 1] = { px + wide, py + 1, at, i < length * 0.4 and 'cap' or 'rim' } end
+			out[#out + 1] = { px, py, at, 'deep' }
+			if wide == 1 then out[#out + 1] = { px + 1, py, at, 'deep' } end
+			if i == floor(length * 0.45) and width > 0 then
+				run(x, y, heading + (k % 2 == 0 and 0.9 or -0.9), floor(length * 0.5), at, 0, k + 17)
+			end
+		end
+	end
+	for k, heading in ipairs({ -2.8, -0.35, 0.6, 1.35, 2.15, 2.85 }) do
+		local a = heading + (noise(k, design, 11) - 0.5) * 0.45
+		local x, y = 40, 22
+		while near(x, y) <= 1 and x > 0 and x < W - 1 and y > 0 and y < H - 1 do
+			x, y = x + cos(a), y + sin(a)
+		end
+		run(x, y, a, 14 + floor(noise(design, k, 12) * 9), 0, 0.65, k)
+	end
+	return out
+end
+
+--- Morceau de colonie (1 à 3) qui lâche à cet endroit : des blocs irréguliers, ceux d'en bas
+--- d'abord, la tête en dernier.
+local function chunk(x, y, design)
+	local jx = x + (noise(floor(x / 4), floor(y / 4), design + 3) - 0.5) * 8
+	local jy = y + (noise(floor(y / 4), floor(x / 4), design + 4) - 0.5) * 8
+	local cx, cy = floor(jx / 11), floor(jy / 10)
+	local order = cy * -0.34 + noise(cx, cy, design + 5) * 0.8
+	return order < -0.45 and 1 or (order < 0.05 and 2 or 3)
+end
+
+--- Peint les bandes d'un mort : put(quelle, x, y, couleur, alpha). Fonction pure.
 function wall_wake.paint(design, tint, put)
 	local base = {}
 	art.paint('body', design, tint, function(x, y, c, a) base[y * W + x] = { c, a or 255 } end)
@@ -157,6 +214,31 @@ function wall_wake.paint(design, tint, put)
 			end
 		end
 	end
+	for _, q in ipairs(cracks(design, near)) do
+		local x, y = q[1], q[2]
+		if x >= 0 and y >= 0 and x < W and y < H then
+			for stage = 1, 3 do
+				if q[3] <= stage / 3 then put('crack' .. stage, x, y, q[4] == 'deep' and BLACK or tones[q[4]], q[4] == 'deep' and 255 or 225) end
+			end
+		end
+	end
+	-- le vide : sous lui d'emblée (caché tant qu'il ne s'affaisse pas), puis tout autour, un
+	-- morceau après l'autre
+	for y = 0, H - 1 do
+		for x = 0, W - 1 do
+			local d = near(x, y) + (noise(floor(x / 2), floor(y / 2), design + 1) - 0.5) * 0.45
+			if d <= 1.5 then
+				local from = chunk(x, y, design)
+				for stage = 1, 3 do
+					if d <= 1 or from <= stage then
+						local c = d < 0.7 and hollow or (d < 1.3 and dark or tones.rim)
+						if d > 1.3 and noise(x, y, 8) < 0.5 then c = tones.mid end
+						put('open' .. stage, x, y, c, d > 1.3 and 215 or 250)
+					end
+				end
+			end
+		end
+	end
 	-- fibres encore tendues en travers, et lambeaux tombés au sol devant
 	local function strand(x0, y0, x1, y1, sag)
 		for i = 0, 30 do
@@ -179,27 +261,37 @@ function wall_wake.paint(design, tint, put)
 	end
 end
 
+--- Une seule image par réveil : ses bandes les unes sous les autres (wall_wake.ROWS).
 local function images(design, tint)
 	local api = engine()
-	local data = { corpse = api.image.newImageData(W, H), torn = api.image.newImageData(W, H) }
+	local data = api.image.newImageData(W, H * #wall_wake.ROWS)
+	local row = {}
+	for i, name in ipairs(wall_wake.ROWS) do row[name] = (i - 1) * H end
 	wall_wake.paint(design, tint, function(which, x, y, c, a)
-		if x >= 0 and y >= 0 and x < W and y < H then kit.put(data[which], x, y, c[1], c[2], c[3], a) end
+		if x >= 0 and y >= 0 and x < W and y < H then kit.put(data, x, y + row[which], c[1], c[2], c[3], a) end
 	end)
-	local out = {}
-	for name, d in pairs(data) do
-		out[name] = api.graphics.newImage(d)
-		out[name]:setFilter('nearest', 'nearest')
-	end
-	return out
+	local image = api.graphics.newImage(data)
+	image:setFilter('nearest', 'nearest')
+	return image
 end
 
 -- ---------------------------------------------------------------------------
 -- Dessin
 -- ---------------------------------------------------------------------------
 
-local function quads(g)
-	state.quads = state.quads or { wall = g.newQuad(0, 0, W, WALL, W, H), floor = g.newQuad(0, WALL, W, H - WALL, W, H) }
-	return state.quads
+--- La bande `name` : entière, ou sa part sur le mur ('wall') ou sur le sol ('floor').
+local function quad(g, name, part)
+	state.quads = state.quads or {}
+	local key = name .. (part or '')
+	if not state.quads[key] then
+		local top, height = 0, H
+		for i, row in ipairs(wall_wake.ROWS) do
+			if row == name then top = (i - 1) * H end
+		end
+		if part == 'wall' then height = WALL elseif part == 'floor' then top, height = top + WALL, H - WALL end
+		state.quads[key] = g.newQuad(0, top, W, height, W, H * #wall_wake.ROWS)
+	end
+	return state.quads[key]
 end
 
 --- Ce qui est hors de l'écran ne se dessine pas.
@@ -242,7 +334,7 @@ local function drawUnder()
 		for _, m in ipairs(state.imprints) do
 			if onScreen(m.item.x, m.item.y) then
 				tone(g, m)
-				g.draw(m.images.torn, quads(g).floor, m.item.x, m.item.y, m.item.angle, 1, 1, W / 2, 0)
+				g.draw(m.image, quad(g, 'torn', 'floor'), m.item.x, m.item.y, m.item.angle, 1, 1, W / 2, 0)
 			end
 		end
 	end)
@@ -252,16 +344,18 @@ local function drawBurst(g, b)
 	local tones, t = b.tones, b.t
 	local a = b.item.angle
 	local nx, ny = -sin(a), cos(a) -- vers le sol
-	local cx, cy = b.item.x + nx * 13, b.item.y + ny * 13
+	local u, v = b.u or 0, b.v or 13
+	local cx, cy = b.item.x + cos(a) * u + nx * v, b.item.y + sin(a) * u + ny * v
+	local power = b.power or 1 -- un morceau qui lâche : moins qu'un corps qui s'arrache
 	local fade = 1 - t / wall_wake.BURST
-	for i = 1, 14 do -- spores
+	for i = 1, floor(14 * power) do -- spores
 		local spread = (noise(i, 1, b.seed) - 0.5) * 40
 		local out = 6 + noise(i, 2, b.seed) * 30 * min(1, t * 2.5)
 		local x, y = cx - ny * spread + nx * out * 0.6, cy + nx * spread + ny * out * 0.6
 		g.setColor(236, 214, 160, 80 * fade)
 		g.circle('fill', floor(x), floor(y - t * 6), 2 + noise(i, 3, b.seed) * 5 * min(1, t * 3))
 	end
-	for i = 1, 22 do -- débris : chapeaux et fibres qui retombent
+	for i = 1, floor(22 * power) do -- débris : chapeaux et fibres qui retombent
 		local heading = (noise(i, 4, b.seed) - 0.5) * 2.6
 		local speed = 18 + noise(i, 5, b.seed) * 55
 		local k = 1 - (1 - min(1, t * 1.8)) ^ 2
@@ -284,17 +378,26 @@ local function drawOver()
 		for _, m in ipairs(state.imprints) do
 			if onScreen(m.item.x, m.item.y) then
 				tone(g, m)
-				g.draw(m.images.torn, quads(g).wall, m.item.x, m.item.y, m.item.angle, 1, 1, W / 2, WALL)
+				g.draw(m.image, quad(g, 'torn', 'wall'), m.item.x, m.item.y, m.item.angle, 1, 1, W / 2, WALL)
 			end
 		end
 		g.setColor(255, 255, 255, 255)
 		local w = state.wake
-		if w and onScreen(w.item.x, w.item.y) then
+		if w and not w.detached and onScreen(w.item.x, w.item.y) then
 			local du, dv = wall_wake.shiver(w.t, w.warning)
 			local a = w.item.angle
+			local function layer(name, u, v)
+				g.draw(w.image, quad(g, name), w.item.x + cos(a) * u - sin(a) * v,
+					w.item.y + sin(a) * u + cos(a) * v, a, 1, 1, W / 2, WALL)
+			end
+			if w.crack > 0 then layer('crack' .. w.crack, 0, 0) end
+			if w.open > 0 then layer('open' .. w.open, 0, 0) end
+			-- il s'affaisse d'un cran à chaque morceau qui lâche
+			local sag = w.open * 2
+			if du ~= 0 or dv ~= 0 or w.open > 0 then
+				layer('corpse', du, dv + sag)
+			end
 			if du ~= 0 or dv ~= 0 then
-				g.draw(w.images.corpse, w.item.x + cos(a) * du - sin(a) * dv, w.item.y + sin(a) * du + cos(a) * dv,
-					a, 1, 1, W / 2, WALL)
 				-- la poussière qui tombe des attaches
 				local tones = kit.tones(w.item.tint)
 				g.setColor(tones.pale[1], tones.pale[2], tones.pale[3], 190)
@@ -331,18 +434,64 @@ end
 -- Le zombie caché sous l'image
 -- ---------------------------------------------------------------------------
 
---- Son dessin part hors champ tant que npc.__dsWallHidden.
+local function isLegs(anim)
+	local list = anim and anim.images
+	return list ~= nil and tostring(list.baseSpriteName):find('legs', 1, true) ~= nil
+end
+
+local function quadOf(npc, name)
+	if deps.quadOf then return deps.quadOf(npc.animVar or '', name) end
+	local ok, anim = pcall(require, 'scripts/zombie_anim')
+	return ok and anim.quadOf(npc.animVar or '', name) or nil
+end
+
+--- Le dessin du personnage : hors champ tant que npc.__dsWallHidden, puis la pose de sa
+--- planche que dit npc.__dsWallPose.
 local function veil(npc)
 	npc.__dsWallHidden = true
 	local avatar = npc.avatar
 	if type(avatar) == 'table' and type(avatar.advanceAnimations) == 'function' and not avatar.__dsWallVeil then
 		avatar.__dsWallVeil = true
 		local original = avatar.advanceAnimations
-		avatar.advanceAnimations = function(self, x, y, ...)
-			if npc.__dsWallHidden and not npc.dead then return original(self, x + FAR, y + FAR, ...) end
-			return original(self, x, y, ...)
+		avatar.advanceAnimations = function(self, x, y, rot, anims, ...)
+			if npc.__dsWallHidden and not npc.dead then return original(self, x + FAR, y + FAR, rot, anims, ...) end
+			local name, anim = npc.__dsWallPose, anims and anims[1]
+			local q = name and anim and not npc.dead and not npc.__dsDown and quadOf(npc, name)
+			if not (q and q.quad) then return original(self, x, y, rot, anims, ...) end
+			if isLegs(anim) then
+				-- les poses couchées ont leurs jambes ; debout, celles du jeu restent
+				if name:find('dive', 1, true) then return original(self, x + FAR, y + FAR, rot, anims, ...) end
+				return original(self, x, y, rot, anims, ...)
+			end
+			local frame, ox, oy = anim.curFrame, anim.origOffX, anim.origOffY
+			anim.curFrame, anim.origOffX, anim.origOffY = q.quad, (tonumber(q.w) or 48) / 2,
+				(tonumber(q.h) or 48) / 2
+			local ok, err = pcall(original, self, x, y, rot, { anim }, ...)
+			anim.curFrame, anim.origOffX, anim.origOffY = frame, ox, oy
+			if not ok then dlog('dessin : ' .. tostring(err)) end
 		end
 	end
+end
+
+--- Taille du personnage à l'écran : plus grand tant qu'il tombe vers le sol.
+local function scale(npc, k)
+	local avatar = npc.avatar
+	if type(avatar) ~= 'table' or type(avatar.setRenderScale) ~= 'function' then return end
+	local mirrored = (tonumber(avatar.rScaleX) or 1) < 0 and -1 or 1
+	pcall(avatar.setRenderScale, avatar, mirrored * k, k)
+end
+
+local function pose(npc, name)
+	if npc.__dsWallPose == name then return end
+	npc.__dsWallPose = name
+	try(npc, 'setUpdated', true)
+end
+
+--- Rend au jeu son dessin ordinaire.
+local function unveil(npc)
+	npc.__dsWallHidden = nil
+	pose(npc, nil)
+	try(npc, 'setUpdated', true)
 end
 
 local function insert(owner, z)
@@ -352,16 +501,34 @@ local function insert(owner, z)
 	owner.zombies[#owner.zombies + 1] = z
 end
 
---- Il sort du mur : visible, compté parmi les infectés présents, puis un instant hébété.
-local function reveal(owner, w)
-	if state.wake ~= w then return end
-	state.wake = nil
-	local z, npc, item = w.z, w.z.actor, w.item
-	npc.__dsWallHidden = nil
+--- Débris : (u, v) dans le repère du mort, power 1 pour un corps entier.
+local function burst(w, u, v, power)
+	state.bursts[#state.bursts + 1] = { item = w.item, t = 0, seed = (w.id * 7 + floor(w.t * 10)) % 97,
+		tones = kit.tones(w.item.tint), u = u, v = v, power = power }
+end
+
+--- Il quitte le mur : la colonie est arrachée, son corps devient visible.
+local function detach(w)
+	if w.detached then return end
+	w.detached = true
+	local npc = w.z.actor
 	if w.shadow then try(npc, 'setCanCastShadow', true) end
 	field.remove(w.id) -- déjà retirée (le feu) : sans effet
-	state.imprints[#state.imprints + 1] = { item = item, images = w.images }
-	state.bursts[#state.bursts + 1] = { item = item, t = 0, seed = w.id % 97, tones = kit.tones(item.tint) }
+	state.imprints[#state.imprints + 1] = { item = w.item, image = w.image }
+	burst(w, 0, 13, 1)
+	unveil(npc)
+	sound('ds_fung_burst', npc)
+end
+
+--- Il se dresse : compté parmi les infectés présents, hébété, puis en chasse.
+-- @param dazed vrai : la relevée est allée au bout, il se déplie encore pendant l'hébétude
+local function stand(owner, w, dazed)
+	if state.wake ~= w then return end
+	state.wake = nil
+	detach(w)
+	local z, npc = w.z, w.z.actor
+	scale(npc, 1)
+	pose(npc, dazed and wall_wake.DAZED[1] or nil)
 	z.dormant, z.ambient, z.senses = nil, nil, true
 	npc.__dsDormant = false
 	try(npc, 'setFOV', w.fov, w.poorFov) -- son champ de vision d'avant
@@ -370,13 +537,12 @@ local function reveal(owner, w)
 	z.hordeSeq = owner:registerHordeZombie(npc, z.category, x or w.x, y or w.y, true)
 	owner:attendZombie(z)
 	species.still(z, w.facing)
-	state.stagger[#state.stagger + 1] = { z = z, left = cfg().stagger }
-	sound('ds_fung_burst', npc)
+	state.stagger[#state.stagger + 1] = { z = z, left = cfg().stagger, dazed = dazed }
 	sound('ds_creak_2')
 	dlog('un mort se détache du mur (' .. tostring(z.category) .. ')')
 end
 
---- Un coup sur lui pendant qu'il frémit le fait sortir avant d'être appliqué.
+--- Un coup sur lui avant qu'il soit debout le dresse avant d'être appliqué.
 local function guard(owner, w)
 	local npc = w.z.actor
 	for _, name in ipairs({ 'takeDamage', 'die', 'knockUnconscious' }) do
@@ -384,8 +550,10 @@ local function guard(owner, w)
 		if type(original) == 'function' then
 			npc[name] = function(self, ...)
 				if state and state.wake == w then
-					local ok, err = pcall(reveal, owner, w)
-					if not ok then self.__dsWallHidden = nil dlog('sortie : ' .. tostring(err)) end
+					local ok, err = pcall(stand, owner, w)
+					if not ok then unveil(self) dlog('sortie : ' .. tostring(err)) end
+				elseif self.__dsWallPose then
+					pose(self, nil)
 				end
 				return original(self, ...)
 			end
@@ -402,6 +570,103 @@ local function footing(item)
 	end
 end
 
+-- ---------------------------------------------------------------------------
+-- La séquence
+-- ---------------------------------------------------------------------------
+
+--- Les temps, dans l'ordre, et la clé de config.wallWake qui donne la durée de chacun.
+wall_wake.PHASES = { 'shiver', 'crack', 'detach', 'fall', 'prone', 'rise' }
+local DURATION = { crack = 'cracks', detach = 'detach', fall = 'fall', prone = 'prone', rise = 'rise' }
+-- Où les trois morceaux lâchent : { u, v } dans le repère du mort
+local CHUNKS = { { 10, 30 }, { -15, 16 }, { 6, 4 } }
+
+--- Jusqu'où il s'affale : devant le pan, sans sortir du sol praticable.
+local function landing(w)
+	local nx, ny = -sin(w.item.angle), cos(w.item.angle)
+	for d = cfg().reach, 14, -4 do
+		local x, y = w.item.x + nx * d, w.item.y + ny * d
+		if global_mode.isWalkable(x, y) then return x, y end
+	end
+	return w.x, w.y
+end
+
+local ENTER = {
+	crack = function() sound('ds_creak_2') end,
+	fall = function(w)
+		detach(w)
+		w.tx, w.ty = landing(w)
+		pose(w.z.actor, wall_wake.FALLING)
+	end,
+	prone = function(w)
+		scale(w.z.actor, 1)
+		-- le choc au sol : un peu de poussière sous lui
+		burst(w, 0, cfg().reach, 0.5)
+	end,
+	rise = function(w) sound('ds_external_rattle_normal', w.z.actor) end,
+}
+
+--- Un temps de la séquence. @param p part écoulée du temps en cours, de 0 à 1
+local function animate(w, p)
+	local npc = w.z.actor
+	if w.phase == 'shiver' then
+		if w.creaks == 0 and p >= 0.6 then
+			w.creaks = 1
+			sound('ds_creak_2')
+		end
+	elseif w.phase == 'crack' then
+		w.crack = min(3, floor(p * 3) + 1)
+	elseif w.phase == 'detach' then
+		local open = min(3, floor(p * 3) + 1)
+		if open > w.open then
+			w.open = open
+			burst(w, CHUNKS[open][1], CHUNKS[open][2], 0.45)
+			sound(open == 2 and 'ds_creak_2' or 'ds_creak_1')
+		end
+	elseif w.phase == 'fall' then
+		local eased = p * p
+		try(npc, 'setPos', w.x + (w.tx - w.x) * eased, w.y + (w.ty - w.y) * eased)
+		try(npc, 'setVelocity', 0, 0)
+		scale(npc, 1.2 - 0.2 * eased)
+		try(npc, 'setUpdated', true)
+	elseif w.phase == 'prone' then
+		-- face contre terre, puis deux sursauts avant de pousser sur ses bras
+		pose(npc, p > 0.55 and floor(p * 12) % 3 == 0 and 'pose_dive_3' or wall_wake.FALLING)
+	else
+		pose(npc, wall_wake.RISING[min(#wall_wake.RISING, floor(p * #wall_wake.RISING) + 1)])
+	end
+end
+
+--- Le joueur est-il sur lui ?
+local function crowded(owner, w)
+	local px, py = owner:getPlayerPos()
+	if not px then return false end
+	local x, y = try(w.z.actor, 'getCenter')
+	x, y = x or w.x, y or w.y
+	return (x - px) ^ 2 + (y - py) ^ 2 < cfg().snap ^ 2
+end
+
+local function advance(owner, w, dt)
+	local npc = w.z.actor
+	w.t, w.pt = w.t + dt, w.pt + dt
+	try(npc, 'setPathUseDelay', 0.3)
+	try(npc, 'setTargetViewAngleOverride', math.deg(w.facing) % 360)
+	try(npc, 'forceViewAngle')
+	if crowded(owner, w) then return stand(owner, w) end
+	while true do
+		local length = w.phase == 'shiver' and w.warning or max(0.05, cfg()[DURATION[w.phase]])
+		if w.pt < length then return animate(w, w.pt / length) end
+		animate(w, 1)
+		local index = 1
+		for i, name in ipairs(wall_wake.PHASES) do
+			if name == w.phase then index = i end
+		end
+		local following = wall_wake.PHASES[index + 1]
+		if not following then return stand(owner, w, true) end
+		w.phase, w.pt = following, w.pt - length
+		if ENTER[following] then ENTER[following](w) end
+	end
+end
+
 --- Le frémissement commence. @return true si le zombie est en place sous l'image
 function wall_wake.begin(owner, spot)
 	local item = spot.item
@@ -411,7 +676,7 @@ function wall_wake.begin(owner, spot)
 	local x, y = footing(item)
 	if not x then return false end
 	local facing = item.angle + pi / 2
-	local painted = images(item.design, item.tint)
+	local painted = spot.image or images(item.design, item.tint)
 	local z = owner:spawnZombieAt(category, x, y, { dormant = true, angle = math.deg(facing) % 360 })
 	if not z then return false end
 	local npc = z.actor
@@ -429,7 +694,8 @@ function wall_wake.begin(owner, spot)
 	local fov, poorFov = tonumber(npc.fovAngle) or 160, tonumber(npc.poorFOV) or 160
 	try(npc, 'setFOV', 1, 1) -- aveugle ; endormi, le jeu lui refuse l'alerte (horde_ai.glueSimplify)
 	local w = { id = spot.id, item = item, z = z, x = x, y = y, facing = facing, t = 0,
-		warning = max(1.2, cfg().warning), images = painted, creaks = 0, fov = fov, poorFov = poorFov }
+		warning = max(1.2, cfg().warning), image = painted, creaks = 0, fov = fov, poorFov = poorFov,
+		phase = 'shiver', pt = 0, crack = 0, open = 0 }
 	if try(npc, 'getCanCastShadow') then
 		w.shadow = true
 		try(npc, 'setCanCastShadow', false)
@@ -487,11 +753,14 @@ local function open(owner, items)
 	for id, item in ipairs(items) do
 		if item.family == 'body' and state.used[spotKey(item)] and not item.removed then
 			field.remove(id)
-			state.imprints[#state.imprints + 1] = { item = item, images = images(item.design, item.tint) }
+			state.imprints[#state.imprints + 1] = { item = item, image = images(item.design, item.tint) }
 		end
 	end
 	for _, spot in ipairs(wall_wake.choose(map, items, cfg().chance, cfg().max)) do
-		if not state.used[spotKey(spot.item)] then state.spots[#state.spots + 1] = spot end
+		if not state.used[spotKey(spot.item)] then
+			spot.image = images(spot.item.design, spot.item.tint) -- peinte au chargement, pas à l'approche
+			state.spots[#state.spots + 1] = spot
+		end
 	end
 	dlog(#state.spots .. ' morts au mur encore vivants sur cette carte')
 end
@@ -541,30 +810,27 @@ local function watch(owner)
 end
 
 local function step(owner, dt)
-	local c = cfg()
 	local w = state.wake
 	if w then
 		local npc = w.z.actor
 		if npc._isValid == false then
 			state.wake = nil
-		elseif npc.dead or npc.IN_DEATH_QUEUE or w.item.removed or w.item.burning then
-			reveal(owner, w) -- mort ou colonie en feu sans passer par nos enveloppes
+		elseif npc.dead or npc.IN_DEATH_QUEUE or (not w.detached and (w.item.removed or w.item.burning)) then
+			stand(owner, w) -- mort ou colonie en feu sans passer par nos enveloppes
 		else
-			w.t = w.t + dt
-			try(npc, 'setPathUseDelay', 0.3)
-			if w.creaks == 0 and w.t >= w.warning * 0.6 then
-				w.creaks = 1
-				sound('ds_creak_2')
-			end
-			if w.t >= w.warning then reveal(owner, w) end
+			advance(owner, w, dt)
 		end
 	end
 	for i = #state.stagger, 1, -1 do
 		local s = state.stagger[i]
 		s.left = s.left - dt
+		if s.dazed and s.z.actor.__dsWallPose and s.left <= cfg().stagger * 0.5 then
+			pose(s.z.actor, wall_wake.DAZED[2])
+		end
 		if s.left <= 0 then
 			table.remove(state.stagger, i)
 			local npc = s.z.actor
+			pose(npc, nil)
 			if not (npc.dead or npc.IN_DEATH_QUEUE or npc._isValid == false) then
 				species.move(s.z)
 				if owner:isDormantZombie(s.z) then
@@ -606,7 +872,7 @@ function wall_wake.update(owner, dt)
 	end)
 	if not ok then
 		dlog('ERREUR, abandonné : ' .. tostring(err))
-		if state and state.wake then state.wake.z.actor.__dsWallHidden = nil end
+		if state and state.wake then unveil(state.wake.z.actor) scale(state.wake.z.actor, 1) end
 		state = state or {}
 		state.failed, state.wake = true, nil
 		state.world, state.imprints, state.bursts = owner.currentWorldObj, state.imprints or {}, {}
@@ -614,7 +880,11 @@ function wall_wake.update(owner, dt)
 end
 
 function wall_wake.reset()
-	if state and state.wake then state.wake.z.actor.__dsWallHidden = nil end
+	if state and state.wake then
+		unveil(state.wake.z.actor)
+		scale(state.wake.z.actor, 1)
+	end
+	for _, one in ipairs(state and state.stagger or {}) do one.z.actor.__dsWallPose = nil end
 	if renderer and objects then
 		for _, o in ipairs(objects) do pcall(renderer.remove, renderer, o[1]) end
 	end

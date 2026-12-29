@@ -297,7 +297,8 @@ function bite.release(reason)
 	local s = state
 	if not s then return end
 	state = nil
-	dlog('fin : ' .. tostring(reason))
+	-- « echec » serait compté comme une faute du mod (scripts/log.lua)
+	dlog('fin : ' .. (reason == 'echec' and 'mordu' or tostring(reason)))
 	pace.endSpecial()
 	killPrompt(s)
 	showZombie(s)

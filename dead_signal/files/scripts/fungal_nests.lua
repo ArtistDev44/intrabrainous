@@ -22,6 +22,7 @@ local decay = require('scripts/decay')
 local art = require('scripts/fungal_nest_art')
 local kit = require('scripts/fungus_kit')
 local safe_zone = require('scripts/safe_zone')
+local spread = require('scripts/spread')
 
 local nests = {}
 
@@ -145,6 +146,7 @@ local function walk(map, sx, sy)
 		local x = i % stride
 		local y = (i - x) / stride
 		visit(x + 1, y, i) visit(x - 1, y, i) visit(x, y + 1, i) visit(x, y - 1, i)
+		if head % 500 == 0 then spread.pause() end
 	end
 	return queue, parent, stride
 end
@@ -174,7 +176,8 @@ function nests.routes(map, start, targets)
 	local corners = { { 1, 1 }, { 1, -1 }, { -1, 1 }, { -1, -1 } }
 	for _, k in ipairs(corners) do
 		local best, score = nil, nil
-		for _, i in ipairs(queue) do
+		for n, i in ipairs(queue) do
+			if n % 5000 == 0 then spread.pause() end
 			local x, y = cellOf(i)
 			local s = x * k[1] + y * k[2]
 			if not score or s > score then best, score = i, s end
@@ -231,6 +234,7 @@ function nests.plan(c, map, info)
 
 	local candidates = {}
 	for y = 2, map.height - 1 do
+		spread.pause()
 		for x = 2, map.width - 1 do
 			if parent[y * stride + x] and map.free(x, y) then
 				for s, side in ipairs(SIDES) do
@@ -676,7 +680,8 @@ end
 
 local function survey(owner, list)
 	local info = { targets = {}, doors = {}, things = {}, dead = run.dead }
-	for _, o in ipairs(list or {}) do
+	for i, o in ipairs(list or {}) do
+		if i % 100 == 0 then spread.pause() end
 		local class = tostring(o.class or '')
 		local x, y = try(o, 'getCenter')
 		x, y = x or o.x, y or o.y
@@ -716,11 +721,15 @@ local function build(owner, player, px, py)
 	local info = survey(owner, world.objects)
 	info.start = { x = px, y = py }
 	info.safe = safe_zone.rects(owner.currentMapID)
-	run.list = {}
-	for _, spot in ipairs(nests.plan(run.cfg, run.map, info)) do
-		run.list[#run.list + 1] = nests.newNest(run.cfg, spot)
-		dlog('nid @ ' .. floor(spot.x) .. ',' .. floor(spot.y))
+	local spots, list = nests.plan(run.cfg, run.map, info), {}
+	px, py = owner:getPlayerPos() -- il a pu avancer pendant le calcul : aucun sous ses yeux
+	for _, spot in ipairs(spots) do
+		if not px or (spot.x - px) ^ 2 + (spot.y - py) ^ 2 >= run.cfg.startGap ^ 2 then
+			list[#list + 1] = nests.newNest(run.cfg, spot)
+			dlog('nid @ ' .. floor(spot.x) .. ',' .. floor(spot.y))
+		end
 	end
+	run.list = list
 	dlog(#run.list .. ' nid(s) posé(s)')
 end
 
@@ -770,14 +779,16 @@ local function step(owner, dt)
 	local world = game and game.worldObject
 	if not player or not world then return end
 	if run.world ~= world then
-		run.world, run.list, run.wait = world, nil, 1 -- le temps que la carte soit en place
+		run.world, run.list, run.wait, run.building = world, nil, 1, nil -- le temps que la carte soit en place
 	end
 	local px, py = owner:getPlayerPos()
 	if not px then return end
 	if not run.list then
 		run.wait = run.wait - dt
 		if run.wait > 0 then return end
-		build(owner, player, px, py)
+		run.building = run.building or spread.new(function() build(owner, player, px, py) end)
+		if not spread.step(run.building) then return end
+		run.building = nil
 	end
 	hookBullets()
 	hookBlasts()

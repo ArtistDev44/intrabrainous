@@ -171,6 +171,9 @@ local function atlas(g)
 	return atlases[g]
 end
 
+--- L'image des grains, faite d'avance (gasmask_view.preload).
+function spores.prepare(g) atlas(g) end
+
 --- Les grains collés au verre, et ceux qui tombent.
 function spores.draw(g, grains, w, h, reduced)
 	if not grains or (not next(grains.stuck) and not next(grains.falling)) then return end

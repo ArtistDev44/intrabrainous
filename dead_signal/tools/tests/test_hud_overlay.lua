@@ -121,38 +121,6 @@ T.test('compteur de la horde : vert, centré, seul (pas de cluster), palier soul
 	T.assertTrue(env.shown('VAGUE 3') ~= nil)
 end)
 
-T.test('jauge des lunettes : discrète, sous le panneau du jeu, un mot en cas d alerte', function()
-	for _, size in ipairs({ { 1920, 1080 }, { 1280, 720 }, { 2560, 1440 }, { 3840, 2160 } }) do
-		local w, h = size[1], size[2]
-		local env = harness({ w = w, h = h })
-		env.overlay:apply()
-		env.run(1, nil)
-		T.assertEqual(#env.rects, 0, 'sans batterie : rien')
-		env.overlay:setBattery({ level = 0.6, on = true, locked = false, low = false, restart = 0.15 })
-		env.run(1, nil)
-		local label = env.shown('VISION')
-		T.assertTrue(label ~= nil, 'visible même sans vagues')
-		T.assertEqual(env.shown('LOW'), nil)
-		local track, fill = env.rects[2], env.rects[3]
-		T.assertNear(fill.w / track.w, 0.6, 0.03)
-		for _, r in ipairs(env.rects) do
-			T.assertTrue(r.y > h * 0.918 and r.y + r.h < h * 0.96, 'sous le panneau vanilla')
-			T.assertTrue(r.x >= w * 0.09 and r.x + r.w < w * 0.25, 'loin du haut et du centre')
-		end
-		env.overlay:setBattery({ level = 0.2, on = true, locked = false, low = true, restart = 0.15 })
-		env.run(0.1, nil)
-		T.assertTrue(env.shown('LOW') ~= nil)
-		env.overlay:setBattery({ level = 0, on = false, locked = true, low = true, restart = 0.15 })
-		env.run(0.1, nil)
-		T.assertTrue(env.shown('EMPTY') ~= nil)
-		T.assertEqual(#env.rects, 3, 'fond, piste et repère de rallumage')
-		env.overlay:setBattery({ level = 1, on = false, locked = false, low = false, restart = 0.15 })
-		env.run(1, nil)
-		T.assertEqual(#env.rects, 0, 'pleine et éteinte : effacée')
-		T.assertEqual(#env.logs, 0)
-	end
-end)
-
 T.test('combat : vague, ennemis et tank affichés en continu', function()
 	local env = harness()
 	T.assertTrue(env.overlay:apply())

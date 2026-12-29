@@ -19,11 +19,11 @@ local pixels = require('scripts/pixels')
 local visor_blood = require('scripts/visor_blood')
 local signs = require('scripts/visor_signs') -- morsure, infection, lunettes
 local visor_spores = require('scripts/visor_spores') -- grains des champignons sur le verre
+local asset_paths = require('scripts/asset_paths')
 
 local view = {}
 
 view.W, view.H = 480, 270  -- la visière, agrandie en gros pixels (x4 en 1080p, comme le jeu)
-view.CLEAR = 0.58          -- rayon (part des demi-côtés) où aucune fissure n'entre
 
 local model, drawers, shader, canvas, hooked, textures = nil, nil, nil, nil, nil, nil
 local failed = {}
@@ -48,14 +48,6 @@ local function tr(key, default)
 	return default
 end
 
-local function random(seed)
-	local state = seed % 2147483646 + 1
-	return function()
-		state = state * 48271 % 2147483647
-		return state / 2147483647
-	end
-end
-
 --- Rayon « visière » : 1 sur le bord d'un rectangle aux coins très arrondis.
 function view.radius(u, v) return (math.abs(u) ^ 4 + math.abs(v) ^ 4) ^ 0.25 end
 
@@ -63,7 +55,19 @@ function view.radius(u, v) return (math.abs(u) ^ 4 + math.abs(v) ^ 4) ^ 0.25 end
 
 local BAYER = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }
 
-local function bake(w, h, color, alphaAt)
+local function hash(x, y) return (math.sin(x * 127.1 + y * 311.7) * 43758.5453) % 1 end
+
+local function noise(x, y)
+	local ix, iy = math.floor(x), math.floor(y)
+	local fx, fy = x - ix, y - iy
+	fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
+	local top = hash(ix, iy) + (hash(ix + 1, iy) - hash(ix, iy)) * fx
+	local bottom = hash(ix, iy + 1) + (hash(ix + 1, iy + 1) - hash(ix, iy + 1)) * fx
+	return top + (bottom - top) * fy
+end
+
+local function bake(w, h, color, alphaAt, step, rowDone)
+	step = step or 24
 	local parts = {}
 	for y = 0, h - 1 do
 		local v = (y + 0.5) / h * 2 - 1
@@ -72,9 +76,10 @@ local function bake(w, h, color, alphaAt)
 			local a, own = alphaAt(u, v, x, y)
 			local c = own or color
 			-- tramage : des paliers nets, à la manière des images du jeu
-			if a < 250 then a = math.floor(a / 24 + (BAYER[(y % 4) * 4 + x % 4 + 1] + 0.5) / 16) * 24 end
+			if a < 250 then a = math.floor(a / step + (BAYER[(y % 4) * 4 + x % 4 + 1] + 0.5) / 16) * step end
 			parts[#parts + 1] = pixels.pack(c[1], c[2], c[3], clamp(a, 0, 255))
 		end
+		if rowDone then rowDone() end
 	end
 	return table.concat(parts)
 end
@@ -89,7 +94,7 @@ function view.vignetteAlpha(u, v)
 end
 
 --- Sans masque : l'air toxique en nappes au bord, plus épaisses en bas.
-function view.fogAlpha(u, v, x, y)
+function view.airAlpha(u, v, x, y)
 	local n = math.sin(x * 0.11 + math.sin(y * 0.07) * 2) + math.sin(y * 0.13 + x * 0.05) + math.sin((x + y) * 0.031) * 1.5
 	local low = 1 - smooth(0, 0.55, math.sqrt((u * 0.8) ^ 2 + (v - 1.05) ^ 2))
 	local edge = smooth(0.7, 1.15, view.radius(u, v))
@@ -100,10 +105,9 @@ local function loadTextures()
 	if textures or failed.textures then return textures end
 	local ok, err = pcall(function()
 		local made = {}
-		for name, spec in pairs({ vignette = { { 3, 5, 4 }, view.vignetteAlpha },
-			fog = { { 176, 190, 180 }, view.fogAlpha } }) do
-			local data = pixels.toData(love, view.W, view.H, bake(view.W, view.H, spec[1], spec[2]))
-			made[name] = love.graphics.newImage(data)
+		for name, bytes in pairs({ vignette = bake(view.W, view.H, { 3, 5, 4 }, view.vignetteAlpha),
+			air = bake(view.W, view.H, { 176, 190, 180 }, view.airAlpha) }) do
+			made[name] = love.graphics.newImage(pixels.toData(love, view.W, view.H, bytes))
 			if made[name].setFilter then made[name]:setFilter('nearest', 'nearest') end
 		end
 		textures = made
@@ -115,11 +119,12 @@ end
 -- --- L'usure du masque et la vie perdue ------------------------------------------------
 -- Deux valeurs distinctes (0..1) : le verre suit le masque, le sang rouge suit la vie.
 
-view.LEVELS = 20     -- paliers d'images du verre : un tous les 5 %
+view.LEVELS = 10     -- paliers d'images du verre : un tous les 10 %, le dernier une fois détruit
+view.NETWORKS = 3    -- réseaux de fissures livrés ; chacun sert aussi retourné
 view.RED_LEVELS = 10 -- paliers du sang (en fondu), tous calculés au départ de la mission
-view.HOLE_AT = 0.48  -- à la moitié du masque, il est ouvert
-view.HOLE_CLEAR = 0.5 -- rayon où aucune brèche n'entre
-view.GLASS_PX = 18   -- px à l'écran (en 1080p) : le plus grand décalage d'un éclat
+view.RED_ROWS = 8    -- lignes peintes par image du jeu (3 ms) : d'un coup, le jeu se figeait 0,9 s
+view.HOLE_LEVEL = 6  -- premier palier où un morceau de verre manque
+view.GLASS_PX = 18   -- px à l'écran (en 1080p) : le plus grand décalage d'une plaque (DECALAGE)
 
 --- Part de vie perdue.
 function view.damage(m)
@@ -133,10 +138,11 @@ function view.wear(m)
 	return clamp(1 - m.integrity, 0, 1)
 end
 
---- Palier d'image : 0 intact, 1 dès le premier coup.
+--- Palier d'image : 0 intact, 1 dès le premier coup, view.LEVELS seulement une fois détruit.
 function view.level(amount)
 	if amount <= 0.01 then return 0 end
-	return math.max(1, math.floor(amount * view.LEVELS + 0.5))
+	if amount > 0.98 then return view.LEVELS end
+	return clamp(math.floor(amount * view.LEVELS + 0.5), 1, view.LEVELS - 1)
 end
 
 --- Ce qui reste de vivacité après le dernier coup : 1 à l'impact, 0 ensuite.
@@ -146,295 +152,26 @@ function view.freshness(m)
 	return clamp(1 - (m.time - m.hitAt) / (c.fade or 2.5), 0, 1)
 end
 
--- --- Les fêlures -----------------------------------------------------------------------
+-- --- Le verre brisé ---------------------------------------------------------------------
+-- Peu de fissures, longues, qui découpent la visière en grandes plaques : chacune montre
+-- l'image un peu à côté et a sa propre clarté ; avec l'usure des morceaux tombent près des
+-- chocs, jamais au centre. Trop fin pour être calculé au moment du coup : les images sont
+-- livrées (tools/generate_visor_glass.py), deux par réseau et par palier :
+--   ds_glass : r, v = décalage (128 : aucun), b = clarté, a = 0 là où le verre manque ;
+--   ds_crack : fissures, verre broyé et tranche des brèches, posés par-dessus.
 
--- Un seul réseau : le premier impact sur un côté, les autres naissent au bout des fêlures qui en
--- partent. Chaque point porte l'usure à laquelle il apparaît : les coups prolongent, ramifient
--- et élargissent ce qui existe, sans rien déplacer.
---        angle depuis le premier, naissance, parent, brèche à partir de…, sa taille
-local NODES = {
-	{ 0, 0.02, nil, view.HOLE_AT, 0.27 },
-	{ 0.95, 0.14, 1 },
-	{ -1.0, 0.24, 1, 0.6, 0.15 },
-	{ 2.15, 0.36, 2, 0.72, 0.15 },
-	{ -2.2, 0.46, 3 },
-	{ math.pi, 0.58, 4, 0.82, 0.14 },
-}
+--- Dossier du mod, donné par le contrôleur : les images se lisent après le démarrage.
+function view.setModDirectory(directory) view.directory = directory end
 
-local networks = {}
-
-local function build(seed)
-	local segments, shards, impacts = {}, {}, {}
-	local rng = random(seed * 131 + 7919)
-	local function free(x, y) return view.radius(x, y) >= view.CLEAR and math.abs(x) <= 1 and math.abs(y) <= 1 end
-	local function ring(angle, r)
-		local c, s = math.cos(angle), math.sin(angle)
-		local k = r / math.max(view.radius(c, s), 0.001)
-		return clamp(c * k, -0.99, 0.99), clamp(s * k, -0.99, 0.99)
-	end
-	local function add(x1, y1, x2, y2, birth, force, kind)
-		segments[#segments + 1] = { x1, y1, x2, y2, birth = birth, force = force, kind = kind }
-	end
-	local first = (seed % 2 == 0 and math.pi or 0) + (rng() - 0.5) * 0.25
-	for i, n in ipairs(NODES) do
-		local angle = first + n[1] * (seed % 4 < 2 and 1 or -1) + (rng() - 0.5) * 0.2
-		local r = 0.93 - rng() * 0.17
-		local x, y = ring(angle, r)
-		local node = { x, y, angle = angle, r = r, birth = n[2], holeAt = n[4], holeSize = n[5], paths = {}, teeth = {} }
-		impacts[i] = node
-		-- les bords d'une brèche éventuelle : irréguliers, les mêmes à toute taille
-		local corners = {}
-		for k = 1, 9 do corners[k] = { (k + (rng() - 0.5) * 0.9) / 9 * 2 * math.pi, 0.7 + rng() * 0.6 } end
-		for k, a in ipairs(corners) do -- chaque côté est lui-même ébréché
-			local b = corners[k % 9 + 1]
-			local turn = (b[1] - a[1]) % (2 * math.pi)
-			node.teeth[#node.teeth + 1] = a
-			for j = 1, 3 do
-				local t = (j + (rng() - 0.5) * 0.7) / 4
-				node.teeth[#node.teeth + 1] = { a[1] + turn * t, (a[2] + (b[2] - a[2]) * t) * (0.86 + rng() * 0.28) }
-			end
-		end
-		local parent = n[3] and impacts[n[3]]
-		if parent then -- la fêlure maîtresse, du parent jusqu'ici : elle avance avec les coups
-			local px, py = parent[1], parent[2]
-			local turn = (node.angle - parent.angle + math.pi) % (2 * math.pi) - math.pi
-			for k = 1, 10 do
-				local t = k / 10
-				local nx, ny = x, y
-				if k < 10 then
-					local out = (rng() - 0.5) * 0.11
-					nx, ny = ring(parent.angle + turn * (t + (rng() - 0.5) * 0.07), parent.r + (r - parent.r) * t + out)
-				end
-				local born = parent.birth + (node.birth - parent.birth) * t
-				add(px, py, nx, ny, born, 0.35, 'trunk')
-				if k % 3 == 1 then -- des fourches, vers le bord ou vers l'intérieur
-					local fa, bx, by = math.atan2(ny - py, (nx - px) * 1.8) + (rng() < 0.5 and -1 or 1) * (0.8 + rng() * 0.6), nx, ny
-					for j = 1, 4 do
-						fa = fa + (rng() - 0.5) * 0.8
-						local mx, my = bx + math.cos(fa) * 0.03, by + math.sin(fa) * 0.05
-						if not free(mx, my) then break end
-						add(bx, by, mx, my, born + 0.1 + j * 0.09, 0.5, 'branch')
-						bx, by = mx, my
-					end
-				end
-				px, py = nx, ny
-			end
-		end
-		for ray = 1, 6 do
-			local a = (ray + (rng() - 0.5) * 0.7) / 6 * 2 * math.pi
-			local long = ray == 1 or ray == 4
-			local cx, cy, path = x, y, {}
-			for part = 1, long and 8 or 5 do
-				a = a + (rng() - 0.5) * 0.45
-				local step = 0.035 + rng() * 0.04
-				local nx, ny = cx + math.cos(a) * step * 0.56, cy + math.sin(a) * step
-				if not free(nx, ny) then break end
-				local birth = node.birth + (part - 1) * 0.085 + rng() * 0.03
-				add(cx, cy, nx, ny, birth, 1 - 0.07 * part, 'ray')
-				cx, cy = nx, ny
-				path[#path + 1] = { nx, ny }
-				if rng() < 0.3 then -- une ramification, plus tard
-					local ba, bx, by = a + (rng() < 0.5 and -1 or 1) * (0.7 + rng() * 0.5), cx, cy
-					local born = birth + 0.16 + rng() * 0.2
-					for j = 1, 3 do
-						ba = ba + (rng() - 0.5) * 0.5
-						local mx, my = bx + math.cos(ba) * 0.022, by + math.sin(ba) * 0.038
-						if not free(mx, my) then break end
-						add(bx, by, mx, my, born + (j - 1) * 0.07, 0.55, 'branch')
-						bx, by = mx, my
-					end
-				end
-			end
-			node.paths[ray] = path
-		end
-		for k = 1, 4 do -- la toile : des cordes d'un rayon au suivant
-			for ray = 1, 6 do
-				local a, b = node.paths[ray][k], node.paths[ray % 6 + 1][k]
-				if rng() < 0.55 and a and b then
-					local born = node.birth + 0.08 * k + rng() * 0.3
-					add(a[1], a[2], b[1], b[2], born, 0.5, 'chord')
-					local c = node.paths[ray][k - 1]
-					if c and rng() < 0.4 then shards[#shards + 1] = { c[1], c[2], a[1], a[2], b[1], b[2], birth = born } end
-				end
-			end
-		end
-	end
-	return { segments = segments, shards = shards, impacts = impacts }
+--- Le réseau de fissures d'une partie : son numéro, et 1 ou -1 (retourné, gauche à droite).
+function view.pattern(seed)
+	seed = math.floor(seed or 1)
+	return seed % view.NETWORKS + 1, math.floor(seed / view.NETWORKS) % 2 == 0 and 1 or -1
 end
 
-local function network(seed)
-	if networks.seed ~= seed then networks = { seed = seed, net = build(seed) } end
-	return networks.net
-end
-
---- Largeur d'une fêlure (en cases) : elle s'élargit avec l'usure.
-local function width(s, wear)
-	local age = wear - s.birth
-	if s.kind == 'branch' or s.kind == 'chord' then return age > 0.35 and 2 or 1 end
-	if s.kind == 'trunk' then return age > 0.4 and 2 or 1 end
-	return (age > 0.5 and 3) or (age > 0.2 and 2) or 1
-end
-
---- Ce qui est apparu à cette usure : segments {x1, y1, x2, y2} en coordonnées -1..1, éclats
--- (triangles) et impacts. Rien n'entre dans la zone centrale.
-function view.cracks(seed, wear)
-	local segments, shards, impacts = {}, {}, {}
-	if wear <= 0.01 then return segments, shards, impacts end
-	local net = network(seed)
-	for _, list in ipairs({ { net.segments, segments }, { net.shards, shards }, { net.impacts, impacts } }) do
-		for _, item in ipairs(list[1]) do
-			if item.birth <= math.max(wear, 0.02) then list[2][#list[2] + 1] = item end
-		end
-	end
-	return segments, shards, impacts
-end
-
--- --- Les brèches -----------------------------------------------------------------------
-
---- Polygones des morceaux de verre tombés, en coordonnées -1..1.
-function view.holes(seed, wear)
-	local holes = {}
-	for _, node in ipairs(network(seed).impacts) do
-		if node.holeAt and wear >= node.holeAt then
-			local R = view.H * (node.holeSize + 0.16 * (wear - node.holeAt))
-			-- masque détruit : un trou béant
-			if wear >= 1 then R = R * (node.holeAt == view.HOLE_AT and 1.6 or 1.08) end
-			local points = {}
-			for k, t in ipairs(node.teeth) do
-				points[k] = { node[1] + math.cos(t[1]) * R * t[2] * 2 / view.W * 1.15,
-					node[2] + math.sin(t[1]) * R * t[2] * 2 / view.H }
-			end
-			holes[#holes + 1] = points
-		end
-	end
-	return holes
-end
-
---- Cases (W x H) tombées : [y * W + x] = true. Jamais au centre.
-function view.holeMask(seed, wear, W, H)
-	W, H = W or view.W, H or view.H
-	local mask = {}
-	for _, points in ipairs(view.holes(seed, wear)) do
-		for y = 0, H - 1 do
-			local v = (y + 0.5) / H * 2 - 1
-			local cuts = {}
-			for k, a in ipairs(points) do
-				local b = points[k % #points + 1]
-				if (a[2] > v) ~= (b[2] > v) then cuts[#cuts + 1] = a[1] + (v - a[2]) / (b[2] - a[2]) * (b[1] - a[1]) end
-			end
-			table.sort(cuts)
-			for k = 1, #cuts - 1, 2 do
-				local from = math.max(0, math.ceil((cuts[k] + 1) * W / 2 - 0.5))
-				local to = math.min(W - 1, math.floor((cuts[k + 1] + 1) * W / 2 - 0.5))
-				for x = from, to do
-					if view.radius((x + 0.5) / W * 2 - 1, v) >= view.HOLE_CLEAR then mask[y * W + x] = true end
-				end
-			end
-		end
-	end
-	return mask
-end
-
--- --- Le verre brisé, comme un miroir ---------------------------------------------------
-
---- Autour de chaque impact, des facettes qui montrent l'image chacune décalée ; le long des
--- fêlures et des bords de brèche, les deux lèvres glissent en sens contraire. Image view.W x
--- view.H : r, v = décalage (128 : aucun), b = clarté, a = 0 là où le verre manque (l'image passe
--- telle quelle). Le centre reste intact.
--- @return octets rgba
-function view.glassBytes(seed, wear)
-	local W, H = view.W, view.H
-	local segments, _, impacts = view.cracks(seed, wear)
-	local dx, dy, light, force = {}, {}, {}, {}
-	local function set(k, x, y, l)
-		local m = x * x + y * y
-		if m > (force[k] or 0) then force[k], dx[k], dy[k], light[k] = m, x, y, l end
-	end
-	for i, it in ipairs(impacts) do
-		local rng = random(seed * 977 + i * 104729)
-		local ox, oy = (it[1] + 1) * W / 2, (it[2] + 1) * H / 2
-		local reach = H * (0.06 + 0.13 * clamp((wear - it.birth) * 1.6, 0, 1))
-		-- les facettes : bornées par la direction des rayons
-		local edges = {}
-		for _, path in ipairs(it.paths) do
-			if path[1] then edges[#edges + 1] = math.atan2((path[1][2] + 1) * H / 2 - oy, (path[1][1] + 1) * W / 2 - ox) end
-		end
-		table.sort(edges)
-		local facets = {}
-		for f = 0, 6 do
-			facets[f] = {}
-			for ring = 1, 2 do
-				local a, m = rng() * 6.283, (0.4 + 0.6 * rng()) * (ring == 1 and 1 or 0.65)
-				facets[f][ring] = { math.cos(a) * m, math.sin(a) * m, (rng() - 0.5) * (ring == 1 and 1 or 0.6) }
-			end
-		end
-		for y = math.max(0, math.floor(oy - reach)), math.min(H - 1, math.ceil(oy + reach)) do
-			for x = math.max(0, math.floor(ox - reach)), math.min(W - 1, math.ceil(ox + reach)) do
-				local px, py = x + 0.5 - ox, y + 0.5 - oy
-				local d = math.sqrt(px * px + py * py)
-				local angle = math.atan2(py, px)
-				local f = 0
-				while f < #edges and angle >= edges[f + 1] do f = f + 1 end
-				if f == #edges then f = 0 end
-				-- le bord du disque suit la facette : des éclats, pas un rond
-				local limit = reach * (0.62 + 0.38 * ((f * 37 % 11) / 10))
-				if d < limit then
-					local facet = facets[f][d < limit * 0.5 and 1 or 2]
-					set(y * W + x, facet[1], facet[2], facet[3])
-				end
-			end
-		end
-	end
-	-- une arête : l'image est coupée de part et d'autre
-	local function edge(x1, y1, x2, y2, band, strength)
-		local vx, vy = x2 - x1, y2 - y1
-		local len2 = vx * vx + vy * vy
-		if len2 <= 0.5 then return end
-		local len = math.sqrt(len2)
-		for y = math.max(0, math.floor(math.min(y1, y2) - band)), math.min(H - 1, math.ceil(math.max(y1, y2) + band)) do
-			for x = math.max(0, math.floor(math.min(x1, x2) - band)), math.min(W - 1, math.ceil(math.max(x1, x2) + band)) do
-				local px, py = x + 0.5 - x1, y + 0.5 - y1
-				local t = (px * vx + py * vy) / len2
-				if t >= 0 and t <= 1 then
-					local off = (vx * py - vy * px) / len -- côté et distance
-					if math.abs(off) < band then
-						local k = (off < 0 and -1 or 1) * strength * (1 - math.abs(off) / band)
-						set(y * W + x, vx / len * k, vy / len * k, k * 0.6)
-					end
-				end
-			end
-		end
-	end
-	local function px(x) return (x + 1) * W / 2 end
-	local function py(y) return (y + 1) * H / 2 end
-	for _, s in ipairs(segments) do
-		if s.kind == 'trunk' or s.kind == 'ray' then
-			edge(px(s[1]), py(s[2]), px(s[3]), py(s[4]), 1 + 2.6 * width(s, wear), 0.7)
-		end
-	end
-	for _, points in ipairs(view.holes(seed, wear)) do
-		for k, a in ipairs(points) do
-			local b = points[k % #points + 1]
-			edge(px(a[1]), py(a[2]), px(b[1]), py(b[2]), 9, 1)
-		end
-	end
-	local gone = view.holeMask(seed, wear)
-	local parts = {}
-	for y = 0, H - 1 do
-		local v = (y + 0.5) / H * 2 - 1
-		for x = 0, W - 1 do
-			local k, u = y * W + x, (x + 0.5) / W * 2 - 1
-			if gone[k] then
-				parts[#parts + 1] = pixels.pack(128, 128, 128, 0)
-			elseif dx[k] and view.radius(u, v) >= view.CLEAR then -- rien au centre
-				parts[#parts + 1] = pixels.pack(128 + math.floor(dx[k] * 127), 128 + math.floor(dy[k] * 127),
-					128 + math.floor(clamp(light[k], -1, 1) * 127), 255)
-			else
-				parts[#parts + 1] = pixels.pack(128, 128, 128, 255)
-			end
-		end
-	end
-	return table.concat(parts)
+--- Fichier d'une image du verre ; kind : 'glass' ou 'crack'.
+function view.glassPath(kind, seed, level)
+	return 'textures/visor/ds_' .. kind .. '_' .. view.pattern(seed) .. '_' .. level .. '.png'
 end
 
 --- Les dernières images calculées, par palier : revenir en arrière ne recalcule pas.
@@ -443,9 +180,8 @@ local function cached(cache, key, make)
 		if e.key == key then return e.image end
 	end
 	local image = make()
-	if image.setFilter then image:setFilter('nearest', 'nearest') end
 	table.insert(cache, 1, { key = key, image = image })
-	cache[7] = nil
+	cache[4] = nil
 	return image
 end
 
@@ -453,12 +189,29 @@ local function upload(w, h, bytes)
 	return love.graphics.newImage(pixels.toData(love, w, h, bytes))
 end
 
-local glassCache, crackCache, redCache, vignetteCache = {}, {}, {}, {}
+local glassCache, crackCache, redCache = {}, {}, {}
+
+--- Lit une image du verre ; lissée : ses traits sont plus fins que les pixels du jeu.
+local function readGlass(kind, seed, level)
+	local path = asset_paths.resolve(view.directory, view.glassPath(kind, seed, level))
+	local why
+	for _, candidate in ipairs({ path, 'intravenous/' .. path }) do
+		local ok, image = pcall(love.graphics.newImage, candidate)
+		if ok and image then
+			if image.setFilter then image:setFilter('linear', 'linear') end
+			return image
+		end
+		why = image
+	end
+	error(path .. ' : ' .. tostring(why), 0)
+end
 
 local function glassFor(seed, level)
-	return cached(glassCache, seed .. ':' .. level, function()
-		return upload(view.W, view.H, view.glassBytes(seed, level / view.LEVELS))
-	end)
+	return cached(glassCache, seed .. ':' .. level, function() return readGlass('glass', seed, level) end)
+end
+
+local function crackImage(seed, level)
+	return cached(crackCache, seed .. ':' .. level, function() return readGlass('crack', seed, level) end)
 end
 
 view.BLUR_PX = 11 -- px à l'écran (en 1080p) : le flou dans les coins
@@ -476,21 +229,10 @@ function view.glass(m)
 	local level = view.level(view.wear(m))
 	if strength <= 0 or level == 0 then return 0, 0 end
 	-- un sursaut au coup, sans jamais disparaître
-	return strength * (0.8 + 0.2 * view.freshness(m)), level
+	return strength * (1 + 0.25 * view.freshness(m)), level
 end
 
 -- --- Le sang rouge : la vie qui s'en va ------------------------------------------------
-
-local function hash(x, y) return (math.sin(x * 127.1 + y * 311.7) * 43758.5453) % 1 end
-
-local function noise(x, y)
-	local ix, iy = math.floor(x), math.floor(y)
-	local fx, fy = x - ix, y - iy
-	fx, fy = fx * fx * (3 - 2 * fx), fy * fy * (3 - 2 * fy)
-	local top = hash(ix, iy) + (hash(ix + 1, iy) - hash(ix, iy)) * fx
-	local bottom = hash(ix, iy + 1) + (hash(ix + 1, iy + 1) - hash(ix, iy + 1)) * fx
-	return top + (bottom - top) * fy
-end
 
 --- Hauteurs (part de l'écran) prises en haut et en bas sur les côtés.
 function view.redReach(damage)
@@ -542,30 +284,56 @@ end
 -- caillots presque noirs au plus épais, rouge sombre qui accroche un peu ailleurs
 local CLOTS = { { 50, 1, 3 }, { 60, 2, 4 }, { 72, 3, 5 }, { 84, 4, 6 }, { 98, 6, 7 } }
 
-function view.redBytes(damage)
+function view.redBytes(damage, rowDone)
 	return bake(view.W, view.H, CLOTS[1], function(_, _, x, y)
 		local a, thick, tone = view.redAt(x, y, damage)
 		if a <= 0 then return 0 end
 		return a, CLOTS[1 + math.floor(clamp(tone * 1.3 - 0.25 - thick * 0.25, 0, 1) * 4)]
-	end)
+	end, nil, rowDone)
 end
 
-local function redImage(level)
+local function redImage(level, rowDone)
 	local image = redCache[level]
 	if not image then
-		image = upload(view.W, view.H, view.redBytes(level / view.RED_LEVELS))
+		image = upload(view.W, view.H, view.redBytes(level / view.RED_LEVELS, rowDone))
 		if image.setFilter then image:setFilter('nearest', 'nearest') end
 		redCache[level] = image
 	end
 	return image
 end
 
---- Tous les paliers d'un coup, à la pose des couches : aucun à-coup quand on est touché.
+--- Tous les paliers, quelques lignes par image dès la pose des couches : aucun à-coup, ni au
+--- départ, ni quand on est touché. Celui de la blessure en cours passe avant les autres.
+local redWork = nil
+local woundNow, woundAt = nil, nil -- la blessure montrée (view.set)
+
 local function prepareRed()
-	local ok, err = pcall(function()
-		for level = 1, view.RED_LEVELS do redImage(level) end
+	if redWork then return end
+	local rows = 0
+	local function rowDone()
+		rows = rows + 1
+		if rows % view.RED_ROWS == 0 then coroutine.yield() end
+	end
+	redWork = coroutine.create(function()
+		for _ = 1, view.RED_LEVELS do
+			local wanted = math.max(1, math.ceil((woundNow or 0) * view.RED_LEVELS))
+			local level = wanted
+			for i = 0, view.RED_LEVELS - 1 do
+				level = (wanted + i - 1) % view.RED_LEVELS + 1
+				if not redCache[level] then break end
+			end
+			redImage(level, rowDone)
+		end
 	end)
+end
+
+--- @return vrai quand tout est peint
+function view.stepRed()
+	if not redWork then return true end
+	local ok, err = coroutine.resume(redWork)
 	if not ok then fail('red', err) end
+	if not ok or coroutine.status(redWork) == 'dead' then redWork = nil end
+	return redWork == nil
 end
 
 local function drawRed(g, m, w, h)
@@ -580,9 +348,11 @@ local function drawRed(g, m, w, h)
 		for _, pass in ipairs({ { math.max(step, 1), step == 0 and f or 1 }, { step + 1, step == 0 and 0 or f - step } }) do
 			local level, alpha = pass[1], pass[2]
 			if alpha > 0.01 and level <= view.RED_LEVELS then
-				local image = redImage(level)
-				g.setColor(255, 255, 255, 255 * alpha * beat)
-				g.draw(image, 0, 0, 0, w / view.W, h / view.H)
+				local image = redCache[level] or not redWork and redImage(level)
+				if image then
+					g.setColor(255, 255, 255, 255 * alpha * beat)
+					g.draw(image, 0, 0, 0, w / view.W, h / view.H)
+				end
 			end
 		end
 	end)
@@ -595,27 +365,26 @@ end
 -- ronds éteints, la cartouche à bande jaune de côté, les sangles défaites.
 -- Couleurs mates, contour sombre, une ombre au sol : un objet du décor, pas une icône.
 local MASK_PIXELS = {
-	'..sss.............',
-	'.s...s............',
-	'.s....ooooo.......',
-	'..s..ohhhhho......',
-	'...sohhhrrrro.....',
-	'....ohrrlrrrrdo...',
-	'....olllolrlllo...',
-	'....olGwLollGGlo..',
-	'....olGGLollLLlo..',
-	'....orlllrlrlldo..',
-	'.....orrrmmrrddo..',
-	'...s..orrmmmddoooo',
-	'..s...odddmmooahao',
-	'.s.....ooooobayyyo',
-	'.s...........obbao',
-	'..ss..........ooo.',
+	'...ss.............',
+	'..s..s............',
+	'..s...ooooo.......',
+	'...s.ohhhhho......',
+	'....ohhrrhrrro....',
+	'....orlllrllldo...',
+	'....olGwLolGwLdo..',
+	'....olLLLolLLLdo..',
+	'....orlllrlllddo..',
+	'.....orrmhhmrddo..',
+	'....s.ormaamdoooo.',
+	'...s...oddmmooahao',
+	'..s.....ooooobyyyo',
+	'..s..........obaao',
+	'...ss.........ooo.',
 }
 local MASK_COLORS = {
-	o = { 13, 15, 11 }, s = { 66, 56, 40 }, h = { 106, 110, 80 }, r = { 76, 82, 58 }, d = { 48, 53, 39 },
-	l = { 26, 30, 25 }, L = { 34, 52, 50 }, G = { 60, 90, 84 }, w = { 138, 158, 146 },
-	m = { 36, 39, 32 }, a = { 112, 108, 92 }, b = { 68, 66, 56 }, y = { 150, 122, 56 },
+	o = { 11, 13, 10 }, s = { 72, 60, 42 }, h = { 104, 112, 80 }, r = { 76, 84, 60 }, d = { 50, 56, 42 },
+	l = { 22, 26, 22 }, L = { 30, 54, 56 }, G = { 72, 112, 110 }, w = { 170, 206, 196 },
+	m = { 34, 38, 32 }, a = { 118, 116, 100 }, b = { 70, 70, 62 }, y = { 168, 138, 52 },
 }
 view.MASK_PIXELS = MASK_PIXELS
 
@@ -623,8 +392,8 @@ view.MASK_PIXELS = MASK_PIXELS
 -- milliers par image de jeu pour tous les masques et filtres d'une carte.
 local arts = setmetatable({}, { __mode = 'k' }) -- [g] = { [pixels] = image ou false }
 
---- (x, y) : coin haut gauche du dessin. Sans love.image (essais), case par case.
-local function drawArt(g, rows, colors, x, y)
+--- L'image d'un dessin en cases, peinte au premier appel ; false : impossible.
+local function artImage(g, rows, colors)
 	local cache = arts[g]
 	if not cache then cache = {} arts[g] = cache end
 	local image = cache[rows]
@@ -646,6 +415,12 @@ local function drawArt(g, rows, colors, x, y)
 		image = ok and made or false
 		cache[rows] = image
 	end
+	return image
+end
+
+--- (x, y) : coin haut gauche du dessin. Sans love.image (essais), case par case.
+local function drawArt(g, rows, colors, x, y)
+	local image = artImage(g, rows, colors)
 	if image then
 		g.setColor(255, 255, 255, 255)
 		g.draw(image, x, y)
@@ -673,12 +448,14 @@ local function glint(g, x, y, pulse)
 	g.rectangle('fill', x + 1, y + 1, 1, 1)
 end
 
---- Un masque tombé, au pixel du monde, dans la pose tirée de sa place.
+--- Un masque tombé, au pixel du monde. Debout, pour que les deux verres restent ronds ; sa
+-- place dit seulement de quel côté il est tombé. Le reflet part du haut du verre.
 function view.drawMask(g, x, y, pulse)
 	x, y = math.floor(x), math.floor(y)
-	local angle, mirror = ground_art.pose(x, y, 0.6)
-	ground_art.draw(g, MASK_PIXELS, MASK_COLORS, x, y, angle, mirror)
-	glint(g, x - 2, y - 1, pulse)
+	local _, mirror = ground_art.pose(x, y)
+	-- + 0,5 : quinze rangées, posées sur la grille des pixels
+	ground_art.draw(g, MASK_PIXELS, MASK_COLORS, x, y + 0.5, 0, mirror)
+	glint(g, mirror and x + 3 or x - 4, y - 3, pulse)
 	g.setColor(255, 255, 255, 255)
 end
 
@@ -703,69 +480,101 @@ local function drawFigures(g, m)
 	end
 end
 
--- Le repère vers un masque ou un filtre : un masque à gaz vu de face, debout, qui fait le tour
--- de Sean du côté visé ; deux points d'os devant lui disent le sens.
-local POINTER_PIXELS = {
-	'....ooooooo....',
-	'..oohhhhhhhoo..',
-	'.ohhhrrrrrhhho.',
-	'.orooorrroooro.',
-	'orowGGorowGGoro',
-	'oroGGLoroGGLoro',
-	'.orooommmooorro',
-	'..odrommmordo..',
-	'...oooaaaooo...',
-	'...obyyyyybo...',
-	'...obaaaaabo...',
-	'....ooooooo....',
+-- Le repère vers un masque ou un filtre : un petit cadran (boîtier jaune
+-- olive, fond crème, un masque à gaz dedans), qui fait le tour de Sean du côté visé. Un ergot
+-- rouge sur son bord dit le sens. Rien ne bouge.
+local POINTER_GLYPH = {
+	'..ooooo..',
+	'.ohhrrro.',
+	'ohrrrrrro',
+	'ooorrrooo',
+	'owGorowGo',
+	'oGLoroGLo',
+	'.ooohooo.',
+	'.oraaaro.',
+	'..oyyqo..',
+	'..obbbo..',
+	'...ooo...',
 }
-POINTER_PIXELS[7] = '.orooommmoooro.'
-do -- un liseré clair d'un pixel tout autour : lisible dans le noir
-	local function solid(x, y)
-		local c = (POINTER_PIXELS[y] or ''):sub(x, x)
-		return x >= 1 and c ~= '' and c ~= '.'
-	end
+local POINTER_COLORS = {
+	o = { 11, 13, 10 }, h = { 132, 134, 96 }, r = { 94, 101, 70 }, w = { 214, 232, 226 },
+	G = { 104, 152, 156 }, L = { 52, 86, 94 }, a = { 156, 152, 134 }, b = { 96, 93, 80 },
+	y = { 196, 152, 54 }, q = { 126, 98, 40 }, x = { 176, 52, 40 },
+	c = { 206, 196, 164 }, k = { 168, 158, 130 }, -- le fond crème et son bord
+	J = { 176, 148, 54 }, j = { 146, 124, 46 }, i = { 112, 96, 40 }, -- le boîtier, éclairé en haut à gauche
+}
+
+--- Une grille carrée de côté 2 × half + 1, peinte par paint(dx, dy) depuis son centre.
+local function grid(half, paint)
 	local rows = {}
-	for y = 0, #POINTER_PIXELS + 1 do
+	for dy = -half, half do
 		local row = {}
-		for x = 0, #POINTER_PIXELS[1] + 1 do
-			local c = solid(x, y) and POINTER_PIXELS[y]:sub(x, x)
-			if not c then
-				c = (solid(x - 1, y) or solid(x + 1, y) or solid(x, y - 1) or solid(x, y + 1)) and 'k' or '.'
-			end
-			row[#row + 1] = c
-		end
+		for dx = -half, half do row[#row + 1] = paint(dx, dy) or '.' end
 		rows[#rows + 1] = table.concat(row)
 	end
-	POINTER_PIXELS = rows
+	return rows
 end
-local POINTER_COLORS = {
-	k = { 222, 214, 190 }, o = { 11, 13, 10 }, h = { 142, 140, 124 }, r = { 100, 100, 90 },
-	d = { 66, 66, 60 }, w = { 236, 248, 246 }, G = { 126, 176, 190 }, L = { 62, 100, 116 },
-	m = { 38, 40, 36 }, a = { 160, 156, 138 }, b = { 100, 96, 82 }, y = { 222, 170, 52 },
-}
+
+local POINTER_PIXELS = grid(8, function(dx, dy)
+	local col, row = dx + 5, dy + 6 -- la case du masque, centré
+	local glyph = (POINTER_GLYPH[row] or ''):sub(math.max(col, 0), col)
+	if #glyph == 1 and glyph ~= '.' then return glyph end
+	local d = math.sqrt(dx * dx + dy * dy)
+	if d <= 5.5 then return 'c' end
+	if d <= 6.3 then return 'k' end
+	if d <= 7.6 then return dx + dy < -2 and 'J' or dx + dy > 2 and 'i' or 'j' end
+	if d <= 8.5 then return 'o' end
+end)
+
+-- L'ergot, une image par direction : tourner l'image au vol casserait la grille des pixels.
+local POINTER_TIPS = {}
+local TIP_STEPS = 16
+for step = 0, TIP_STEPS - 1 do
+	local a = step * 2 * math.pi / TIP_STEPS
+	local c, s = math.cos(a), math.sin(a)
+	local function inside(dx, dy)
+		local along, across = dx * c + dy * s, dy * c - dx * s
+		-- base sur le bord du boîtier (7,8), pointe à 12,4 : nette même en biais
+		return along >= 7.8 and along <= 12.4 and math.abs(across) <= (12.4 - along) * 0.7 + 0.25
+	end
+	local function red(dx, dy) -- sans pixel orphelin, détaché par la découpe en biais
+		return inside(dx, dy) and (inside(dx - 1, dy) and 1 or 0) + (inside(dx + 1, dy) and 1 or 0)
+			+ (inside(dx, dy - 1) and 1 or 0) + (inside(dx, dy + 1) and 1 or 0) >= 1
+	end
+	POINTER_TIPS[step + 1] = grid(13, function(dx, dy)
+		if red(dx, dy) then return 'x' end
+		if red(dx - 1, dy) or red(dx + 1, dy) or red(dx, dy - 1) or red(dx, dy + 1) then return 'o' end
+	end)
+end
+
 view.POINTER_PIXELS = POINTER_PIXELS
 view.POINTER_RADIUS = 52
+
+--- Le dessin de l'ergot pour cette direction (radians).
+function view.pointerTip(angle)
+	return POINTER_TIPS[math.floor(angle / (2 * math.pi) * TIP_STEPS + 0.5) % TIP_STEPS + 1]
+end
 
 local function drawArrow(g, m)
 	local a = m.arrow
 	if not a or a.distance < 60 then return end
 	local angle = math.atan2(a.y - m.py, a.x - m.px)
-	local c, s = math.cos(angle), math.sin(angle)
-	local x = math.floor(m.px + c * view.POINTER_RADIUS + 0.5)
-	local y = math.floor(m.py + s * view.POINTER_RADIUS + 0.5)
-	drawArt(g, POINTER_PIXELS, POINTER_COLORS, x - 8, y - 7)
-	local step = m.reduced and 0 or (math.sin(m.time * 5) + 1)
-	for i, size in ipairs({ 3, 2 }) do
-		local d = 9 + i * 4 + step
-		local px = math.floor(x + c * d - size / 2 + 0.5)
-		local py = math.floor(y + s * d - size / 2 + 0.5)
-		g.setColor(11, 13, 10, 230)
-		g.rectangle('fill', px - 1, py - 1, size + 2, size + 2)
-		g.setColor(222, 214, 190, 255)
-		g.rectangle('fill', px, py, size, size)
+	local x = math.floor(m.px + math.cos(angle) * view.POINTER_RADIUS + 0.5)
+	local y = math.floor(m.py + math.sin(angle) * view.POINTER_RADIUS + 0.5)
+	for _, rows in ipairs({ POINTER_PIXELS, view.pointerTip(angle) }) do
+		local half = (#rows - 1) / 2
+		drawArt(g, rows, POINTER_COLORS, x - half, y - half)
 	end
 	g.setColor(255, 255, 255, 255)
+end
+
+--- Le verre troué de ce masque et son sens ; nil : aucun morceau ne manque.
+local function holedGlass(m)
+	local level = view.level(view.wear(m))
+	if level < view.HOLE_LEVEL or failed.glass then return nil end
+	local ok, image = pcall(glassFor, m.seed or 1, level)
+	if not ok then return fail('glass', image) end
+	return image, select(2, view.pattern(m.seed))
 end
 
 local function drawVisor(g, m, w, h)
@@ -775,165 +584,29 @@ local function drawVisor(g, m, w, h)
 	local sx, sy = w / view.W, h / view.H
 	-- les bords sombres du verre, même brisé ; sans masque qui protège, l'air toxique au bord
 	g.setColor(255, 255, 255, 255 * opacity)
-	local vignette, level = tex.vignette, view.level(view.wear(m))
-	if level / view.LEVELS >= view.HOLE_AT then -- pas de bord sombre dans la brèche
-		local ok, image = pcall(cached, vignetteCache, (m.seed or 1) .. ':' .. level, function()
-			local gone = view.holeMask(m.seed or 1, level / view.LEVELS)
-			return upload(view.W, view.H, bake(view.W, view.H, { 3, 5, 4 }, function(u, v, x, y)
-				return gone[y * view.W + x] and 0 or view.vignetteAlpha(u, v)
-			end))
-		end)
-		if ok then vignette = image else fail('vignette', image) end
-	end
-	g.draw(vignette, 0, 0, 0, sx, sy)
-	if m.integrity > 0 then
-		-- filtre encrassé : la buée gagne les bords, au rythme d'un souffle lourd
-		local clog = m.clog or 0
-		if clog > 0 then
-			local puff = m.reduced and 1 or 0.8 + 0.2 * math.sin(m.time * 2.4)
-			g.setColor(255, 255, 255, 190 * clog * puff)
-			g.draw(tex.fog, 0, 0, 0, sx, sy)
-		end
-	else
+	g.draw(tex.vignette, 0, 0, 0, sx, sy)
+	if m.integrity <= 0 then
 		local pulse = m.reduced and 0.6 or 0.5 + 0.2 * math.sin(m.time * 5)
 		g.setColor(150, 180, 60, 255 * pulse)
-		g.draw(tex.fog, 0, 0, 0, sx, sy)
+		g.draw(tex.air, 0, 0, 0, sx, sy)
 	end
-end
-
-view.CRACK_W, view.CRACK_H = 640, 360 -- grain des fêlures : 3 px d'écran en 1080p
-
---- Les fêlures en pixels : une arête claire d'une case, son ombre à côté.
--- @return octets RVBA de CRACK_W × CRACK_H
-function view.crackBytes(seed, wear)
-	local W, H = view.CRACK_W, view.CRACK_H
-	local cells = {} -- [index] = { r, g, b, a }
-	local light, dark, facet = { 226, 240, 236 }, { 2, 6, 8 }, { 214, 236, 232 }
-	local function put(x, y, color, a)
-		if x < 0 or y < 0 or x >= W or y >= H then return end
-		local k = y * W + x
-		local old = cells[k]
-		if not old or old[2] < a then cells[k] = { color, a } end
-	end
-	local function line(x1, y1, x2, y2, color, a, dx, dy)
-		local steps = math.max(1, math.ceil(math.max(math.abs(x2 - x1), math.abs(y2 - y1))))
-		for n = 0, steps do
-			put(math.floor(x1 + (x2 - x1) * n / steps) + dx, math.floor(y1 + (y2 - y1) * n / steps) + dy, color, a)
-		end
-	end
-	local segments, shards = view.cracks(seed, wear)
-	local gone = view.holeMask(seed, wear, W, H)
-	local function px(x) return (x + 1) * W / 2 end
-	local function py(y) return (y + 1) * H / 2 end
-	for _, t in ipairs(shards) do -- les éclats accrochent la lumière
-		local ax, ay, bx, by, cx, cy = px(t[1]), py(t[2]), px(t[3]), py(t[4]), px(t[5]), py(t[6])
-		local area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
-		if math.abs(area) > 1 then
-			for y = math.floor(math.min(ay, by, cy)), math.ceil(math.max(ay, by, cy)) do
-				for x = math.floor(math.min(ax, bx, cx)), math.ceil(math.max(ax, bx, cx)) do
-					local u = ((x - ax) * (cy - ay) - (cx - ax) * (y - ay)) / area
-					local v = ((bx - ax) * (y - ay) - (x - ax) * (by - ay)) / area
-					if u >= 0 and v >= 0 and u + v <= 1 then put(x, y, facet, 22) end
-				end
-			end
-		end
-	end
-	for _, s in ipairs(segments) do
-		local x1, y1, x2, y2 = px(s[1]), py(s[2]), px(s[3]), py(s[4])
-		local thick = width(s, wear)
-		-- plus discrètes vers le centre : on doit y voir
-		local near = 0.45 + 0.55 * smooth(view.CLEAR, 0.8, view.radius((s[1] + s[3]) / 2, (s[2] + s[4]) / 2))
-		-- une arête n'accroche pas la lumière partout pareil
-		local a = math.floor((90 + 150 * s.force) * near * (0.7 + 0.3 * math.abs(math.sin((s[1] * 37 + s[2] * 53) * 2.1))))
-		line(x1, y1, x2, y2, light, a, 0, 0)
-		if thick > 1 then line(x1, y1, x2, y2, light, math.floor(a * 0.8), 0, 1) end
-		if thick > 2 then line(x1, y1, x2, y2, facet, math.floor(a * 0.6), 1, 0) end
-		line(x1, y1, x2, y2, dark, math.floor(a * 0.8), thick > 2 and 2 or 1, thick > 1 and 2 or 1)
-	end
-	-- dans la brèche, plus rien : ni fêlure ni éclat
-	for k in pairs(gone) do cells[k] = nil end
-	-- autour de la cassure, le verre est broyé ; au bord, des éclats tiennent encore ; la
-	-- tranche accroche la lumière par endroits, et des fêlures partent de ses angles
-	for n, points in ipairs(view.holes(seed, wear)) do
-		local rng = random(seed * 389 + n * 911)
-		local cx, cy = 0, 0
-		for _, a in ipairs(points) do cx, cy = cx + px(a[1]) / #points, cy + py(a[2]) / #points end
-		for k, a in ipairs(points) do
-			local b = points[k % #points + 1]
-			if view.radius((a[1] + b[1]) / 2, (a[2] + b[2]) / 2) >= view.HOLE_CLEAR then
-				local x1, y1, x2, y2 = px(a[1]), py(a[2]), px(b[1]), py(b[2])
-				local mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-				local ox, oy = mx - cx, my - cy
-				local len = math.max(1, math.sqrt(ox * ox + oy * oy))
-				ox, oy = ox / len, oy / len -- vers le verre qui reste
-				for _ = 1, 26 do -- broyat
-					local t, far = rng(), rng()
-					local x = math.floor(x1 + (x2 - x1) * t + ox * far * far * 16)
-					local y = math.floor(y1 + (y2 - y1) * t + oy * far * far * 16)
-					local grey = rng() < 0.6 and facet or dark
-					local a2 = math.floor((1 - far) * 150)
-					if not gone[math.floor(y / H * view.H) * view.W + math.floor(x / W * view.W)] then
-						put(x, y, grey, a2)
-						if rng() < 0.3 then put(x + 1, y, grey, a2) end
-					end
-				end
-				if rng() < 0.3 then -- un éclat encore accroché
-					local tip = 10 + rng() * 22
-					local tx, ty = mx - ox * tip + (rng() - 0.5) * 10, my - oy * tip + (rng() - 0.5) * 10
-					for f = 0, 1, 0.04 do
-						line(x1 + (tx - x1) * f, y1 + (ty - y1) * f, x2 + (tx - x2) * f, y2 + (ty - y2) * f, facet, 46, 0, 0)
-					end
-					line(x1, y1, tx, ty, light, 190, 0, 0)
-					line(tx, ty, x2, y2, facet, 120, 0, 0)
-				end
-				line(x1, y1, x2, y2, dark, 225, math.floor(ox * 2 + 0.5), math.floor(oy * 2 + 0.5))
-				line(x1, y1, x2, y2, dark, 225, math.floor(ox + 0.5), math.floor(oy + 0.5))
-				-- l'épaisseur du verre : une ombre portée dans le trou, l'ouverture saute aux yeux
-				for o = 1, 6 do
-					line(x1, y1, x2, y2, dark, 190 - o * 26, -math.floor(ox * o + 0.5), -math.floor(oy * o + 0.5))
-				end
-				local glint = math.floor(150 + 105 * rng())
-				line(x1, y1, x2, y2, light, glint, 0, 0)
-				line(x1, y1, x2, y2, light, math.floor(glint * 0.6), math.floor(ox + 0.5), math.floor(oy + 0.5))
-				if glint > 190 then line(x1, y1, x2, y2, light, glint - 60, -math.floor(ox + 0.5), -math.floor(oy + 0.5)) end
-				if k % 4 == 1 then
-					local angle, x, y = math.atan2(oy, ox) + (rng() - 0.5) * 0.8, x1, y1
-					for step = 1, 5 do
-						angle = angle + (rng() - 0.5) * 0.7
-						local nx, ny = x + math.cos(angle) * 12, y + math.sin(angle) * 12
-						if view.radius(nx / W * 2 - 1, ny / H * 2 - 1) < view.CLEAR
-							or gone[math.floor(ny / H * view.H) * view.W + math.floor(nx / W * view.W)] then break end
-						line(x, y, nx, ny, light, 200 - step * 28, 0, 0)
-						x, y = nx, ny
-					end
-				end
-			end
-		end
-	end
-	local empty, parts = pixels.pack(0, 0, 0, 0), {}
-	for k = 0, W * H - 1 do
-		local c = cells[k]
-		parts[k + 1] = c and pixels.pack(c[1][1], c[1][2], c[1][3], c[2]) or empty
-	end
-	return table.concat(parts)
 end
 
 --- Opacité des fêlures : éclatantes à l'impact, puis nettes : elles disent l'état du masque.
 function view.crackAlpha(m)
 	local c = m.cfg and m.cfg.crack or {}
-	local rest, peak = c.rest or 0.8, c.peak or 1
+	local rest, peak = c.rest or 0.95, c.peak or 1
 	return rest + (peak - rest) * view.freshness(m)
 end
 
 local function drawCracks(g, m, w, h)
 	local level = view.level(view.wear(m))
 	if level == 0 or failed.cracks then return end
-	local ok, image = pcall(cached, crackCache, (m.seed or 1) .. ':' .. level, function()
-		return upload(view.CRACK_W, view.CRACK_H, view.crackBytes(m.seed or 1, level / view.LEVELS))
-	end)
+	local ok, image = pcall(crackImage, m.seed or 1, level)
 	if not ok then return fail('cracks', image) end
 	g.setColor(255, 255, 255, 255 * view.crackAlpha(m))
-	g.draw(image, 0, 0, 0, w / view.CRACK_W, h / view.CRACK_H)
+	local _, mirror = view.pattern(m.seed)
+	g.draw(image, mirror < 0 and w or 0, 0, 0, mirror * w / image:getWidth(), h / image:getHeight())
 end
 
 local function outlined(g, text, x, y, color, alpha)
@@ -962,22 +635,51 @@ local function drawTitle(g, m, w, h)
 end
 
 --- Les lunettes et le verre sont devant les yeux : lumière verte (ambre quand elles faiblissent)
--- sur ce qui est posé sur le verre.
+-- sur ce qui est posé sur le verre. L'ambre sombre se voit marron : il n'est posé que sur ce qui
+-- est clair, le reste garde sa couleur. Le vert bascule à l'ambre entre les virages 0,34 et 0,58.
 view.TINT_GLSL = [[
 	extern vec3 u_light;
+	extern float u_plain;  // 1 : lunettes éteintes, aucune teinte
+	extern float u_mirror; // -1 : verre retourné, gauche à droite
+	extern Image u_scene;  // l'image du jeu en petit…
+	extern float u_lit;    // … éclaire les fissures (1)
+	extern Image u_glass;  // le verre…
+	extern float u_cut;    // … rien ne se pose dans ses brèches (1)
 
 	#ifdef PIXEL
 		vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)
 		{
 			vec4 c = Texel(tex, uv) * color;
+			vec2 other = vec2(0.5 + (uv.x - 0.5) * u_mirror, uv.y);
+			if (u_cut > 0.5) c.a *= Texel(u_glass, other).a;
+			if (c.a <= 0.0) return c;
+			if (u_lit > 0.5) {
+				// le verre cassé prend la lumière de ce coin de la scène : discret dans le noir
+				vec3 sum = vec3(0.0);
+				for (int i = 0; i < 12; i++) {
+					float a = float(i) * 2.399963;
+					float r = 0.012 + 0.0045 * float(i);
+					sum += Texel(u_scene, other + vec2(cos(a) * r * 0.5625, sin(a) * r)).rgb;
+				}
+				float near = dot(sum / 12.0, vec3(0.299, 0.587, 0.114));
+				c.rgb *= min(1.15, 0.30 + 1.45 * pow(max(near, 0.0001), 0.62));
+			}
+			if (u_plain > 0.5) return c;
 			float light = dot(c.rgb, vec3(0.299, 0.587, 0.114));
 			// assez pour s'accorder à la vision nocturne, pas assez pour que le sang rouge verdisse
-			return vec4(mix(c.rgb, c.rgb * u_light + light * u_light * 0.25, 0.55), c.a);
+			vec3 lit = mix(c.rgb, c.rgb * u_light + light * u_light * 0.25, 0.55);
+			// lunettes faibles : de l'ambre sur les clairs seulement
+			float low = smoothstep(0.34, 0.58, (u_light.r - 0.62) / 0.38);
+			vec3 warm = vec3(1.0, 0.84, 0.44);
+			vec3 amber = mix(c.rgb, c.rgb * warm + light * warm * 0.25, 0.55);
+			amber = mix(c.rgb, amber, smoothstep(0.55, 0.75, max(amber.r, max(amber.g, amber.b))));
+			return vec4(mix(lit, amber, low), c.a);
 		}
 	#endif
 ]]
 
---- Le tube des lunettes, par-dessus le noir du jeu : grain, champ resserré et son liseré.
+--- Le tube des lunettes, par-dessus le noir du jeu : le grain, jusqu'aux bords de l'écran.
+-- u_tube.x (le champ de signs.tube()) ne se dessine plus : ni cercle ni liseré.
 view.TUBE_GLSL = [[
 	extern vec4 u_tube; // rayon du champ, virage à l'ambre, grain, temps
 
@@ -987,23 +689,14 @@ view.TUBE_GLSL = [[
 			vec2 at = screen / love_ScreenSize.xy;
 			vec2 q = at * 2.0 - vec2(1.0);
 			float far = length(q);
-			// les deux mots en bas au centre restent lisibles
-			float keep = smoothstep(1.0, 1.4, pow(q.x / 0.22, 2.0) + pow((q.y - 0.95) / 0.12, 2.0));
 			float tick = floor(u_tube.w * 14.0);
 			vec2 cell = mod(floor(screen / 3.0) + vec2(tick * 17.0, tick * 31.0), 289.0);
 			float speck = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-			float amount = abs(speck) * u_tube.z * (0.3 + 0.7 * smoothstep(0.35, 1.1, far));
-			vec3 tone = mix(vec3(0.6, 1.0, 0.65), vec3(1.0, 0.82, 0.45), u_tube.y);
+			float amount = abs(speck) * u_tube.z * (0.3 + 0.4 * smoothstep(0.35, 1.1, far));
+			// sur le noir, un grain ambre ferait des points marron : il blanchit avec le virage
+			vec3 tone = mix(vec3(0.6, 1.0, 0.65), vec3(0.92, 0.92, 0.9), smoothstep(0.34, 0.58, u_tube.y));
 			vec3 rgb = speck > 0.0 ? tone * 0.8 : vec3(0.0);
 			float alpha = amount;
-			float outside = 0.95 * smoothstep(u_tube.x - 0.1, u_tube.x + 0.02, far) * keep;
-			rgb = mix(rgb, vec3(0.0), outside);
-			alpha = max(alpha, outside);
-			// le liseré du tube : on voit où finit le champ, même dans le noir
-			float ring = max(0.0, 1.0 - abs(far - (u_tube.x - 0.08)) / 0.035) * keep;
-			vec3 glow = mix(vec3(0.16, 0.6, 0.24), vec3(0.85, 0.52, 0.08), u_tube.y);
-			rgb = mix(rgb, glow, ring);
-			alpha = max(alpha, ring * 0.24);
 			return vec4(rgb, alpha);
 		}
 	#endif
@@ -1031,10 +724,18 @@ local function goggleLight()
 	return { 0.62 + 0.38 * tint, 1 - 0.16 * tint, 0.68 - 0.24 * tint }, field
 end
 
-local function lit(g, light, draw)
-	local tint = light and g.newShader and overlay(g, 'teinte', view.TINT_GLSL)
+-- @param glass verre troué : rien ne se dessine dans ses brèches ; mirror : son sens
+-- @param scene image du jeu en petit : elle éclaire ce qui est dessiné
+local function lit(g, light, draw, glass, mirror, scene)
+	local tint = (light or glass or scene) and g.newShader and overlay(g, 'teinte', view.TINT_GLSL)
 	if not tint then return draw() end
-	tint:send('u_light', light)
+	tint:send('u_light', light or { 1, 1, 1 })
+	tint:send('u_plain', light and 0 or 1)
+	tint:send('u_mirror', mirror or 1)
+	tint:send('u_cut', glass and 1 or 0)
+	if glass then tint:send('u_glass', glass) end
+	tint:send('u_lit', scene and 1 or 0)
+	if scene then tint:send('u_scene', scene) end
 	g.setShader(tint)
 	local ok, err = pcall(draw)
 	g.setShader()
@@ -1049,16 +750,19 @@ function view.drawScreen(g, m)
 	g.push()
 	g.origin()
 	local w, h = g.getWidth(), g.getHeight()
-	lit(g, goggleLight(), function()
+	local light = goggleLight()
+	lit(g, light, function()
 		if m.integrity > 0 then
 			visor_spores.draw(g, m.spores, w, h, m.reduced)
 			visor_blood.draw(g, m.blood, w, h, m.time, m.reduced)
 		end
 		drawRed(g, m, w, h) -- la vie : avec ou sans masque
-		signs.draw(g, m.signs, w, h) -- souffle et traces des infectés, veines
-		drawCracks(g, m, w, h)
+		signs.draw(g, m.signs, w, h) -- traces des infectés, veines
 	end)
-	signs.drawDiode(g, w, h) -- la diode des lunettes, avec ou sans masque
+	if view.wear(m) > 0.01 then
+		local _, mirror = view.pattern(m.seed)
+		lit(g, light, function() drawCracks(g, m, w, h) end, nil, mirror, canvas and canvas.scene)
+	end
 	drawTitle(g, m, w, h)
 	g.pop()
 	g.setColor(255, 255, 255, 255)
@@ -1087,7 +791,8 @@ function view.draw(g, m)
 	g.origin()
 	local w, h = g.getWidth(), g.getHeight()
 	drawTube(g, m, w, h)
-	lit(g, goggleLight(), function() drawVisor(g, m, w, h) end)
+	local glass, mirror = holedGlass(m) -- pas de bord sombre dans la brèche
+	lit(g, goggleLight(), function() drawVisor(g, m, w, h) end, glass, mirror)
 	g.pop()
 	g.setColor(255, 255, 255, 255)
 	view.drawScreen(g, m)
@@ -1164,6 +869,8 @@ view.SHADER_GLSL = [[
 	extern float u_time;
 	extern Image u_glass;
 	extern float u_glassOn;
+	extern float u_mirror; // -1 : verre retourné, gauche à droite
+	extern float u_dirt;   // le verre sali et piqué : ce qu'on voit par une brèche est plus clair
 	extern vec2 u_amp;
 	extern vec2 u_blur;
 	extern float u_grade;
@@ -1176,7 +883,10 @@ view.SHADER_GLSL = [[
 		vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)
 		{
 			// le verre manque : l'image nue, à l'air libre
-			if (u_glassOn > 0.5 && Texel(u_glass, uv).a < 0.5) return vec4(Texel(tex, uv).rgb, 1.0);
+			vec4 glass = vec4(vec3(128.0 / 255.0), 1.0);
+			if (u_glassOn > 0.5) glass = Texel(u_glass, vec2(0.5 + (uv.x - 0.5) * u_mirror, uv.y));
+			vec3 bare = Texel(tex, uv).rgb;
+			if (glass.a < 0.01) return vec4(bare, 1.0);
 			vec2 d = uv - vec2(0.5);
 			float edge = smoothstep(0.18, 0.62, length(d));
 			// les deux mots en bas au centre ne bougent pas
@@ -1188,22 +898,16 @@ view.SHADER_GLSL = [[
 			vec2 push = (uv - u_press.xy) * vec2(u_press.w, 1.0);
 			float bulge = u_press.z * max(0.0, 1.0 - dot(push, push) / 0.16);
 			p += (u_press.xy - uv) * bulge * bulge * 0.3;
-			// le verre brisé : chaque éclat montre l'image un peu à côté
-			vec3 piece = (Texel(u_glass, uv).rgb - vec3(128.0 / 255.0)) * u_glassOn * keep;
+			// le verre brisé : chaque plaque montre l'image un peu à côté
+			vec3 piece = (glass.rgb - vec3(128.0 / 255.0)) * keep;
+			piece.r *= u_mirror;
 			p += piece.rg * 2.0 * u_amp;
-			// dans un éclat, l'image est en gros pixels et reste nette au milieu du flou
-			float shard = length(piece.rg);
-			if (shard > 0.04) {
-				vec2 cell = max(u_amp * 0.26, vec2(0.0005));
-				p = (floor(p / cell) + vec2(0.5)) * cell;
-			}
-			// le bord d'un éclat accroche une frange de couleur
-			off += piece.rg * u_amp * 0.06;
+			// l'épaisseur du verre sépare un peu les couleurs
+			off += piece.rg * 0.32 * u_amp;
 			vec3 c = vec3(Texel(tex, p + off).r, Texel(tex, p).g, Texel(tex, p - off).b);
 			// les bords et les coins du verre, flous : deux couronnes de prises autour du point
 			vec2 g = uv * 2.0 - vec2(1.0);
 			float soft = smoothstep(0.7, 1.12, pow(pow(abs(g.x), 4.0) + pow(abs(g.y), 4.0), 0.25)) * keep;
-			soft *= clamp(1.0 - shard * 5.0, 0.0, 1.0);
 			if (soft > 0.01) {
 				vec3 sum = c;
 				for (int i = 0; i < 8; i++) {
@@ -1224,10 +928,20 @@ view.SHADER_GLSL = [[
 			if (u_tube.x > 0.0) {
 				// lunettes : la traîne et le virage à l'ambre (le champ et le grain sont posés après le noir)
 				c = mix(c, Texel(u_ghost, p).rgb, u_tube.z);
+				// l'ambre sombre se voit marron : les ombres tombent au noir, le reste est relevé
+				// en ambre franc. Vert ou ambre, jamais le mélange des deux (olive).
 				float light = dot(c, vec3(0.299, 0.587, 0.114));
-				c = mix(c, light * vec3(1.25, 0.88, 0.38), u_tube.y);
+				float value = min(1.0, smoothstep(0.04, 0.18, light) * (0.62 + 0.8 * light));
+				vec3 amber = value * vec3(1.0, 0.70, 0.0);
+				// le sang garde son rouge
+				float blood = smoothstep(0.45, 0.65, (c.r - max(c.g, c.b)) / max(c.r, 0.001));
+				c = mix(c, amber, smoothstep(0.34, 0.58, u_tube.y) * (1.0 - blood));
 			}
-			return vec4(c * (1.0 + piece.b * 0.35), 1.0);
+			// plaque sombre, verre sale : jamais sur l'ambre, qui virerait au marron
+			float shade = u_tube.x > 0.0 ? 1.0 - smoothstep(0.34, 0.58, u_tube.y) : 1.0;
+			c *= mix(vec3(1.0), vec3(0.86, 0.915, 0.905), u_dirt * shade);
+			c *= 1.0 + 1.4 * (piece.b > 0.0 ? piece.b : piece.b * shade);
+			return vec4(mix(bare, c, glass.a), 1.0);
 		}
 	#endif
 ]]
@@ -1241,6 +955,22 @@ function view.aberration(m)
 	local wave = 0
 	if not m.reduced then wave = 0.006 * clamp((m.exposure - 0.55) / 0.45, 0, 1) end
 	return shift, wave
+end
+
+--- Une toile lissée : une plaque décale l'image de moins d'un pixel par endroits.
+local function smoothCanvas(g, w, h)
+	local made = g.newCanvas(w, h)
+	if made.setFilter then made:setFilter('linear', 'linear') end
+	return made
+end
+
+--- Le shader de composition et la toile à la taille de l'écran.
+local function prepareFrame(g)
+	shader = shader or g.newShader(view.SHADER_GLSL)
+	local w, h = g.getWidth(), g.getHeight()
+	if not canvas or canvas.w ~= w or canvas.h ~= h then
+		canvas = { w = w, h = h, object = smoothCanvas(g, w, h) }
+	end
 end
 
 local function composite(original, self, ...)
@@ -1258,13 +988,7 @@ local function composite(original, self, ...)
 		return original(self, ...)
 	end
 	local g = love.graphics
-	local ready, err = pcall(function()
-		shader = shader or g.newShader(view.SHADER_GLSL)
-		local w, h = g.getWidth(), g.getHeight()
-		if not canvas or canvas.w ~= w or canvas.h ~= h then
-			canvas = { w = w, h = h, object = g.newCanvas(w, h) }
-		end
-	end)
+	local ready, err = pcall(prepareFrame, g)
 	if not ready then
 		fail('aberration', err)
 		return original(self, ...)
@@ -1277,7 +1001,7 @@ local function composite(original, self, ...)
 	-- la traîne : une image gardée de côté, renouvelée dix fois par seconde
 	if trail > 0 then
 		if not canvas.other then
-			local ok, other = pcall(g.newCanvas, canvas.w, canvas.h)
+			local ok, other = pcall(smoothCanvas, g, canvas.w, canvas.h)
 			if ok then canvas.other, canvas.swapAt = other, model.time end
 		elseif model.time - canvas.swapAt > 0.1 or model.time < canvas.swapAt then
 			canvas.object, canvas.other, canvas.swapAt, canvas.ghost = canvas.other, canvas.object, model.time, true
@@ -1304,10 +1028,14 @@ local function composite(original, self, ...)
 		shader:send('u_wave', wave)
 		shader:send('u_time', model.time)
 		shader:send('u_glassOn', glass and 1 or 0)
+		shader:send('u_mirror', model and select(2, view.pattern(model.seed)) or 1)
 		local blur = view.BLUR_PX * soft * canvas.h / 1080
 		shader:send('u_blur', { math.max(blur, 0.001) / canvas.w, math.max(blur, 0.001) / canvas.h })
-		shader:send('u_grade', soft > 0 and ((model.cfg and model.cfg.grade) or 0.18) or 0)
+		-- la teinte froide du verre sale croît avec l'usure (règle « matière & usure »)
+		local wear = model and view.wear(model) or 0
+		shader:send('u_grade', soft > 0 and ((model.cfg and model.cfg.grade) or 0.18) * (1 + 1.2 * wear) or 0)
 		shader:send('u_lift', soft > 0 and ((model.cfg and model.cfg.lift) or 0.16) or 0)
+		shader:send('u_dirt', glass and smooth(0.05, 0.9, wear) or 0)
 		if glass then
 			local px = view.GLASS_PX * strength * canvas.h / 1080
 			shader:send('u_glass', glass)
@@ -1319,12 +1047,19 @@ local function composite(original, self, ...)
 		g.setShader(shader)
 		g.draw(canvas.object, 0, 0)
 		g.setShader()
+		if glass then -- la même image en petit, pour éclairer les fissures (drawScreen)
+			local sw, sh = math.ceil(canvas.w / 8), math.ceil(canvas.h / 8)
+			canvas.scene = canvas.scene or smoothCanvas(g, sw, sh)
+			set(canvas.scene)
+			g.draw(canvas.object, 0, 0, 0, sw / canvas.w, sh / canvas.h)
+			set()
+		end
 		g.setBlendMode('alpha', 'alphamultiply')
 		g.pop()
 	end)
 	if not drawn then
 		fail('aberration', problem)
-		pcall(function() g.setShader() g.setBlendMode('replace', 'premultiplied') g.draw(canvas.object, 0, 0)
+		pcall(function() set() g.setShader() g.setBlendMode('replace', 'premultiplied') g.draw(canvas.object, 0, 0)
 			g.setBlendMode('alpha', 'alphamultiply') end)
 	end
 end
@@ -1350,11 +1085,26 @@ end
 
 -- --- Branchement -----------------------------------------------------------------------
 
-local woundNow, woundAt = nil, nil
+local warmed -- palier dont les images, et celles du suivant, sont déjà lues
+
+--- Le verre du palier actuel et du suivant, lu d'avance : le coup ne lit rien sur le disque.
+local function warmGlass(m)
+	local level, seed = view.level(view.wear(m)), m.seed or 1
+	warmed = level
+	for _, at in ipairs({ level, math.min(level + 1, view.LEVELS) }) do
+		for what, make in pairs({ cracks = crackImage, glass = ((m.cfg and m.cfg.glass) or 1) > 0 and glassFor or nil }) do
+			if at > 0 and not failed[what] then
+				local ok, err = pcall(make, seed, at)
+				if not ok then fail(what, err) end
+			end
+		end
+	end
+end
 
 --- La blessure montrée suit la vie : vite quand elle baisse, en douceur quand on se soigne.
 function view.set(m)
 	model = m
+	view.stepRed()
 	if not m or m.hidden or not m.time or not m.health then return end
 	local target, dt = view.damage(m), woundAt and m.time - woundAt
 	if not woundNow or not dt or dt < 0 or dt > 1 then
@@ -1364,6 +1114,34 @@ function view.set(m)
 		if math.abs(target - woundNow) < 0.004 then woundNow = target end
 	end
 	woundAt, m.wound = m.time, woundNow
+	-- le palier d'après se lit une seconde après le coup, jamais pendant
+	if warmed and warmed ~= view.level(view.wear(m)) and (not m.hitAt or m.time - m.hitAt > 1) then warmGlass(m) end
+end
+
+--- Préchargement, hors dessin : compile les shaders et cuit les images avant que la visière se
+-- montre (elle reste masquée en cinématique). Rien ne se dessine. Sans effet la seconde fois,
+-- rejouable après view.stop(). La colorimétrie n'a rien à préparer : goggleLight la relit à
+-- chaque dessin, seul son shader doit être prêt.
+-- @param m l'état du masque : ses fêlures et sa brèche actuelles sont cuites aussi
+function view.preload(m)
+	local g = love and love.graphics
+	if not g then return end
+	if g.newShader then
+		overlay(g, 'teinte', view.TINT_GLSL)
+		overlay(g, 'tube', view.TUBE_GLSL)
+		if g.newCanvas and not failed.aberration then
+			local ok, err = pcall(prepareFrame, g)
+			if not ok then fail('aberration', err) end
+		end
+	end
+	if not love.image then return end
+	prepareRed()
+	signs.prepare()
+	visor_spores.prepare(g)
+	artImage(g, POINTER_PIXELS, POINTER_COLORS)
+	for _, tip in ipairs(POINTER_TIPS) do artImage(g, tip, POINTER_COLORS) end
+	if not loadTextures() or not m then return end
+	warmGlass(m)
 end
 
 --- À appeler hors dessin : pose les deux couches et l'enveloppe de l'image.
@@ -1378,10 +1156,7 @@ function view.attach()
 			if not ok then fail(what, err) end
 		end }
 	end
-	if love.image then
-		prepareRed()
-		signs.prepare()
-	end
+	view.preload(model) -- une fois par installation : ensuite, les couches sont posées
 	local made = { layer(view.drawGround, 'masques au sol'), layer(view.draw, 'visière') }
 	local ok, err = pcall(function()
 		priorityRenderer:add(made[1], world_layer.FLOOR) -- décor : éclairé par le jeu
@@ -1392,8 +1167,8 @@ end
 
 function view.stop()
 	model = nil
-	woundNow, woundAt = nil, nil
-	glassCache, crackCache, redCache, vignetteCache = {}, {}, {}, {}
+	woundNow, woundAt, warmed = nil, nil, nil
+	glassCache, crackCache, redCache, redWork = {}, {}, {}, nil
 	unhook()
 	if drawers then
 		for _, d in ipairs(drawers) do pcall(priorityRenderer.remove, priorityRenderer, d) end

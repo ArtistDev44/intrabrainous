@@ -21,6 +21,7 @@ local horde_ai = require('scripts/horde_ai')
 local log = require('scripts/log')
 local pixels = require('scripts/pixels')
 local settings = require('scripts/settings')
+local spread = require('scripts/spread')
 local zombie_anim = require('scripts/zombie_anim')
 
 local feast = {}
@@ -90,7 +91,8 @@ end
 --- Corps du décor retenus pour une scène : loin du joueur et les uns des autres.
 function feast.bodies(world, px, py)
 	local cfg, list = feast.cfg, {}
-	for _, object in ipairs(world and world.objects or {}) do
+	for i, object in ipairs(world and world.objects or {}) do
+		if i % 200 == 0 then spread.pause() end
 		if object.class == 'map_decor' and tostring(object.quad):find('_death_%d+_%d+$')
 			and object.getCenter then
 			local x, y = object:getCenter()
@@ -117,6 +119,9 @@ local function place(owner, state, px, py)
 		if scenes >= cfg.scenes or total >= cfg.total then break end
 		local wanted = math.floor(between({ cfg.group[1], cfg.group[2] + 0.999 }))
 		wanted = math.min(wanted, cfg.total - total)
+		-- il a pu avancer pendant le calcul : rien n'apparaît sous ses yeux
+		local nx, ny = owner:getPlayerPos()
+		if nx and (body.x - nx) ^ 2 + (body.y - ny) ^ 2 < cfg.unseen ^ 2 then wanted = 0 end
 		local start, count = feast.random() * 2 * math.pi, 0
 		for i = 0, 7 do
 			if count >= wanted then break end
@@ -129,6 +134,7 @@ local function place(owner, state, px, py)
 				if not entry then break end
 				entry.meal = { x = body.x, y = body.y, sx = sx, sy = sy, there = true }
 				count = count + 1
+				spread.pause() -- un ou deux par image : tous d'un coup figeaient le jeu
 			end
 		end
 		if count > 0 then
@@ -340,13 +346,21 @@ local function attach(owner, state)
 	end
 end
 
+--- Un pas de la mise en place.
+local function advance(state)
+	if state.placing and spread.step(state.placing) then state.placing = nil end
+end
+
 local function step(owner, state, elapsed)
 	local cfg = feast.cfg
 	local px, py = owner:getPlayerPos()
 	if not state.placed and state.clock >= cfg.delay and px then
 		state.placed = true
 		-- une partie reprise garde ses infectés : on n'en ajoute pas à chaque chargement
-		if modMap(owner) and not owner.resumed then place(owner, state, px, py) end
+		if modMap(owner) and not owner.resumed then
+			state.placing = spread.new(function() place(owner, state, px, py) end)
+			advance(state)
+		end
 	end
 	for _, body in ipairs(owner.trip and owner.trip.corpses or {}) do
 		if not state.seen[body] then
@@ -399,10 +413,13 @@ function feast.update(owner, dt)
 	attach(owner, state)
 	if state.failed then return end
 	state.clock, state.timer = state.clock + dt, state.timer + dt
-	if state.timer < 0.25 then return end
-	local elapsed = state.timer
-	state.timer = 0
-	local ok, err = pcall(step, owner, state, elapsed)
+	local ok, err = pcall(advance, state)
+	if ok then
+		if state.timer < 0.25 then return end
+		local elapsed = state.timer
+		state.timer = 0
+		ok, err = pcall(step, owner, state, elapsed)
+	end
 	if not ok then
 		state.failed = true
 		log.write('[festin] ERREUR, abandon pour cette partie : ' .. tostring(err))

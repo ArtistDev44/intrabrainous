@@ -164,7 +164,10 @@ local function repel(npc, player)
 	-- il tombe en glissant en arrière ; sans scripts/downed.lua, il y est posé
 	if target then
 		local downed = downedModule()
-		if not (downed and downed.push and downed.push(npc, target[1], target[2])) then
+		-- à terre mais voie coupée depuis sa place : il tombe là, sans traverser le coin
+		local push = downed and downed.push
+		if not (push and (push(npc, target[1], target[2]) or isDown(npc)))
+			and not pace.slide(npc, target[1], target[2], cfg.fallback) then
 			try(npc, 'setPos', target[1], target[2])
 		end
 	end

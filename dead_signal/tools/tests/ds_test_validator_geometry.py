@@ -139,7 +139,7 @@ class TestPlancheZombieLivree(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             txt = Path(tmp) / 'ds_zombie_tank.txt'
             txt.write_text(change_txt(source.read_text(encoding='utf-8')), encoding='utf-8')
-            sheet = Image.new('RGBA', (510, 1273))
+            sheet = Image.new('RGBA', (510, 1318))
             if change_png:
                 change_png(sheet)
             sheet.save(txt.with_suffix('.png'))

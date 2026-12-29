@@ -7,6 +7,9 @@ local function add(language, texts)
 end
 
 add('en', {
+	ds_sd_objective = 'Objective', ds_sd_examine = '%s: examine', ds_sd_plan = '{M}: map',
+	ds_sd_reste = 'stay here', ds_sd_who_radio = 'Radio', ds_sd_who_soldier = 'Soldier',
+	ds_sd_to_be_continued = 'To be continued',
 	ds_sd_lieu_tas = 'Pile to burn',
 	ds_sd_courant = 'Power is back: the lights are on. Turn your goggles off to save the battery.',
 	ds_sd_freine = 'Antivirals in the bag. They slow it down, they don\'t cure it.',
@@ -341,6 +344,9 @@ add('en', {
 	ds_sd_fin_injecte = 'Sean turns the key, opens a crack, reaches in. The needle goes in. He closes it.',
 })
 add('fr', {
+	ds_sd_objective = 'Objectif', ds_sd_examine = '%s : examiner', ds_sd_plan = '{M} : plan',
+	ds_sd_reste = 'restez ici', ds_sd_who_radio = 'Radio', ds_sd_who_soldier = 'Soldat',
+	ds_sd_to_be_continued = 'À suivre',
 	ds_sd_lieu_tas = 'Tas à brûler',
 	ds_sd_courant = 'Le courant revient : la lumière se rallume. Coupez les lunettes pour épargner la batterie.',
 	ds_sd_freine = 'Antiviraux dans le sac. Ça ralentit, ça ne guérit pas.',

@@ -254,13 +254,17 @@ end
 --- Definition d'une boucle (ambience / couche tank).
 -- Musique de combat du jeu (couche s4 de la mission 13 annexe, 4 min 42), jouée dans les égouts.
 audio_director.SEWER_TRACK = 'music/gameplay/iv2/13_side_s4.ogg'
+-- Le même fichier, écrit avec deux barres (le moteur n'en garde qu'une). Le jeu range ses sources par
+-- chemin : sous le même nom, il couperait notre boucle en rendant sa musique, ou l'inverse.
+audio_director.SEWER_LOOP = 'music/gameplay/iv2//13_side_s4.ogg'
 
 --- Un fichier du jeu est-il là ? Au moindre doute : non (le chargeur audio ne doit pas le chercher).
 function audio_director.gameFileExists(path)
+	-- Un mod n'a de love.filesystem que isFile (engine/extrafilesystem.lua) : getInfo y est nil. La
+	-- fonction du jeu pour ses cartes est un getInfo(chemin) ~= nil, valable pour tout fichier.
 	local ok, found = pcall(function()
-		local fs = love.filesystem
-		if fs.getInfo then return fs.getInfo(path) ~= nil end
-		return fs.exists(path)
+		if game and game.getMapExists then return game.getMapExists(path) end
+		return love.filesystem.isFile(path)
 	end)
 	return ok and found == true
 end
@@ -447,7 +451,7 @@ function audio_director.registerAll()
 		{ 'ds_ui_back',         S .. 'ui/ds_ui_back.ogg', 0.6 },
 		{ 'ds_ui_error',        S .. 'ui/ds_ui_error.ogg', 0.6 },
 	}
-	-- voix des sept boss (scripts/boss_data.lua, tools/generate_boss_audio.py)
+	-- voix des trois boss (scripts/boss_data.lua, tools/generate_boss_audio.py)
 	for _, d in ipairs(require('scripts/boss_data').soundDefs(S)) do defs[#defs + 1] = d end
 	-- les vieux infectés (scripts/elders.lua, tools/generate_elder_audio.py)
 	for _, name in ipairs({ 'ds_elder_voice', 'ds_elder_listen', 'ds_elder_lunge' }) do
@@ -483,10 +487,10 @@ function audio_director.registerAll()
 
 	-- le morceau des égouts (scripts/sewer_story.lua) : une musique de combat du jeu, lue en flux chez
 	-- le joueur (rien n'est copié dans le mod), sur le volume de la musique. Absente : rien.
-	if audio_director.gameFileExists(audio_director.SEWER_TRACK) then
-		local sewerLoop = loopDef('ds_sewers_music', audio_director.SEWER_TRACK, 0.9,
+	if audio_director.gameFileExists(audio_director.SEWER_LOOP) then
+		local sewerLoop = loopDef('ds_sewers_music', audio_director.SEWER_LOOP, 0.9,
 			(sound and sound.VOLUME_TYPES and sound.VOLUME_TYPES.MUSIC) or nil)
-		sewerLoop.sound = { audio_director.SEWER_TRACK } -- chemin du jeu, pas du mod
+		sewerLoop.sound = { audio_director.SEWER_LOOP } -- chemin du jeu, pas du mod
 		sewerLoop.soundType = 'stream'
 		registerSound('ds_sewers_music', sewerLoop)
 	end

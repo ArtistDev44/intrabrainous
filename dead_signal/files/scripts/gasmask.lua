@@ -30,6 +30,7 @@ local hud = require('scripts/hud')
 local audio_director = require('scripts/audio_director')
 local global_mode = require('scripts/global_mode')
 local scavenge = require('scripts/scavenge')
+local spread = require('scripts/spread')
 local view = require('scripts/gasmask_view')
 local visor_blood = require('scripts/visor_blood')
 local gasmask_audio = require('scripts/gasmask_audio')
@@ -94,14 +95,6 @@ end
 --- Plus de filtre : on ne tire plus d'air neuf.
 function Mask:saturated()
 	return self:filterConfig() ~= nil and self:protecting() and self.filter <= 0
-end
-
---- 0 tant que le filtre va bien, 1 saturé.
-function Mask:clog()
-	local f = self:filterConfig()
-	if not f or not self:protecting() then return 0 end
-	local low = f.low or 0.25
-	return clamp((low - self.filter) / low, 0, 1)
 end
 
 --- Le filtre s'encrasse sous un masque porté, plus vite en courant, verre fêlé ou près des
@@ -196,7 +189,8 @@ local ANCHORS = { '^dropped_weapon', '^ammo_pickup', 'medkit', 'bandage', '^ds_h
 --- Le matériel et les morts de la carte.
 function gasmask.anchors(objects, extra)
 	local out = {}
-	for _, o in ipairs(objects or {}) do
+	for i, o in ipairs(objects or {}) do
+		if i % 100 == 0 then spread.pause() end
 		local class = tostring(o.class or '')
 		for _, pattern in ipairs(ANCHORS) do
 			if class:find(pattern) then
@@ -254,14 +248,38 @@ function gasmask.plan(c, points, anchors, start, avoid)
 		if a.x ~= b.x then return a.x < b.x end
 		return a.y < b.y
 	end
+	-- Les points arrivent déjà du plus proche au plus loin : il ne reste qu'à départager ceux à
+	-- même distance, par petits groupes (une liste en désordre est triée d'un bloc).
+	local function arrange(list)
+		for i = 2, #list do
+			if (list[i].d or 0) < (list[i - 1].d or 0) then return table.sort(list, nearest) end
+		end
+		local from = 1
+		while from <= #list do
+			local group, d = {}, list[from].d or 0
+			local to = from
+			while list[to] and (list[to].d or 0) == d do
+				group[#group + 1] = list[to]
+				to = to + 1
+			end
+			if #group > 1 then
+				table.sort(group, nearest)
+				for i, p in ipairs(group) do list[from + i - 1] = p end
+				spread.pause()
+			end
+			from = to
+		end
+	end
 	local function fill(gap, wanted)
 		local list = {}
 		for i = 1, #points do
+			if i % 200 == 0 then spread.pause() end
 			local p = points[i]
 			if free(p, gap) and (not wanted or wanted(p)) then list[#list + 1] = p end
 		end
-		table.sort(list, nearest)
-		for _, p in ipairs(list) do
+		arrange(list)
+		for i, p in ipairs(list) do
+			if i % 200 == 0 then spread.pause() end
 			if #spots >= max then return end
 			if free(p, gap) then spots[#spots + 1] = { x = p.x, y = p.y } end
 		end
@@ -433,14 +451,17 @@ local function scatter(owner)
 	if not run.planned then
 		local points = reachable(px, py) or {}
 		run.anchors = gasmask.anchors(worldObjects(), owner.scavenge and owner.scavenge.spots)
-		run.planned = gasmask.plan(cfg(), points, run.anchors, { x = px, y = py })
+		local masks = gasmask.plan(cfg(), points, run.anchors, { x = px, y = py })
 		if f then
 			local c = { anchorRadius = cfg().anchorRadius, max = f.max, spacing = f.spacing, gap = f.gap,
 				startGap = f.startGap, maskGap = f.maskGap }
-			run.plannedFilters = gasmask.plan(c, points, run.anchors, { x = px, y = py }, run.planned)
+			run.plannedFilters = gasmask.plan(c, points, run.anchors, { x = px, y = py }, masks)
 		end
+		run.planned = masks
 		dlog(#run.planned .. ' masque(s) et ' .. #(run.plannedFilters or {}) .. ' filtre(s) de rechange, '
 			.. #run.anchors .. ' repère(s)')
+		px, py = owner:getPlayerPos() -- il a pu avancer pendant le calcul
+		if not px then return end
 	end
 	refill(run.spots, run.planned, px, py, (cfg().pickupRadius or 22) * 3)
 	if f then refill(run.filters, run.plannedFilters, px, py, (f.pickupRadius or 36) * 2) end
@@ -749,8 +770,8 @@ local function step(owner, dt)
 	if run.delay then
 		run.delay = run.delay - dt
 		if run.delay <= 0 then
-			run.delay = nil
-			scatter(owner)
+			run.scattering = run.scattering or spread.new(function() scatter(owner) end)
+			if spread.step(run.scattering) then run.delay, run.scattering = nil, nil end
 		end
 	end
 	local last = run.trail[#run.trail]
@@ -830,7 +851,7 @@ local function step(owner, dt)
 		choking = not mask:protecting() and mask.grace <= 0,
 		health = clamp((tonumber(try(player, 'getHealth')) or value) / max, 0, 1),
 		flash = run.flash, hitAt = run.hitAt, impacts = run.impacts or 0, seed = run.seed,
-		spots = run.spots, filters = run.filters, clog = mask:clog(), figures = run.figures, arrow = arrow, cfg = c,
+		spots = run.spots, filters = run.filters, figures = run.figures, arrow = arrow, cfg = c,
 		spores = mask.spores,
 	})
 	view.attach()

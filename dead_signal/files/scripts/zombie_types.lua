@@ -165,8 +165,7 @@ zombie_types.RENDER_SCALE = { normal = 1, sprinter = 0.92, tank = 1.35, spitter 
 -- 'soldier' n'est pas une classe : c'est l'allure des zombies classiques militaires
 -- d'ANTIDOTE (npc.__dsSoldier, posé par antidote.markSoldier).
 local SPRITE_VARIANTS = { 'normal', 'sprinter', 'tank', 'spitter', 'exploder', 'screamer',
-	'soldier', 'boss_boucher', 'boss_couveuse', 'boss_sonneur', 'boss_blinde',
-	'boss_ecorche', 'boss_goule', 'boss_brumeux' }
+	'soldier', 'boss_couveuse', 'boss_blinde', 'boss_ecorche' }
 
 -- Un boss (npc.__dsBoss, posé par scripts/boss.lua) a sa planche et sa taille.
 local function scaleFor(npc, category)
@@ -645,6 +644,7 @@ function zombie_types.register()
 	zombie_types.registerBlood()
 	require('scripts/maim').install() -- un amputé sauvegardé le reste au chargement
 	require('scripts/corpse_rot').install() -- un mort colonisé aussi
+	require('scripts/vision_guard').install() -- singleEnemy réaligné après tout retrait d'ennemi
 	zombie_types.registered = true
 end
 

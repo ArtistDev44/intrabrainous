@@ -66,18 +66,28 @@ T.test('un corps debout ne recouvre pas le joueur ; un zombie à terre reste en 
 	T.assertEqual(lying.x, 5)
 end)
 
-T.test('« Carry » retiré ; « achever » reste, sauf sur un zombie à terre du mod', function()
+T.test('« Carry » retiré ; « achever » reste ; à terre, scripts/stomp.lua y répond', function()
 	local npc = zombie()
 	npc.startGrabbingBody = function() end
-	local finish = { interact = function() end, actionCheck = function() return true end }
+	local asked, native = {}, 0
+	package.loaded['scripts/stomp'] = { offers = function(_, who) asked[#asked + 1] = who return 'offre' end,
+		execute = function(_, who) asked[#asked + 1] = who end }
+	npc.finishOff = function() native = native + 1 end
+	local finish = { interact = npc.finishOff, actionCheck = function() return true end }
 	local shared = { { interact = npc.startGrabbingBody }, finish }
 	npc.interactionList = shared
 	pace.noCarry(npc)
 	T.assertEqual(#npc.interactionList, 1)
 	T.assertEqual(#shared, 2, 'la liste du jeu reste intacte')
 	T.assertTrue(npc.interactionList[1].actionCheck(npc))
+	npc.interactionList[1].interact(npc, 'joueur')
+	T.assertEqual(native, 1, 'assommé par le jeu : son geste')
 	npc.__dsDown = {}
-	T.assertTrue(not npc.interactionList[1].actionCheck(npc))
+	T.assertEqual(npc.interactionList[1].actionCheck(npc, 'a'), 'offre')
+	npc.interactionList[1].interact(npc, 'b')
+	T.assertEqual(table.concat(asked, ' '), 'a b')
+	T.assertEqual(native, 1)
+	package.loaded['scripts/stomp'] = nil
 end)
 
 os.exit(T.run() and 0 or 1)

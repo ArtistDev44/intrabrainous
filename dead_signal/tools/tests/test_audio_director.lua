@@ -616,12 +616,13 @@ T.test('suivi en panne : une ligne au journal, aucune erreur pour le jeu', funct
 end)
 
 T.test('égouts : le morceau du jeu est référencé chez le joueur ; absent, rien ne le demande', function()
-	local oldLove, oldPlayback = _G.love, _G.musicPlayback
+	local oldLove, oldPlayback, oldGame = _G.love, _G.musicPlayback, _G.game
 	local lists
 	local function register(present)
 		lists = {}
-		_G.love = { filesystem = { getInfo = function(p)
-			return present and p == audio.SEWER_TRACK and {} or nil end } }
+		-- ce qu'un mod voit vraiment : love.filesystem réduit à isFile, et la table game
+		_G.love = { filesystem = { isFile = function() return false end } }
+		_G.game = { getMapExists = function(p) return present and p == audio.SEWER_TRACK end }
 		_G.musicPlayback = { PLAYLIST_TYPE = { CALM = 1, SUSPICION = 2, ALERT = 3, ALERT_SUSTAIN = 4, COMBAT = 5 },
 			registerPlaylist = function(_, def) lists[def.name] = def end }
 		T.assertTrue(audio.registerPlaylist())
@@ -631,9 +632,14 @@ T.test('égouts : le morceau du jeu est référencé chez le joueur ; absent, ri
 	register(false)
 	T.assertTrue(lists.ds_sewers == nil)
 	T.assertTrue(lists.ds_silence ~= nil and lists.ds_ambience ~= nil)
+	_G.game = nil
+	_G.love = { filesystem = { isFile = function(p) return p == audio.SEWER_TRACK end } }
+	T.assertTrue(audio.gameFileExists(audio.SEWER_TRACK), 'sans la fonction du jeu : isFile')
 	_G.love = nil
 	T.assertFalse(audio.gameFileExists(audio.SEWER_TRACK), 'sans moteur : absent')
-	_G.love, _G.musicPlayback = oldLove, oldPlayback
+	T.assertEqual((audio.SEWER_LOOP:gsub('//', '/')), audio.SEWER_TRACK, 'le même fichier')
+	T.assertTrue(audio.SEWER_LOOP ~= audio.SEWER_TRACK, 'sous un autre nom que celui du jeu')
+	_G.love, _G.musicPlayback, _G.game = oldLove, oldPlayback, oldGame
 end)
 
 T.run()

@@ -95,21 +95,6 @@ def nvg_off(v):
     return x * gm.envelope(len(x), 0.03, 0.7)
 
 
-def whine(v):
-    """La haute tension qui siffle, stable ; le jeu en change la hauteur et la relance."""
-    rng = np.random.default_rng(1800 + v)
-    n = int(1.9 * SR)
-    x = gm.whistle(n, rng, 2650 + 20 * v, 2650 + 20 * v)
-    return gm.unit(x) * gm.envelope(n, 0.18, 0.18)
-
-
-def charge(v):
-    """Le condensateur qui se remplit : une note sourde qui grimpe un peu à chaque relance."""
-    x = sweep(880, 1080 + 10 * v, 1.9, v)
-    t = gm.t_of(len(x))
-    return x * (0.72 + 0.28 * np.sin(2 * np.pi * 6 * t)) * gm.envelope(len(x), 0.2, 0.2)
-
-
 def beep(v):
     out = np.zeros(int(0.22 * SR))
     gm.add(out, 0.005, tone(1180 + 6 * v, 0.18), 1.0)
@@ -125,7 +110,7 @@ def full(v):
 
 FAMILIES = (('heart', heart, 2, 0.8), ('creak', creak, 3, 0.6), ('scrape', scrape, 2, 0.62),
             ('nvg_tick', nvg_tick, 2, 0.6), ('nvg_drop', nvg_drop, 2, 0.55), ('nvg_on', nvg_on, 2, 0.45),
-            ('nvg_off', nvg_off, 2, 0.4), ('nvg_whine', whine, 2, 0.4), ('nvg_charge', charge, 2, 0.45),
+            ('nvg_off', nvg_off, 2, 0.4),
             ('nvg_beep', beep, 2, 0.45), ('nvg_full', full, 2, 0.45))
 
 

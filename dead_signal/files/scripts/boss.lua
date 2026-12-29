@@ -1,6 +1,6 @@
 -- DEAD SIGNAL — les boss du mode Vagues (Ravitaillement éloigné).
 --
--- Toutes les `every` vagues, un des sept boss de boss_data.lua accompagne la vague : il
+-- Toutes les `every` vagues, un des trois boss de boss_data.lua accompagne la vague : il
 -- compte dans la vague, qui ne finit pas sans lui. Très résistant aux balles, peu au feu :
 -- des cocktails Molotov sont donnés au joueur quand il arrive.
 --
@@ -70,21 +70,19 @@ function boss.damage(b, amount, kind, behind)
 		scaled = math.min(amount * (c.fireMult or 6), b.fireBudget)
 		b.fireBudget = b.fireBudget - scaled
 		b.burned, b.sinceFire = b.burned + scaled, 0
-		if def.behavior == 'spores' then b.cloudOff = p.clear end
+		if b.cloudy and p.spores then b.cloudOff = p.spores.clear end
 	else
 		local mult = kind == 'explosion' and (c.explosionMult or 0.6)
 			or kind == 'melee' and (c.meleeMult or 0.1) or (c.bulletMult or 0.1)
-		if def.behavior == 'charge' then
-			if b.phase == 'stun' then mult = mult * p.stunned
-			elseif behind then mult = mult * p.back end
-		elseif def.behavior == 'brood' and b.phase == 'swell' then mult = mult * p.open
-		elseif def.behavior == 'toll' and b.phase == 'exhausted' then mult = mult * p.tired
-		elseif def.behavior == 'leap' and b.phase == 'stuck' then mult = mult * p.open
-		elseif def.behavior == 'armor' and kind == 'bullet' then
+		-- les noms de phase sont propres à chaque attaque : ils désignent la faille
+		if b.phase == 'stun' then mult = mult * p.charge.stunned
+		elseif b.phase == 'swell' then mult = mult * p.open
+		elseif b.phase == 'stuck' then mult = mult * p.open end
+		if p.front and kind == 'bullet' then
 			if b.broken then mult = mult * p.broken
 			elseif not behind then mult = mult * p.front end
-		elseif def.behavior == 'spores' and (b.cloudOff or 0) > 0 then mult = mult * p.bare
 		end
+		if (b.cloudOff or 0) > 0 then mult = mult * p.spores.bare end
 		scaled = amount * mult
 	end
 	if b.phase == 'swell' then b.taken = (b.taken or 0) + scaled end
@@ -257,11 +255,17 @@ end
 
 local BEHAVE = {}
 
-function BEHAVE.charge(owner, b, ctx)
-	local p = b.def.params
+--- Allure de marche : une carapace fendue l'allège.
+local function cruise(b)
+	return b.def.pace * (b.broken and b.def.params.brokenPace or 1)
+end
+
+--- La charge du Boucher (Blindé, carapace fendue) : visée, ruée, puis sonné.
+local function charge(owner, b, ctx)
+	local p = b.def.params.charge
 	if b.phase == 'chase' then
-		if ctx.hunting and b.cooldown <= 0 and ctx.dist > p.min and ctx.dist < p.max and ctx.sees()
-			and not walled(ctx.x, ctx.y, ctx.px, ctx.py) then
+		if b.broken and ctx.hunting and b.cooldown <= 0 and ctx.dist > p.min and ctx.dist < p.max
+			and ctx.sees() and not walled(ctx.x, ctx.y, ctx.px, ctx.py) then
 			phase(b, 'aim', p.telegraph)
 			b.tx, b.ty = ctx.px, ctx.py
 			setPace(owner, b.z, 0)
@@ -270,11 +274,11 @@ function BEHAVE.charge(owner, b, ctx)
 	elseif b.phase == 'aim' then
 		b.tx, b.ty = ctx.px, ctx.py -- la ligne suit le joueur
 		if b.t <= 0 then
-			phase(b, 'charge', p.charge)
+			phase(b, 'charge', p.time)
 			setPace(owner, b.z, p.rush)
 		end
 	elseif b.phase == 'charge' then
-		local hit = ctx.dist <= p.reach
+		local hit = ctx.dist <= p.reach and (ctx.dist < 32 or ctx.sees()) -- pas à travers un mur
 		if hit then hurtPlayer(ctx.player, p.hit, ctx.npc) end
 		if hit or b.t <= 0 then
 			phase(b, 'stun', p.stun)
@@ -285,7 +289,7 @@ function BEHAVE.charge(owner, b, ctx)
 		ctx.npc.canPerformMelee = nil
 		phase(b, 'chase')
 		b.cooldown = p.every
-		setPace(owner, b.z, b.def.pace)
+		setPace(owner, b.z, cruise(b))
 	end
 end
 
@@ -301,10 +305,33 @@ local function hatch(owner, b, ctx)
 			ctx.y + math.sin(angle) * 18)
 		if entry then b.brood[#b.brood + 1] = entry.actor end
 	end
+	b.hatched = true
 end
 
-function BEHAVE.brood(owner, b, ctx)
+--- Le nuage du Brumeux (Couveuse) : après une ponte ou sous la moitié de sa santé.
+local function spores(b, ctx, dt)
+	local p = b.def.params.spores
+	if not p then return end
+	if not b.cloudy then
+		local health = try(ctx.npc, 'getHealth')
+		if not (b.hatched or health and health < b.maxHealth * p.below) then return end
+		b.cloudy = true
+		hud.message(tr('ds_boss_cloud', 'A spore cloud wraps her: fire burns it away'), 3)
+	end
+	b.cloudOff = math.max(0, b.cloudOff - dt)
+	if b.cloudOff > 0 then return end
+	b.tick = b.tick + dt
+	if b.tick >= p.tick then
+		b.tick = 0
+		if ctx.dist <= p.radius and ctx.sees() then
+			hurtPlayer(ctx.player, p.dps * p.tick, ctx.npc)
+		end
+	end
+end
+
+function BEHAVE.brood(owner, b, ctx, dt)
 	local p = b.def.params
+	spores(b, ctx, dt)
 	if b.phase == 'chase' then
 		if b.cooldown <= 0 then
 			phase(b, 'swell', p.swell)
@@ -330,40 +357,24 @@ local function haste(owner, b, factor)
 	for _, other in ipairs(owner.zombies) do
 		if not other.boss and alive(other.actor) then setPace(owner, other, factor) end
 	end
-	b.hasting = factor > 1 and b.def.params.hasteTime or nil
-end
-
-function BEHAVE.toll(owner, b, ctx)
-	local p = b.def.params
-	if b.phase == 'chase' then
-		if b.cooldown <= 0 and ctx.dist < p.range then
-			phase(b, 'inhale', p.inhale)
-			setPace(owner, b.z, 0)
-			sound(b, 'idle', ctx.x, ctx.y, ctx.npc)
-		end
-	elseif b.phase == 'inhale' then
-		if b.t <= 0 then
-			sound(b, 'attack', ctx.x, ctx.y, ctx.npc)
-			if ctx.dist <= p.radius and ctx.sees() then hurtPlayer(ctx.player, p.hit, ctx.npc) end
-			b.wave = { x = ctx.x, y = ctx.y, t = 0.5 }
-			haste(owner, b, p.haste)
-			phase(b, 'exhausted', p.exhausted)
-		end
-	elseif b.phase == 'exhausted' and b.t <= 0 then
-		phase(b, 'chase')
-		b.cooldown = p.every
-		setPace(owner, b.z, b.def.pace)
-	end
+	b.hasting = factor > 1 and b.def.params.toll.hasteTime or nil
 end
 
 function BEHAVE.armor(owner, b, ctx)
 	local p = b.def.params
 	if not b.broken and b.burned >= b.maxHealth * p.crack then
 		b.broken = true
-		setPace(owner, b.z, b.def.pace * p.brokenPace)
+		b.cooldown = math.min(b.cooldown, 2) -- la charge suit de près
+		setPace(owner, b.z, cruise(b))
 		sound(b, 'attack', ctx.x, ctx.y, ctx.npc)
 		hud.message(tr('ds_boss_armor_broken', 'The armour cracks: shoot!'), 3)
+	-- jamais au milieu d'une charge
+	elseif b.broken and p.reseal and b.phase == 'chase' and b.sinceFire >= p.reseal then
+		b.broken, b.burned = false, 0
+		setPace(owner, b.z, cruise(b))
+		hud.message(tr('ds_boss_armor_sealed', 'The armour knits shut: burn it again!'), 3)
 	end
+	if p.charge then charge(owner, b, ctx) end
 end
 
 function BEHAVE.leap(owner, b, ctx)
@@ -381,43 +392,38 @@ function BEHAVE.leap(owner, b, ctx)
 			-- pas de bond à travers une barricade : il retombe sur place
 			local turrets = package.loaded['scripts/turrets']
 			if turrets and turrets.walled(ctx.x, ctx.y, b.tx, b.ty) then b.tx, b.ty = ctx.x, ctx.y end
-			pcall(function() ctx.npc.body:setPosition(b.tx, b.ty) end)
+			b.fx, b.fy = ctx.x, ctx.y
+			phase(b, 'leap', p.air)
+		end
+	elseif b.phase == 'leap' then
+		-- le bond se voit : le corps file jusqu'à la marque au lieu d'y apparaître
+		local q = math.min(1, 1 - b.t / p.air)
+		pcall(function() ctx.npc.body:setPosition(b.fx + (b.tx - b.fx) * q, b.fy + (b.ty - b.fy) * q) end)
+		try(ctx.npc, 'setVelocity', 0, 0)
+		try(ctx.npc, 'setUpdated', true)
+		if q >= 1 then
 			local dx, dy = ctx.px - b.tx, ctx.py - b.ty
-			if dx * dx + dy * dy <= p.radius * p.radius then hurtPlayer(ctx.player, p.hit, ctx.npc) end
-			b.wave = { x = b.tx, y = b.ty, t = 0.3 }
+			-- un mur protège, sauf si la marque est à ses pieds
+			local near = dx * dx + dy * dy
+			local landed = near <= p.radius * p.radius
+				and (near < 24 * 24 or clearLine(ctx.player, b.tx, b.ty, ctx.px, ctx.py))
+			if landed then hurtPlayer(ctx.player, p.hit, ctx.npc) end
+			local toll = p.toll
+			if toll then
+				sound(b, 'attack', b.tx, b.ty, ctx.npc)
+				if not landed and dx * dx + dy * dy <= toll.radius * toll.radius
+					and clearLine(ctx.player, b.tx, b.ty, ctx.px, ctx.py) then
+					hurtPlayer(ctx.player, toll.hit, ctx.npc)
+				end
+				haste(owner, b, toll.haste)
+			end
+			b.wave = { x = b.tx, y = b.ty, t = 0.5, radius = toll and toll.radius or p.radius }
 			phase(b, 'stuck', p.stuck)
 		end
 	elseif b.phase == 'stuck' and b.t <= 0 then
 		phase(b, 'chase')
 		b.cooldown = p.every
 		setPace(owner, b.z, b.def.pace)
-	end
-end
-
-function BEHAVE.regen(owner, b, ctx, dt)
-	local p = b.def.params
-	if b.sinceFire < p.block then return end
-	b.healed = (b.healed or 0) + b.maxHealth * p.regen * dt
-	if b.healed >= 1 then
-		local whole = math.floor(b.healed)
-		b.healed = b.healed - whole
-		local health = try(ctx.npc, 'getHealth')
-		if health and health > 0 then
-			pcall(ctx.npc.setHealth, ctx.npc, math.min(b.maxHealth, health + whole))
-		end
-	end
-end
-
-function BEHAVE.spores(owner, b, ctx, dt)
-	local p = b.def.params
-	b.cloudOff = math.max(0, b.cloudOff - dt)
-	if b.cloudOff > 0 then return end
-	b.tick = b.tick + dt
-	if b.tick >= p.tick then
-		b.tick = 0
-		if ctx.dist <= p.radius and ctx.sees() then
-			hurtPlayer(ctx.player, p.dps * p.tick, ctx.npc)
-		end
 	end
 end
 
@@ -440,48 +446,51 @@ local function drawBossFrame(g, b, signal, part)
 	local x, y = try(npc, 'getCenter')
 	if not x then return end
 	local p = b.def.params
-	if part ~= 'ground' and not signal and b.def.behavior == 'spores' and b.cloudOff <= 0 then
+	local cloud = p.spores
+	if part ~= 'ground' and not signal and b.cloudy and b.cloudOff <= 0 then
 		for i = 1, 9 do
 			local a = i * 0.698 + (b.clock or 0) * (i % 2 == 0 and 0.5 or -0.4)
-			local r = p.radius * (0.35 + 0.05 * (i % 4))
+			local r = cloud.radius * (0.35 + 0.05 * (i % 4))
 			local grain = sporeCloud()
 			g.setColor(186, 194, 96, 190)
 			if grain then
-				local s = p.radius * 0.84 / 64
+				local s = cloud.radius * 0.84 / 64
 				g.draw(grain, x + math.cos(a) * r, y + math.sin(a) * r, i + a * 0.3, s, s, 32, 32)
 			end
 		end
 		g.setColor(200, 205, 110, 90)
 		g.setLineWidth(1)
-		g.circle('line', x, y, p.radius, 40)
+		g.circle('line', x, y, cloud.radius, 40)
 	end
 	if part == 'air' then
 		-- rien au sol ici
 	elseif b.phase == 'aim' then
 		g.setColor(255, 60, 40, 150)
-		g.setLineWidth(10 * (1 - math.max(0, b.t) / p.telegraph) + 2)
+		g.setLineWidth(10 * (1 - math.max(0, b.t) / p.charge.telegraph) + 2)
 		g.line(x, y, b.tx, b.ty)
-	elseif b.phase == 'crouch' then
+	elseif b.phase == 'crouch' or b.phase == 'leap' then
 		g.setColor(255, 60, 40, 150)
 		g.setLineWidth(2)
 		g.circle('line', b.tx, b.ty, p.radius, 32)
-		g.circle('line', b.tx, b.ty, p.radius * (1 - math.max(0, b.t) / p.telegraph), 32)
-	elseif b.phase == 'inhale' then
-		g.setColor(255, 200, 90, 170)
+		local filled = b.phase == 'leap' and 1 or 1 - math.max(0, b.t) / p.telegraph
+		g.circle('line', b.tx, b.ty, p.radius * filled, 32)
+	end
+	-- la portée de l'onde se lit avant le bond : deux cercles à fuir
+	if part ~= 'air' and p.toll and (b.phase == 'crouch' or b.phase == 'leap') then
+		g.setColor(255, 200, 90, 130)
 		g.setLineWidth(2)
-		g.circle('line', x, y, p.radius, 48)
-		g.circle('line', x, y, p.radius * math.max(0, b.t) / p.inhale, 48)
+		g.circle('line', b.tx, b.ty, p.toll.radius, 48)
 	end
 	if b.wave and part ~= 'air' then
 		g.setColor(255, 225, 170, math.floor(220 * b.wave.t / 0.5))
 		g.setLineWidth(4)
-		g.circle('line', b.wave.x, b.wave.y, (p.radius or 55) * (1 - b.wave.t / 0.6), 48)
+		g.circle('line', b.wave.x, b.wave.y, b.wave.radius * (1 - b.wave.t / 0.6), 48)
 	end
 	if part == 'ground' then return end
 	-- barre de santé, dorée tant que la faille est ouverte
 	local health = try(npc, 'getHealth') or 0
-	local open = b.phase == 'stun' or b.phase == 'stuck' or b.phase == 'exhausted'
-		or b.phase == 'swell' or b.broken or (b.def.behavior == 'spores' and b.cloudOff > 0)
+	local open = b.phase == 'stun' or b.phase == 'stuck' or b.phase == 'swell' or b.broken
+		or b.cloudOff > 0
 	if not signal then
 		g.setColor(0, 0, 0, 180)
 		g.rectangle('fill', x - 25, y - 42, 50, 6)

@@ -144,7 +144,6 @@ function hud_overlay.new(deps)
 		hold = 0, clusterAlpha = 0, screenAlpha = 0,
 		message = nil, queue = {},
 		ammoHold = 0, ammoAlpha = 0,
-		battery = nil, batteryAlpha = 0,
 		infection = nil, infectionAlpha = 0, veilAlpha = 0, infectionCache = {},
 		card = nil, hurtHold = 0, hurtAlpha = 0, hurtMesh = nil, hurtFailed = false,
 		icons = nil, iconsFailed = false, quads = {},
@@ -371,47 +370,11 @@ function hud_overlay.new(deps)
 			hud_overlay.COLORS.danger, alpha, outline)
 	end
 
-	--- Batterie des lunettes : libellé, barre, et un mot quand elle faiblit.
-	local function drawBattery(w, h, alpha, outline)
-		local view = state.battery
-		local g = loveAPI().graphics
-		local colors, label = hud_overlay.COLORS, font('label')
-		local x = math.floor(w * hud_overlay.LAYOUT.batteryX)
-		local y = math.floor(h * hud_overlay.LAYOUT.batteryY)
-		local warn = view.low or view.locked
-		local color = warn and colors.danger or (view.on and colors.text or colors.dim)
-		local function rect(c, a, rx, ry, rw, rh)
-			g.setColor(c[1], c[2], c[3], a * alpha)
-			g.rectangle('fill', math.floor(rx), math.floor(ry), math.floor(rw), math.floor(rh))
-		end
-		local textW = drawText(hud_overlay.upper(tr('ds_nvg_label', 'Vision')), x, y, label,
-			view.on and colors.text or colors.dim, alpha, outline)
-		local unit = outline
-		local barX, barW, barH = x + textW + 6 * unit, 50 * unit, 5 * unit
-		local barY = y + (label:getHeight() - barH) / 2
-		rect(colors.outline, 230, barX - unit, barY - unit, barW + 2 * unit, barH + 2 * unit)
-		rect(colors.dim, 70, barX, barY, barW, barH)
-		if view.level > 0 then
-			rect(color, 255, barX, barY, math.max(1, barW * math.min(1, view.level)), barH)
-		end
-		-- Coupée à zéro : un repère montre la charge qui permet de rallumer.
-		if view.locked then
-			rect(colors.text, 255, barX + barW * view.restart, barY - unit, unit, barH + 2 * unit)
-		end
-		if warn then
-			local word = view.locked and tr('ds_nvg_empty', 'Empty') or tr('ds_nvg_low', 'Low')
-			drawText(hud_overlay.upper(word), barX + barW + 6 * unit, y, label,
-				colors.danger, alpha, outline)
-		end
-	end
-
 	--- Mutator Infection (scripts/infection_hud.lua). Une panne n'éteint qu'elle.
 	local function drawInfection(part, w, h, alpha, outline, now)
 		if state.infectionFailed or alpha <= 0 or not state.infection then return end
 		local layout, label = hud_overlay.LAYOUT, font('label')
 		local y = h * layout.batteryY
-		-- La ligne de la batterie est réservée dès que les lunettes en ont une.
-		if state.battery then y = y + label:getHeight() + 4 * outline end
 		local ctx = { graphics = loveAPI().graphics, w = w, h = h, x = w * layout.batteryX, y = y,
 			outline = outline, alpha = alpha, font = font, drawText = drawText, tr = tr,
 			upper = hud_overlay.upper, colors = hud_overlay.COLORS }
@@ -519,9 +482,6 @@ function hud_overlay.new(deps)
 		state.ammoHold = math.max(0, state.ammoHold - dt)
 		state.ammoAlpha = approach(state.ammoAlpha, state.ammoHold > 0 and 1 or 0, dt, reduced)
 
-		local gauge = state.battery
-		state.batteryAlpha = approach(state.batteryAlpha,
-			gauge and (gauge.on or gauge.level < 1) and 1 or 0, dt, reduced)
 		local sick = state.infectionWanted
 		state.infectionAlpha = approach(state.infectionAlpha, sick and 1 or 0, dt, reduced)
 		state.veilAlpha = approach(state.veilAlpha, sick and sick.blur > 0 and 1 or 0, dt, reduced)
@@ -592,9 +552,6 @@ function hud_overlay.new(deps)
 			end
 			if state.ammoAlpha > 0 and gauges then
 				drawAmmo(w, h, state.ammoAlpha * state.screenAlpha, outline)
-			end
-			if state.battery and state.batteryAlpha > 0 and gauges then
-				drawBattery(w, h, state.batteryAlpha * state.screenAlpha, outline)
 			end
 			if gauges then
 				drawInfection('drawGauge', w, h, state.infectionAlpha * state.screenAlpha, outline, now)
@@ -667,7 +624,6 @@ function hud_overlay.new(deps)
 
 	--- Jauge des lunettes : { level, on, locked, low, restart }, nil = aucune.
 	-- Pleine et éteinte, elle s'efface.
-	function api:setBattery(view) state.battery = view end
 
 	--- Infection : { level, effect, danger, marks, blur }, nil = aucune.
 	function api:setInfection(view)
@@ -736,7 +692,6 @@ function hud_overlay.new(deps)
 		state.hold, state.clusterAlpha, state.screenAlpha = 0, 0, 0
 		state.message, state.queue = nil, {}
 		state.ammoHold, state.ammoAlpha = 0, 0
-		state.battery, state.batteryAlpha = nil, 0
 		state.infection, state.infectionWanted, state.infectionFailed = nil, nil, nil
 		state.infectionAlpha, state.veilAlpha, state.infectionCache = 0, 0, {}
 		state.card, state.hurtHold, state.hurtAlpha = nil, 0, 0

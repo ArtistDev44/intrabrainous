@@ -252,7 +252,7 @@ end
 --- Le joueur est posé au bon endroit ; l'action elle-même suit ses vraies règles.
 local function escapeTo(owner, wantStep)
 	local run = owner.escape
-	if not run then return needs(tr('ds_mutator_escape_name', 'Escape')) end
+	if not run then return needs(tr('ds_mutator_escape_name', 'Breakthrough')) end
 	if not run:isRunning() then
 		return false, run.phase == PHASE.SEARCH and tr('ds_bench_search', 'The exit is still being searched')
 			or tr('ds_bench_no_exit', 'No exit in this run')
@@ -377,15 +377,15 @@ test_bench.PAGES = {
 		{ key = 'ds_bench_supply', name = 'Supply drop', run = supply },
 		{ key = 'ds_bench_hold', name = 'Hold the next wave', run = holdWaves, prefix = checkbox('hold') },
 	},
-	{ key = 'ds_bench_page_states', title = 'Infection, battery, Escape, radio',
+	{ key = 'ds_bench_page_states', title = 'Infection, battery, Breakthrough, radio',
 		{ key = 'ds_bench_infection_25', name = 'Infection at 25 %', run = infect, level = 25 },
 		{ key = 'ds_bench_infection_50', name = 'Infection at 50 %', run = infect, level = 50 },
 		{ key = 'ds_bench_infection_75', name = 'Infection at 75 %', run = infect, level = 75 },
 		{ key = 'ds_bench_infection_100', name = 'Infection at 100 %', run = infect, level = 100 },
 		{ key = 'ds_bench_battery_20', name = 'Goggle battery at 20 %', run = drain, level = 0.2 },
 		{ key = 'ds_bench_battery_0', name = 'Goggle battery at 0 %', run = drain, level = 0 },
-		{ key = 'ds_bench_step', name = 'Escape: go to the step', run = function(o) return escapeTo(o, true) end },
-		{ key = 'ds_bench_exit', name = 'Escape: go to the exit', run = function(o) return escapeTo(o, false) end },
+		{ key = 'ds_bench_step', name = 'Breakthrough: go to the step', run = function(o) return escapeTo(o, true) end },
+		{ key = 'ds_bench_exit', name = 'Breakthrough: go to the exit', run = function(o) return escapeTo(o, false) end },
 		{ key = 'ds_bench_radio', name = 'Antidote: next radio call', run = radioCall },
 	},
 	{ key = 'ds_bench_page_help', title = 'Player',

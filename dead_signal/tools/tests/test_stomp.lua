@@ -1,4 +1,4 @@
--- DEAD SIGNAL — écraser un zombie à terre.
+-- DEAD SIGNAL — zombie à terre : coup de crosse, et « Achever » par l'interaction du jeu.
 package.path = package.path .. ';../../files/?.lua;./?.lua'
 local T = require('test_harness')
 local config = require('scripts/config')
@@ -10,30 +10,12 @@ local stomp = require('scripts/stomp')
 
 _G.actor = { DAMAGE_TYPE = { BULLET = 1, MELEE = 2, EXPLOSION = 3, LETHAL = 4, FIRE = 5 } }
 
-local prompts, keys, player, qte, free, clear
-_G.keyBinding = { COMMANDS = { MELEE = 'melee' }, getCommandKey = function() return 'v-keyboard' end }
-_G.inputService = {
-	addHandler = function(_, handler) keys = handler end,
-	removeHandler = function(_, handler) if keys == handler then keys = nil end end,
-}
-_G.playerActor = { UI_PROMPTS_DEPTH = 1 }
-_G.game = { addHUDElement = function() end }
-_G.gui = { create = function()
-	local element = { alive = true }
-	function element:setCommand(c) self.command = c end
-	function element:addDepth() end
-	function element:setCenterObject(object) self.object = object end
-	function element:setText(text) self.text = text end
-	function element:isValid() return self.alive end
-	function element:kill() self.alive = false end
-	prompts[#prompts + 1] = element
-	return element
-end }
+local player, qte, free
 _G.getPlayerActor = function() return player end
 bite.free = function() return free end
 bite.getState = function() return nil end
 shove.getState = function() return qte end
-zombie_anim.clearLine = function() return clear end
+zombie_anim.clearLine = function() return true end
 
 local function zombie(x)
 	local npc = { animVar = 'v', avatar = {}, health = 70, maxHealth = 70, x = x, y = 0, deaths = 0, blood = 0 }
@@ -42,6 +24,7 @@ local function zombie(x)
 	function npc:createBlood() self.blood = self.blood + 1 end
 	function npc:die() if not self.dead then self.dead, self.deaths = true, self.deaths + 1 end end
 	function npc:knockUnconscious() self.unconscious = true end
+	function npc:updateBodyInteractionState(on) self.INTERACT = on end
 	function npc:takeDamage(amount, kind)
 		if kind == actor.DAMAGE_TYPE.MELEE and self.health - amount <= 0 then return self:knockUnconscious() end
 		self.health = math.max(0, self.health - amount)
@@ -55,131 +38,135 @@ zombie_anim.quadOf = function() return { quad = 'q', w = 48, h = 48 } end
 local function world(...)
 	stomp.reset()
 	downed.reset()
-	require('scripts/config').downed.stomp.prompt = true -- coupée d'origine ; essayée ici
-	prompts, qte, free, clear = {}, nil, true, true
+	qte, free = nil, true
 	player = { getCenter = function() return 0, 0 end }
 	local owner = { zombies = { ... }, mode = 'quarantine' }
 	function owner:findZombieEntry(npc) for _, z in ipairs(self.zombies) do if z.actor == npc then return z end end end
 	function owner:getPlayerPos() return 0, 0 end
 	downed.update(owner, 0.01)
+	stomp.update(owner)
 	return owner
 end
 
 local function step(owner, seconds)
 	for _ = 1, math.ceil((seconds or 0.02) / 0.02) do
 		downed.update(owner, 0.02)
-		stomp.update(owner, 0.02)
+		stomp.update(owner)
 	end
 end
 
-local function shown()
-	local last = prompts[#prompts]
-	return last ~= nil and last.alive and last or nil
-end
-
-local function press(key) return keys.handleKeyPress(keys, key or 'v') end
-
-T.test('invite à portée seulement, sur la touche réattribuée ; rien pour un zombie debout', function()
-	local z, npc = zombie(60)
-	local owner = world(z)
-	step(owner)
-	T.assertEqual(shown(), nil)
-	T.assertFalse(press())
-	downed.drop(npc)
-	step(owner)
-	T.assertEqual(shown(), nil, 'trop loin')
-	T.assertFalse(press(), 'le coup du jeu passe')
-	npc.x = 25
-	downed.stateOf(npc).x = 25
-	step(owner)
-	T.assertEqual(shown().text, 'STOMP')
-	T.assertEqual(shown().object.x, 25)
-	T.assertFalse(press('c'), 'autre touche')
-	clear = false
-	step(owner)
-	T.assertEqual(shown(), nil, 'derrière un mur')
-end)
-
-T.test('l\'appui tue une fois, avec du sang, sans que le corps à corps du jeu parte', function()
+T.test('« Achever » proposé à terre seulement ; retiré quand il se relève', function()
 	local z, npc = zombie(20)
 	local owner = world(z)
-	downed.drop(npc) -- coup dans le délai de grâce : l'appui passe quand même
-	stomp.update(owner, 0.01)
-	T.assertTrue(press())
+	step(owner)
+	T.assertFalse(stomp.offers(npc, player))
+	T.assertFalse(npc.INTERACT == true)
+	downed.drop(npc, 1)
+	step(owner)
+	T.assertTrue(stomp.offers(npc, player))
+	T.assertTrue(npc.INTERACT, 'le jeu peut l examiner')
+	step(owner, 3)
+	T.assertFalse(downed.isDown(npc))
+	T.assertFalse(npc.INTERACT)
+	T.assertFalse(stomp.execute(npc, player), 'debout : rien')
+end)
+
+T.test('achever tue une fois, avec du sang ; mort, le corps reste au jeu', function()
+	local z, npc = zombie(20)
+	local owner = world(z)
+	downed.drop(npc) -- dans le délai de grâce : l'exécution passe quand même
+	stomp.update(owner)
+	T.assertTrue(stomp.execute(npc, player))
 	T.assertTrue(npc.dead)
 	T.assertEqual(npc.deaths, 1)
 	T.assertFalse(npc.unconscious)
 	T.assertEqual(npc.blood, config.downed.stomp.splats)
 	T.assertTrue(npc.__dsStomped)
 	T.assertEqual(npc.__dsSureKill, nil)
-	T.assertEqual(shown(), nil)
-	T.assertFalse(press())
+	npc.INTERACT = 'jeu'
+	step(owner)
+	T.assertEqual(npc.INTERACT, 'jeu')
+	T.assertFalse(stomp.offers(npc, player))
 end)
 
-T.test('effondrement : des éclaboussures une fois ; faux mort : ni sang ni invite avant qu\'il bouge', function()
-	local a, fallen = zombie(200)
-	local b, feign = zombie(20)
-	local owner = world(a, b)
+T.test('faux mort : rien ne le trahit avant qu\'il bouge', function()
+	local z, feign = zombie(20)
+	local owner = world(z)
 	owner.getPlayerPos = function() return 1000, 0 end -- assez loin pour qu'il continue à feindre
-	downed.drop(fallen)
 	downed.drop(feign, nil, true)
 	step(owner, 0.2)
-	T.assertEqual(fallen.blood, config.downed.fallSplats)
-	T.assertEqual(feign.blood, 0)
-	T.assertEqual(shown(), nil)
-	T.assertFalse(press())
+	T.assertFalse(stomp.offers(feign, player))
+	T.assertFalse(feign.INTERACT == true)
 	downed.wake(feign)
 	step(owner)
-	T.assertTrue(shown() ~= nil)
+	T.assertTrue(stomp.offers(feign, player))
 end)
 
-T.test('délai entre deux coups : la touche est prise, sans tuer', function()
-	local a, first = zombie(10)
-	local b, second = zombie(20)
-	local owner = world(a, b)
-	downed.drop(first)
-	downed.drop(second)
-	step(owner)
-	T.assertTrue(press())
-	T.assertTrue(first.dead)
-	step(owner, 0.1)
-	T.assertEqual(shown(), nil)
-	T.assertTrue(press())
-	T.assertFalse(second.dead)
-	step(owner, config.downed.stomp.cooldown)
-	T.assertTrue(shown() ~= nil)
-	T.assertTrue(press())
-	T.assertTrue(second.dead)
-end)
-
-T.test('QTE prioritaire, joueur occupé, manette, fin de partie', function()
+T.test('QTE, joueur occupé ou mort, option coupée, fin de partie : rien', function()
 	local z, npc = zombie(20)
 	local owner = world(z)
 	downed.drop(npc)
+	step(owner)
 	qte = {}
+	T.assertFalse(stomp.offers(npc, player))
+	qte, free = nil, false
+	T.assertFalse(stomp.offers(npc, player), 'menu, placard, drone')
+	free, owner.playerDead = true, true
+	T.assertFalse(stomp.offers(npc, player))
+	owner.playerDead = nil
+	T.assertTrue(stomp.offers(npc, player))
+	config.downed.stomp.enabled = false
+	stomp.update(owner)
+	config.downed.stomp.enabled = true
+	T.assertFalse(npc.INTERACT)
+	T.assertFalse(stomp.offers(npc, player))
 	step(owner)
-	T.assertEqual(shown(), nil)
-	T.assertFalse(press())
-	qte = nil
-	step(owner)
-	free = false
-	T.assertFalse(press(), 'menu, placard, drone')
-	free = true
-	T.assertFalse(keys.onJoyPress(keys, 'a'))
-	T.assertTrue(keys.onJoyPress(keys, 'x'))
-	T.assertTrue(npc.dead)
 	stomp.reset()
-	T.assertEqual(keys, nil)
+	T.assertFalse(npc.INTERACT)
 end)
 
-T.test('sans invite à l\'écran (d\'origine) : la touche achève quand même', function()
+T.test('coup de crosse : il blesse sans exécuter, le second tue ; la touche reste au jeu', function()
 	local z, npc = zombie(20)
 	local owner = world(z)
-	require('scripts/config').downed.stomp.prompt = false
+	local asked = 0
+	player.finishOffEnemy = function() asked = asked + 1 end
+	downed.drop(npc, 1)
+	step(owner, 0.6)
+	local blood = npc.blood
+	npc:takeDamage(40, actor.DAMAGE_TYPE.MELEE)
+	T.assertFalse(npc.dead == true)
+	T.assertFalse(npc.unconscious == true)
+	step(owner, 0.1)
+	T.assertTrue(npc.blood > blood, 'du sang')
+	T.assertEqual(downed.poseName(npc, false, downed.stateOf(npc), 0):sub(1, 9), 'pose_jolt', 'il encaisse')
+	step(owner, 1)
+	T.assertTrue(downed.isDown(npc) and not downed.stateOf(npc).rising, 'le coup le garde au sol')
+	npc:takeDamage(40, actor.DAMAGE_TYPE.MELEE)
+	T.assertTrue(npc.dead)
+	T.assertEqual(npc.deaths, 1)
+	T.assertEqual(asked, 0, 'jamais le geste d exécution')
+end)
+
+T.test('blessé puis relevé : une balle l effondre à nouveau', function()
+	local z, npc = zombie(20)
+	local owner = world(z)
+	downed.drop(npc, 1)
+	step(owner, 0.6)
+	npc:takeDamage(40, actor.DAMAGE_TYPE.MELEE)
+	step(owner, 4)
+	T.assertFalse(downed.isDown(npc))
+	npc:takeDamage(10, actor.DAMAGE_TYPE.BULLET)
+	T.assertTrue(downed.isDown(npc))
+end)
+
+T.test('coup de crosse : le corps étendu est atteint au bord de la portée du jeu', function()
+	local z, npc = zombie(40)
+	local owner = world(z)
+	local body = { getMeleePosition = function() return 0, 0 end, getViewAngle = function() return 0 end,
+		meleeRange = 33, meleeAng = 0.6 }
+	T.assertEqual(zombie_anim.meleeCatch(owner, body), nil, 'debout : la portée du jeu')
 	downed.drop(npc)
-	stomp.update(owner, 0.1)
-	T.assertEqual(#prompts, 0)
-	T.assertTrue(stomp.getTarget() == npc and stomp.press())
+	T.assertTrue(zombie_anim.meleeCatch(owner, body) == npc)
 end)
 
 --- Le joueur du jeu : finishOffEnemy entre dans l'état qui tient la cible 0,8 s.
@@ -196,8 +183,9 @@ T.test('achever : le geste du jeu, le zombie reste couché jusqu au bout, puis m
 	downed.drop(npc, 0.3)
 	step(owner)
 	gesturing(npc)
-	T.assertTrue(press())
+	T.assertTrue(stomp.execute(npc, player))
 	T.assertEqual(player.state.id, 'player_finishing_enemy_off')
+	T.assertFalse(stomp.offers(npc, player), 'rien à proposer pendant le geste')
 	step(owner, 0.8)
 	T.assertFalse(npc.dead == true, 'pas avant la fin du geste')
 	T.assertTrue(downed.isDown(npc), 'il ne se relève pas pendant le geste')
@@ -215,7 +203,7 @@ T.test('achever interrompu : le zombie reprend son corps et peut encore se relev
 	downed.drop(npc, 1)
 	step(owner)
 	gesturing(npc)
-	T.assertTrue(press())
+	T.assertTrue(stomp.execute(npc, player))
 	player.state = { id = 'player_main_state' }
 	step(owner)
 	T.assertEqual(dynamic, 1)

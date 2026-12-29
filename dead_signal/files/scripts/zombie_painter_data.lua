@@ -70,6 +70,8 @@ data.GROUPS = {
 --              mort, sursaut de l'agonie ;
 --   pose_maim  amputés : sans bras gauche, sans bras droit, sans les deux (4 temps de
 --              marche, 2 au repos, 2 d'attaque, cadavre), puis le cadavre sans tête ;
+--   pose_maimdown amputés à terre et vivants : le cadavre amputé, la tête tournée d'un
+--              côté puis de l'autre (sans bras gauche, sans bras droit, sans les deux) ;
 --   pose_stump traînée de sang (à la place des jambes) ;
 --   pose_limb  au sol : bras, jambe, tête ;
 --   pose_slump endormi (scripts/slumber.lua), expiration puis inspiration : adossé à un mur,
@@ -94,6 +96,7 @@ data.POSES = {
 	{ 'pose_slump', '48x48', 6 }, -- dormeurs pris dans le mycélium (scripts/slumber.lua)
 	{ 'pose_jolt', '40x60', 8 }, -- à terre, achevé : le sursaut avant le cadavre
 	{ 'pose_fung', '48x48', 13 }, -- lancers du Lanceur, bras arraché et repousse (zombie_anim)
+	{ 'pose_maimdown', '36x44', 6 }, -- amputés à terre, vivants : la tête à gauche, à droite
 }
 
 -- Matière de chaque couleur du jeu : palette fixe, relevée sur toutes les images source.
@@ -187,23 +190,11 @@ data.RECOLOR = {
 		pants = { 345, 0.55, 0.75, 0.04 }, boots = { 330, 0.3, 0.45, 0 }, dark = { 345, 0.4, 0.9, 0 },
 		socket = { 14, 3, 6 }, blood = 3, widen = 0,
 	},
-	-- Le Boucher : chair rougeaude, tablier
-	boss_boucher = {
-		skin = { 14, 0.45, 0.82, 0 }, jacket = { 10, 0.3, 0.45, 0 }, shirt = { 12, 0.35, 0.55, 0 },
-		pants = { 20, 0.3, 0.42, 0 }, boots = { 20, 0.3, 0.4, 0 }, dark = { 10, 0.3, 0.9, 0 },
-		socket = { 255, 190, 80 }, blood = 14, widen = 6,
-	},
 	-- La Couveuse : livide et rose
 	boss_couveuse = {
 		skin = { 340, 0.3, 0.85, 0.05 }, jacket = { 320, 0.35, 0.55, 0 }, shirt = { 330, 0.3, 0.65, 0.03 },
 		pants = { 300, 0.25, 0.45, 0 }, boots = { 300, 0.2, 0.4, 0 }, dark = { 320, 0.3, 0.9, 0 },
 		socket = { 60, 10, 30 }, blood = 4, widen = 0,
-	},
-	-- Le Sonneur : robe de bure brune, peau grise
-	boss_sonneur = {
-		skin = { 40, 0.1, 0.8, 0 }, jacket = { 28, 0.55, 0.5, 0 }, shirt = { 30, 0.5, 0.55, 0 },
-		pants = { 25, 0.45, 0.42, 0 }, boots = { 20, 0.3, 0.35, 0 }, dark = { 30, 0.3, 0.9, 0 },
-		socket = { 14, 3, 6 }, blood = 3, widen = 0,
 	},
 	-- Le Blinde : treillis noir sous la carapace
 	boss_blinde = {
@@ -216,18 +207,6 @@ data.RECOLOR = {
 		skin = { 6, 0.72, 0.86, 0.04 }, jacket = { 0, 0.75, 0.5, 0 }, shirt = { 4, 0.7, 0.6, 0 },
 		pants = { 355, 0.6, 0.45, 0 }, boots = { 350, 0.4, 0.4, 0 }, dark = { 0, 0.4, 0.9, 0 },
 		socket = { 255, 236, 200 }, blood = 8, widen = 2,
-	},
-	-- La Goule : blanc cadavre
-	boss_goule = {
-		skin = { 130, 0.12, 1.0, 0.18 }, jacket = { 150, 0.12, 0.5, 0.14 }, shirt = { 140, 0.1, 0.6, 0.18 },
-		pants = { 160, 0.12, 0.5, 0.1 }, boots = { 160, 0.1, 0.4, 0.05 }, dark = { 150, 0.2, 0.8, 0.05 },
-		socket = { 20, 60, 20 }, blood = 4, widen = 0,
-	},
-	-- Le Brumeux : moisi jaunatre
-	boss_brumeux = {
-		skin = { 66, 0.45, 0.66, 0 }, jacket = { 80, 0.4, 0.42, 0 }, shirt = { 74, 0.42, 0.5, 0 },
-		pants = { 90, 0.3, 0.4, 0 }, boots = { 60, 0.3, 0.35, 0 }, dark = { 70, 0.3, 0.9, 0 },
-		socket = { 240, 230, 120 }, blood = 2, widen = 0,
 	},
 }
 

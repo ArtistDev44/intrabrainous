@@ -22,7 +22,8 @@ local function newEnv()
 	door_breach.restore()
 	sent = {}
 	env = { sounds = {} }
-	env.module = barricade.new(nil, {
+	env.module = barricade.new({ maxBlows = 1e9, blows = {} }, { -- coups comptés un à un (voir test_barricade)
+
 		log = function() end,
 		sound = { playWorld = function(_, name) env.sounds[name] = (env.sounds[name] or 0) + 1 end },
 		priorityRenderer = { add = function() end, remove = function() end },
@@ -349,7 +350,8 @@ local function besiege(holes, sturdyDoor)
 	local shape = { holes = holes or { 7, 8, 9 } }
 	local grid = { tile = 16, width = 40, height = 30 }
 	grid.state = function(gx, gy) return wall(shape.holes).state(gx, gy) end
-	env.module = barricade.new(nil, {
+	env.module = barricade.new({ maxBlows = 1e9, blows = {} }, { -- coups comptés un à un (voir test_barricade)
+
 		log = function() end, grid = grid, clearLine = function() return false end,
 		sound = { playWorld = function() end },
 		priorityRenderer = { add = function() end, remove = function() end },
@@ -393,6 +395,115 @@ T.test('la porte touchée ne mène pas à la cible : il ne la frappe pas', funct
 	run(3, { other }, ctx)
 	T.assertFalse(env.module:isHolding(other.actor))
 	T.assertTrue(other.doorGoal == nil or other.doorGoal.x < 192)
+end)
+
+-- --- Casse impossible et indécision --------------------------------------------
+
+-- Siège sans porte rencontrée : grille libre, zombie arrêté, aucune demande du jeu.
+local function layout(state, fields, at, player)
+	newEnv()
+	local shape = { state = state }
+	local grid = { tile = 16, width = 40, height = 30,
+		state = function(gx, gy) return shape.state(gx, gy) end }
+	env.module = barricade.new({ maxBlows = 1e9, blows = {} }, { -- coups comptés un à un (voir test_barricade)
+
+		log = function() end, grid = grid, clearLine = function() return false end,
+		sound = { playWorld = function() end },
+		priorityRenderer = { add = function() end, remove = function() end },
+		objectSelector = { doorController = {}, attemptInteract = function() return false end },
+		cutscene = { state = { getCutscene = function() end } },
+		game = { addHUDElement = function() end },
+	})
+	local door = doorAt(120, fields)
+	door.setLocked = function(self, value) self.locked = value end
+	local z = newZombie(nil, 'normal', at[1])
+	z.actor.y = at[2]
+	local ctx = { doors = { door },
+		player = { getCenter = function() return player[1], player[2] end } }
+	return door, z, ctx, shape, grid
+end
+
+local function reachesAndStrikes(z, ctx)
+	run(2.5, { z }, ctx)
+	T.assertTrue(z.doorGoal ~= nil, 'envoyé à la porte')
+	run(1.5, { z }, ctx)
+	T.assertTrue(z.doorGoal ~= nil and z.doorGoal.x < 200, 'et il n\'y renonce pas en route')
+	z.actor.x, z.actor.y = z.doorGoal.x, z.doorGoal.y
+	run(8, { z }, ctx)
+	local strikes = env.module:getState().strikes
+	T.assertTrue(strikes > 5, 'il frappe : ' .. strikes)
+end
+
+T.test('porte verrouillée sur un détour en U : la cible est du même côté, il la casse quand même', function()
+	-- cloison entre le zombie et sa cible ; le seul chemin passe la porte puis revient
+	local function state(gx, gy)
+		if gy == 14 and gx <= 13 then return 2 end
+		if gx == 13 and not (gy >= 7 and gy <= 9 or gy >= 27) then return 2 end
+		return 0
+	end
+	local door, z, ctx, _, grid = layout(state, { locked = true }, { 150, 120 }, { 100, 300 })
+	local route = door_route.find(grid, 150, 120, 100, 300, { { door = door, cost = 500 } })
+	T.assertTrue(route and route.door == door, 'préalable : le chemin passe par elle')
+	reachesAndStrikes(z, ctx)
+end)
+
+T.test('porte coulissante fermée sur le seul chemin : un zombie arrêté va la casser', function()
+	local door, z, ctx = layout(wall({ 7, 8, 9 }).state, { class = 'door_sliding' },
+		{ 120, 120 }, { 300, 120 })
+	reachesAndStrikes(z, ctx)
+end)
+
+-- Passage libre en bas du mur : un peu moins cher que de casser la porte.
+local function detour(holes)
+	local rows = { 7, 8, 9 }
+	for _, gy in ipairs(holes) do rows[#rows + 1] = gy end
+	return wall(rows).state
+end
+
+local function committed()
+	local door, z, ctx, shape, grid = layout(detour({ 22, 23, 24 }), nil, { 184, 120 }, { 300, 120 })
+	z.actor.door = door
+	run(0.1, { z }, ctx)
+	z.actor.door = nil -- il s'éloigne : le jeu ne lui demande plus la porte
+	T.assertTrue(z.doorGoal ~= nil and z.doorGoal.y > 120, 'préalable : il contourne')
+	return door, z, ctx, shape, grid
+end
+
+T.test('détour choisi : il s\'y tient, sans revenir vers la porte entre deux calculs', function()
+	local _, z, ctx = committed()
+	for _ = 1, 300 do
+		z.actor.y = z.actor.y + 40 * DT -- il marche : on ne le croit pas arrêté
+		run(DT, { z }, ctx)
+		T.assertTrue(z.doorGoal ~= nil and z.doorGoal.y > 120, 'destination gardée')
+	end
+end)
+
+T.test('détour choisi : un écart de coût infime ne le fait pas revenir forcer', function()
+	local door, z, ctx, _, grid = committed()
+	door.bashes = 1 -- un autre l'a entamée : la porte devient à peine moins chère (505 px contre 513)
+	local route = door_route.find(grid, 184, 120, 300, 120, { { door = door, cost = 388.8 } })
+	T.assertTrue(route and route.door == door, 'préalable : à froid, il casserait')
+	run(2, { z }, ctx)
+	z.actor.door = door -- il repasse contre le battant
+	run(4, { z }, ctx)
+	T.assertEqual(env.module:getState().strikes, 0, 'il continue son détour')
+	T.assertTrue(z.doorGoal ~= nil and z.doorGoal.y > 120)
+end)
+
+T.test('détour choisi : passage refermé, il revient casser sans traîner', function()
+	local door, z, ctx, shape = committed()
+	shape.state = detour({})
+	run(2, { z }, ctx)
+	z.actor.door = door
+	run(2, { z }, ctx)
+	T.assertTrue(env.module:getState().strikes > 0, 'il frappe')
+end)
+
+T.test('détour terminé : cible en accès direct, le jeu reprend la main', function()
+	local _, z, ctx = committed()
+	ctx.player = { getCenter = function() return 100, 120 end }
+	run(2, { z }, ctx)
+	T.assertEqual(z.doorGoal, nil)
 end)
 
 -- --- L'image de la porte ---------------------------------------------------------

@@ -8,7 +8,9 @@ local escape_time = require('scripts/escape_time')
 local escape_hud = require('scripts/escape_hud')
 local wave_director = require('scripts/wave_director')
 
-config.escape.steps.max = 0 -- sortie seule : les étapes sont dans test_escape_steps.lua
+-- sortie seule : les étapes sont dans test_escape_steps.lua, la route dans test_breakthrough.lua
+config.escape.steps.max = 0
+config.escape.route.enabled = false
 
 local CHAR = { ['.'] = 0, ['#'] = 2, ['+'] = 3, ['~'] = 5, ['w'] = 6 }
 
@@ -666,7 +668,7 @@ T.test('textes : mêmes clés ds_escape_* en français et en anglais, toutes dé
 			T.assertEqual(select(2, value:gsub('%%[sd]', '')), select(2, texts.en[key]:gsub('%%[sd]', '')), key)
 		end
 	end
-	T.assertEqual(count, 26)
+	T.assertEqual(count, 29)
 	for _, name in ipairs({ 'controller', 'hud', 'escape_hud', 'escape_steps' }) do
 		local source = io.open('../../files/scripts/' .. name .. '.lua'):read('*a')
 		for key in source:gmatch("'(ds_escape_[%w_]+)'") do
@@ -773,7 +775,7 @@ T.test('partie : sortie annoncée, horde lancée loin, aucun niveau validé', fu
 	f.step(2.2)
 	T.assertEqual(run.phase, escape.PHASE.ESCAPED)
 	T.assertEqual(f.pushed, f.popup)
-	T.assertEqual(f.popup.title, 'YOU ESCAPED')
+	T.assertEqual(f.popup.title, 'BREAKTHROUGH')
 	T.assertTrue(f.popup.text:find('Zombies killed : 1', 1, true) ~= nil)
 	T.assertEqual(f.halts[1], true, 'jeu figé derrière l écran')
 	T.assertEqual(f.forbidden, 0, 'ni fin de niveau, ni sauvegarde')
@@ -877,7 +879,7 @@ T.test('écran impossible : le jeu ne reste pas figé', function()
 	_G.game.createPopup = nil
 	reachExit(f)
 	T.assertEqual(f.halts[#f.halts], false)
-	T.assertEqual(f.messages[#f.messages], 'YOU ESCAPED')
+	T.assertEqual(f.messages[#f.messages], 'BREAKTHROUGH')
 end)
 
 T.test('mort : écran avec temps, tués et distance ; recommencer repart de zéro', function()
@@ -1104,6 +1106,47 @@ T.test('le mode n appelle aucune fonction de fin de niveau ou de sauvegarde', fu
 		'changeLevel', 'trigger%(', 'saveGame' }) do
 		T.assertEqual(text:find(name), nil, name)
 	end
+end)
+
+T.test('Percée : poches pendant le compte à rebours, puis la horde par derrière', function()
+	local f = wired()
+	local breakthrough = require('scripts/breakthrough')
+	local downed = config.downed.enabled
+	config.escape.route.enabled, config.downed.enabled = true, false
+	controller.spawnZombieAt = function(self, category, x, y, opts)
+		local entry = { category = category, dormant = opts.dormant, x = x, y = y, actor = {
+			isDead = function() return false end, getCenter = function() return x, y end,
+			setCanUsePath = function() end } }
+		f.spawns[#f.spawns + 1] = { x = x, y = y, opts = opts }
+		self.zombies[#self.zombies + 1] = entry
+		return entry
+	end
+	local attend, wake, dormant = controller.attendZombie, controller.wakeZombie, controller.isDormantZombie
+	controller.attendZombie = function(_, z) z.senses = true return true end
+	controller.wakeZombie = function(_, z) z.dormant, z.senses = false, nil return true end
+	controller.isDormantZombie = function(_, z) return z.dormant == true or z.senses == true end
+	local ok, err = pcall(function()
+		controller:startEscape('map42')
+		f.step(1.2)
+		local run = controller.escape
+		T.assertTrue(run.breach ~= nil and getmetatable(run.breach) == breakthrough)
+		T.assertTrue(run.timeParts.zombies > 0, 'les poches prévues sont comptées')
+		f.step(3)
+		local pockets = #f.spawns
+		T.assertTrue(pockets > 0, 'poches posées')
+		f.px, f.py = run.breach.path[1].x, run.breach.path[1].y
+		f.step(run.total)
+		T.assertEqual(run.phase, escape.PHASE.HORDE)
+		local before = #f.spawns
+		f.step(20)
+		T.assertTrue(#f.spawns > before, 'la horde arrive malgré les dormeurs')
+		T.assertTrue(#controller.zombies <= config.waves.maxAliveCap, #controller.zombies)
+		T.assertEqual(f.forbidden, 0)
+	end)
+	controller.attendZombie, controller.wakeZombie, controller.isDormantZombie = attend, wake, dormant
+	config.escape.route.enabled, config.downed.enabled = false, downed
+	controller:endEscape()
+	T.assertTrue(ok, err)
 end)
 
 T.run()

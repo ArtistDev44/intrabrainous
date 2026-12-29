@@ -1,18 +1,18 @@
 -- DEAD SIGNAL — ce que la visière, le souffle et les lunettes disent sans jauge, icône ni texte
 -- (mode zombie).
 --
---   morsure   : le souffle de l'infecté embue le verre du côté d'où il vient ; griffures, traces de
---               doigts et de mâchoire ; le verre plie ; cœur, halètement, grincement.
---   infection : des veines et une buée fongique gagnent le bas et le haut du verre, et y restent.
+--   morsure   : traces de doigts et de mâchoire ; le verre plie ; cœur, halètement, grincement.
+--   infection : des veines gagnent le bas et le haut du verre, et y restent.
 --   lunettes  : le champ du tube se resserre cran par cran, l'image vire à l'ambre, le grain monte,
---               elle traîne puis se coupe de plus en plus longtemps ; sifflement plus grave, déclics.
---               Éteintes, on les entend se recharger ; leur diode se reflète au bord du verre :
---               rouge clignotant (vide), orange (en charge), vert (pleine).
+--               elle traîne puis se coupe de plus en plus longtemps. Un seul son par changement
+--               d'état (allumage, extinction, vide, pleine, refus, cran perdu), jamais en boucle.
 --
--- Appelé par scripts/gasmask.lua (update, stop), scripts/gasmask_view.lua (draw, drawDiode, press,
+-- Ni buée, ni griffures, ni reflet de diode : retirés à la demande du joueur.
+--
+-- Appelé par scripts/gasmask.lua (update, stop), scripts/gasmask_view.lua (draw, press,
 -- tube), scripts/controller.lua (struck, battery). Aucun dessin du jeu n'est copié.
 --
--- API du jeu : camera:addRecoil(x, y) ; player:getVisibility() (0..1) n'atténue que la diode.
+-- API du jeu : camera:addRecoil(x, y).
 -- Couleurs : setColor en 0-255 ; les images sont faites d'octets (scripts/pixels.lua).
 local config = require('scripts/config')
 local log = require('scripts/log')
@@ -62,12 +62,12 @@ local function hush(slot)
 	pcall(function() require('scripts/gasmask_audio').hush(slot) end)
 end
 
--- --- La visière : la menace et l'infection --------------------------------------
+-- --- La visière : la morsure et l'infection --------------------------------------
 
 local state
 
 local function fresh()
-	return { time = 0, marks = {}, fogs = {}, fright = 0, beat = 0, scanWait = 0, threats = {}, ticks = 0,
+	return { time = 0, marks = {}, fright = 0, beat = 0, ticks = 0,
 		phase = nil, infection = 0, hit = 0, hitAngle = 0, hits = {} }
 end
 
@@ -87,35 +87,6 @@ end
 
 local function angleTo(px, py, x, y) return atan2(y - py, x - px) end
 local function turnTo(a, b) return (b - a + pi) % (2 * pi) - pi end
-
-local function fallen(npc)
-	return npc.dead or npc.IN_DEATH_QUEUE or npc._isValid == false or npc.__dsDown
-		or try(npc, 'isDead') == true or try(npc, 'isUnconscious') == true
-end
-
---- Les deux infectés les plus pressants à portée de souffle : {angle, near 0..1}.
-function signs.scan(owner, px, py)
-	local reach, list = cfg().breathRange or 95, {}
-	local ok, anim = pcall(require, 'scripts/zombie_anim')
-	for _, z in ipairs(owner and owner.zombies or {}) do
-		local npc = z.actor
-		if npc and not z.dormant then
-			local x, y = try(npc, 'getCenter')
-			local d = x and sqrt((x - px) ^ 2 + (y - py) ^ 2)
-			if d and d < reach and not fallen(npc) then
-				local st = ok and anim.stateOf and anim.stateOf(npc)
-				local near = 1 - clamp((d - 26) / (reach - 26), 0, 1)
-				if st and (st.windup or st.leap) then near = max(near, 0.75) end
-				if near > 0.02 then list[#list + 1] = { angle = angleTo(px, py, x, y), near = near } end
-			end
-		end
-	end
-	table.sort(list, function(a, b) return a.near > b.near end)
-	for i = #list, 2, -1 do -- un second souffle seulement d'un autre côté
-		if i > 2 or abs(turnTo(list[1].angle, list[i].angle)) < 1.2 then table.remove(list, i) end
-	end
-	return list
-end
 
 local function moduleState(name)
 	local ok, value = pcall(function() return require(name).getState() end)
@@ -143,29 +114,8 @@ local function shake(angle, force)
 	if camera and camera.addRecoil then pcall(camera.addRecoil, camera, -cos(angle) * force, -sin(angle) * force) end
 end
 
-local function threatStep(dt, owner, px, py, calm)
-	state.scanWait = state.scanWait - dt
-	if state.scanWait <= 0 then
-		state.scanWait = 0.08
-		state.threats = signs.scan(owner, px, py)
-	end
-	local angle, urge, b = assault(px, py)
-	local wanted = {}
-	if angle then wanted[1] = { angle = angle, near = urge } end
-	for _, t in ipairs(state.threats) do
-		if #wanted < 2 and (not angle or abs(turnTo(angle, t.angle)) > 1.2) then wanted[#wanted + 1] = t end
-	end
-	for i = 1, 2 do
-		local fog, t = state.fogs[i], wanted[i]
-		if not fog then fog = { angle = 0, amount = 0 } state.fogs[i] = fog end
-		if t then
-			if fog.amount < 0.05 then fog.angle = t.angle
-			else fog.angle = fog.angle + clamp(turnTo(fog.angle, t.angle), -5 * dt, 5 * dt) end
-			fog.amount = approach(fog.amount, t.near, dt * (t.near > fog.amount and 2.6 or 1))
-		else
-			fog.amount = approach(fog.amount, 0, dt * 0.55) -- la buée s'évapore
-		end
-	end
+local function threatStep(dt, px, py, calm)
+	local angle, _, b = assault(px, py)
 
 	-- la prise : les mains se posent, puis chaque coup de dents
 	local phase = b and b.phase or nil
@@ -182,18 +132,18 @@ local function threatStep(dt, owner, px, py, calm)
 			state.ticks = b.ticks
 			addMark('bite', angle + (state.ticks % 2 == 0 and 0.22 or -0.22), 9)
 			state.hit, state.hitAngle = 1, angle
-			cue('ds_mask_scrape', 0.8)
-			cue('ds_mask_creak', 0.6, 1.15, 'creak')
+			-- les dents sous le verre qui craque (gasmask_audio), jamais par-dessus
+			cue('ds_mask_scrape', 0.3)
+			cue('ds_mask_creak', 0.3, 1.15, 'creak')
 			if not calm then shake(angle, 5) end
 		end
 	end
 
+	-- un coup : le verre qui craque suffit (gasmask_audio) ; un raclement ici le couvrait
 	for _, hit in ipairs(state.hits) do
 		local a = angleTo(px, py, hit.x, hit.y)
-		addMark('claw', a, 6)
 		state.hit, state.hitAngle = 1, a
 		state.fright = max(state.fright, 0.6)
-		cue('ds_mask_scrape', 0.6, 0.9)
 		if not calm then shake(a, 4) end
 	end
 	state.hits = {}
@@ -232,9 +182,9 @@ function signs.update(dt, ctx)
 	state.reduced = ctx.reduced == true
 	local calm = state.reduced or signs.soft() or cfg().shake == false
 	if ctx.frozen then
-		state.hits, state.marks, state.fogs, state.fright, state.hit, state.phase = {}, {}, {}, 0, 0, nil
+		state.hits, state.marks, state.fright, state.hit, state.phase = {}, {}, 0, 0, nil
 	else
-		threatStep(dt, ctx.owner, ctx.px, ctx.py, calm)
+		threatStep(dt, ctx.px, ctx.py, calm)
 		local sickness = ctx.owner and ctx.owner.infection
 		state.infection = approach(state.infection, signs.infectionShown(sickness and sickness.model), dt * 0.15)
 	end
@@ -259,8 +209,7 @@ local nvg
 
 local function darkGoggles()
 	return { seen = false, on = false, level = 1, stage = 0, field = 1.4, tint = 0, ghost = 0, grain = 0,
-		open = 1, surge = 0, offLevel = 1, clock = 0, time = 0, whine = 0, charge = 0, refused = 0,
-		later = nil, light = 1, hidden = false, reduced = false }
+		open = 1, surge = 0, offLevel = 1, clock = 0, hidden = false, reduced = false }
 end
 nvg = darkGoggles()
 
@@ -271,8 +220,6 @@ function signs.stage(level)
 	return #signs.STAGES
 end
 
-local attachDiode, detachDiode
-
 --- Les tonalités d'un niveau : la hauteur dit la charge.
 local function pitchOf(level) return 0.62 + 0.66 * clamp(level, 0, 1) end
 
@@ -280,32 +227,24 @@ local function goggles(dt, view, event, reduced)
 	local level = clamp(view.level, 0, 1)
 	local was, stage = nvg.seen and nvg.level or level, signs.stage(level)
 	local calm = reduced or signs.soft()
-	nvg.time = nvg.time + dt
-	nvg.refused = max(0, nvg.refused - dt)
-	local player = getPlayerActor and getPlayerActor() or nil
-	local lit = tonumber(try(player, 'getVisibility'))
-	if lit then nvg.light = approach(nvg.light, smooth(0.08, 0.7, lit), dt * 2) end
 
-	if event == 'refused' then -- on essaie trop tôt : la diode répond, avec la note du niveau
-		nvg.refused = 0.9
+	if event == 'refused' then -- on essaie trop tôt : un bip à la note du niveau
 		cue('ds_mask_nvg_beep', 0.6, pitchOf(level), 'beep')
 	elseif event == 'empty' then
 		cue('ds_mask_nvg_drop', 0.9)
 	end
 
+	-- Les sons ne disent que les changements d'état, une fois chacun : rien en continu.
 	local dim = 0
 	if view.on then
-		hush('charge')
 		local s = signs.STAGES[stage]
-		if not nvg.on then -- allumage : l'iris s'ouvre, le tube siffle à la note de sa charge
-			nvg.open, nvg.clock, nvg.whine = 0, 0, 0.5
+		if not nvg.on then -- allumage : l'iris s'ouvre
+			nvg.open, nvg.clock = 0, 0
 			nvg.field, nvg.tint, nvg.ghost, nvg.grain = s.field, s.tint, s.ghost, s.grain
-			cue('ds_mask_nvg_on', 0.55, pitchOf(level), 'whine')
+			cue('ds_mask_nvg_on', 0.55, pitchOf(level), 'tube')
 			nvg.surge = level - nvg.offLevel > 0.25 and 1 or 0 -- rechargé : un sursaut de netteté
-			if nvg.surge > 0 then cue('ds_mask_nvg_on', 0.4, pitchOf(level) * 1.5, 'surge') end
-		elseif stage > nvg.stage then -- un cran de perdu : un déclic (deux sur la fin)
+		elseif stage > nvg.stage then -- un cran de perdu : un déclic
 			cue('ds_mask_nvg_tick', 0.75, 1.2 - 0.09 * stage)
-			if stage >= 5 then nvg.later = { 0.16, 1.05 - 0.09 * stage } end
 			nvg.clock = 0
 		end
 		nvg.stage = stage
@@ -317,47 +256,20 @@ local function goggles(dt, view, event, reduced)
 		nvg.grain = approach(nvg.grain, s.grain, dt * 0.6)
 		dim = s.dim * (1 - nvg.surge)
 		local depth = tonumber((config.battery or {}).flickerDepth) or 0.6
-		if s.every and not calm and depth > 0 then
-			local before = nvg.clock
+		if s.every and not calm and depth > 0 then -- les coupures se voient, sans un bruit
 			nvg.clock = nvg.clock + dt
-			if nvg.clock % s.every > s.every - s.cut then
-				dim = max(dim, depth + 0.05 * (stage - 3))
-				if before % s.every <= s.every - s.cut then cue('ds_mask_nvg_drop', 0.25 + 0.1 * (stage - 3), 1.35) end
-			end
+			if nvg.clock % s.every > s.every - s.cut then dim = max(dim, depth + 0.05 * (stage - 3)) end
 		end
 		if not calm and nvg.open < 1 and stage >= 4 and floor(nvg.open * 9) % 2 == 1 then dim = max(dim, 0.4) end
-		nvg.whine = nvg.whine - dt
-		if nvg.whine <= 0 then
-			nvg.whine = 1.7
-			cue('ds_mask_nvg_whine', 0.1 + 0.03 * stage, pitchOf(level), 'whine')
-		end
 	else
 		if nvg.on then
-			hush('whine')
-			cue('ds_mask_nvg_off', 0.45, pitchOf(level), 'beep')
-			nvg.offLevel, nvg.charge = level, 0.3
+			-- batterie vide : son propre son est déjà parti, pas de son d'extinction en plus
+			if event ~= 'empty' then cue('ds_mask_nvg_off', 0.45, pitchOf(level), 'tube') end
+			nvg.offLevel = level
 		end
-		-- la recharge s'entend : la note monte, un déclic à chaque quart, deux bips une fois pleines
-		if level < 1 and level > was then
-			nvg.charge = nvg.charge - dt
-			if nvg.charge <= 0 then
-				nvg.charge = 1.7
-				cue('ds_mask_nvg_charge', 0.14, pitchOf(level), 'charge')
-			end
-			if floor(level * 4) > floor(was * 4) then cue('ds_mask_nvg_tick', 0.45, 0.8 + 0.6 * level) end
-		elseif level >= 1 and was < 1 then
-			hush('charge')
-			cue('ds_mask_nvg_full', 0.55, 1, 'beep')
-		end
+		if level >= 1 and was < 1 then cue('ds_mask_nvg_full', 0.55, 1, 'beep') end
 	end
-	if nvg.later then
-		nvg.later[1] = nvg.later[1] - dt
-		if nvg.later[1] <= 0 then
-			cue('ds_mask_nvg_tick', 0.65, nvg.later[2], 'tick2')
-			nvg.later = nil
-		end
-	end
-	nvg.on, nvg.level, nvg.seen, nvg.locked, nvg.restart = view.on, level, true, view.locked, view.restart
+	nvg.on, nvg.level, nvg.seen = view.on, level, true
 	return min(0.75, dim)
 end
 
@@ -366,11 +278,9 @@ end
 function signs.battery(battery, dt, reduced, event, frozen)
 	nvg.hidden, nvg.reduced = frozen == true, reduced == true
 	if frozen then
-		hush('whine')
-		hush('charge')
+		hush('tube') -- le son d'allumage ne déborde pas sur la scène
 		return 0
 	end
-	attachDiode()
 	return goggles(dt or 0, battery:view(), event, reduced)
 end
 
@@ -383,31 +293,10 @@ function signs.tube()
 	return field, nvg.tint, soft and 0 or nvg.ghost, nvg.grain * (soft and 0.55 or 1) * (1 - nvg.surge)
 end
 
---- La diode : couleur et éclat (0..1) ; nil : rien à montrer.
-function signs.diode()
-	if not nvg.seen or nvg.hidden then return nil end
-	local calm = nvg.reduced or signs.soft()
-	local color, glow
-	if nvg.locked or nvg.level < (nvg.restart or 0.15) then
-		color = { 255, 46, 34 }
-		-- elle clignote ; « doux » : une pulsation lente
-		if calm then glow = 0.75 + 0.25 * sin(nvg.time * 2.2)
-		else glow = (nvg.time % 0.9 < 0.5) and 1 or 0.18 end
-	elseif nvg.level >= 0.995 then
-		color, glow = { 74, 255, 96 }, nvg.on and 0.55 or 0.8
-	else
-		color, glow = { 255, 158, 28 }, nvg.on and 0.6 or 0.85
-	end
-	if nvg.refused > 0 then glow = calm and 1 or (floor(nvg.refused / 0.15) % 2 == 0 and 1 or 0.1) end
-	return color, glow * (0.6 + 0.4 * nvg.light), nvg.refused > 0 and 1 or 0
-end
-
 function signs.stop()
 	state = nil
-	hush('whine')
-	hush('charge')
+	hush('tube')
 	nvg = darkGoggles()
-	detachDiode()
 end
 
 -- --- Les images, faites une fois ------------------------------------------------
@@ -452,28 +341,6 @@ end
 
 local makers = {}
 
---- La buée d'un souffle tout contre le verre : un nuage irrégulier et ses gouttelettes.
-function makers.fog()
-	local cells, put = canvas(96, 96)
-	for y = 0, 95 do
-		for x = 0, 95 do
-			local dx, dy = (x - 48) / 46, (y - 48) / 46
-			local d = sqrt(dx * dx + dy * dy) + (noise(x / 13, y / 13) - 0.5) * 0.55 + (noise(x / 5, y / 5) - 0.5) * 0.2
-			local a = step24(215 * smooth(1.0, 0.25, d), x, y)
-			if a > 0 then put(x, y, 190, 186, 158, a) end
-		end
-	end
-	local rng = random(31)
-	for _ = 1, 90 do
-		local a, r = rng() * 2 * pi, 14 + rng() * 32
-		local x, y = 48 + cos(a) * r, 48 + sin(a) * r
-		local k = floor(y) * 96 + floor(x)
-		cells[k] = { 232, 234, 218, 205 }
-		put(x, y + 1, 70, 66, 50, 150)
-	end
-	return image(96, 96, cells)
-end
-
 --- Une traînée grasse : claire, bordée de crasse.
 local function smear(put, x, y, angle, length, width, bend, alpha, rng)
 	for i = 0, floor(length) do
@@ -491,29 +358,6 @@ local function smear(put, x, y, angle, length, width, bend, alpha, rng)
 		end
 		put(x - sin(a) * (w / 2 + 1), y + cos(a) * (w / 2 + 1), 34, 24, 16, fade * 0.7)
 	end
-end
-
---- Trois ongles qui raclent le verre : épais à l'attaque, effilés au bout.
-function makers.claw()
-	local cells, put = canvas(120, 80)
-	local rng = random(57)
-	for i = 0, 2 do
-		local x, y = 12 + i * 9 + rng() * 6, 10 + i * 19 + rng() * 4
-		local long, start = 84 - i * 11, 0.02 + 0.05 * i
-		smear(put, x, y, start, long, 9, 0.75, 165, rng)
-		local cx, cy = x, y -- la rayure nette, au cœur de la trace : elle suit la même courbe
-		for j = 0, floor(long * 0.8) do
-			local a = start + 0.75 * j / long
-			cx, cy = cx + cos(a), cy + sin(a)
-			if rng() > j / long * 0.6 then
-				put(cx, cy, 226, 222, 206, step24(230 - j * 2, floor(cx), floor(cy)))
-				if j < long * 0.3 then put(cx, cy + 1, 226, 222, 206, 180) end
-				put(cx, cy - 1, 30, 20, 14, 130)
-			end
-		end
-		for _ = 1, 10 do put(x + rng() * 60, y + rng() * 26 - 8, 118, 24, 20, 200) end
-	end
-	return image(120, 80, cells)
 end
 
 --- Une main qui s'agrippe : la paume et quatre doigts gras, qui glissent.
@@ -589,42 +433,6 @@ function makers.bite()
 	return image(104, 96, cells)
 end
 
---- La diode vue en reflet dans le bord du verre (blanche : teintée au dessin) : son point vif,
--- un halo, et le filet de lumière qui court le long de la courbure.
-function makers.diode()
-	local cells, put = canvas(64, 24)
-	for y = 0, 23 do
-		for x = 0, 63 do
-			local d = sqrt(((x - 31.5) / 13) ^ 2 + ((y - 11.5) / 9) ^ 2)
-			local a = step24(150 * smooth(1.0, 0.15, d), x, y)
-			if a > 0 then put(x, y, 255, 255, 255, a) end
-		end
-	end
-	for x = 3, 60 do -- le filet, courbe comme le bord
-		local k = (x - 31.5) / 29
-		put(x, 9 + floor(k * k * 6 + 0.5), 255, 255, 255, 200 * (1 - k * k))
-	end
-	for y = 9, 14 do
-		for x = 28, 35 do
-			local d = ((x - 31.5) / 4) ^ 2 + ((y - 11.5) / 3) ^ 2
-			if d <= 1.15 then cells[y * 64 + x] = { 255, 255, 255, 255 } end
-		end
-	end
-	return image(64, 24, cells)
-end
-
---- Son logement : une ombre, pour que la couleur se lise sur un fond clair.
-function makers.socket()
-	local cells, put = canvas(24, 16)
-	for y = 0, 15 do
-		for x = 0, 23 do
-			local d = sqrt(((x - 11.5) / 11) ^ 2 + ((y - 7.5) / 7) ^ 2)
-			put(x, y, 4, 6, 6, step24(235 * smooth(1.05, 0.45, d), x, y))
-		end
-	end
-	return image(24, 16, cells)
-end
-
 --- Les veines : un seul réseau, depuis le bas et le haut (le sang rouge tient les côtés) ;
 -- chaque trait porte le degré auquel il apparaît.
 local veinNet
@@ -667,20 +475,6 @@ signs.VEIN_LEVELS = 10
 function makers.veins(level)
 	local amount = level / signs.VEIN_LEVELS
 	local cells, put = canvas(W, H)
-	for y = 0, H - 1 do -- la buée fongique, au bord
-		local v = (y + 0.5) / H * 2 - 1
-		for x = 0, W - 1 do
-			local u = (x + 0.5) / W * 2 - 1
-			local r = radius(u, v)
-			if r > 0.68 then
-				local m = noise(x / 19, y / 19) * 0.7 + noise(x / 6, y / 6) * 0.3
-				local a = 150 * smooth(1.06 - 0.32 * amount, 1.2, r + (m - 0.5) * 0.7)
-					* smooth(0.3, 0.95, abs(v)) * (1 - smooth(0.6, 1.05, abs(u))) * (0.4 + 0.6 * amount)
-				a = step24(a, x, y)
-				if a > 0 then put(x, y, 96, 88, 40, a) end
-			end
-		end
-	end
 	local function set(x, y, r, g, b, a)
 		x, y = floor(x), floor(y)
 		if x >= 0 and y >= 0 and x < W and y < H then cells[y * W + x] = { r, g, b, a } end
@@ -735,7 +529,7 @@ end
 function signs.prepare()
 	if broken then return end
 	local ok, err = pcall(function()
-		for _, name in ipairs({ 'fog', 'claw', 'hand', 'bite', 'diode', 'socket' }) do texture(name) end
+		for _, name in ipairs({ 'hand', 'bite' }) do texture(name) end
 	end)
 	if not ok then fail('images', err) end
 end
@@ -761,32 +555,7 @@ function signs.press(m)
 	return x, y, force
 end
 
-signs.DIODE_U, signs.DIODE_V = 0.44, -0.91 -- en haut du verre, à droite du milieu
-
---- Le reflet de la diode, coordonnées de l'écran.
-function signs.drawDiode(g, w, h)
-	if broken then return end
-	local color, glow, asked = signs.diode()
-	if not color then return end
-	local ok, err = pcall(function()
-		local cell = h / 270
-		local x = floor((signs.DIODE_U + 1) * w / 2)
-		local y = floor((signs.DIODE_V + 1) * h / 2)
-		local size = cell * (1.3 + 0.4 * asked)
-		g.setColor(255, 255, 255, 215)
-		g.draw(texture('socket'), x, y, 0.06, size * 1.25, size * 1.25, 12, 8)
-		g.setColor(color[1], color[2], color[3], 255 * glow)
-		g.draw(texture('diode'), x, y, 0.06, size, size, 32, 12)
-		if glow > 0.5 then -- le cœur, presque blanc
-			g.setColor((color[1] + 510) / 3, (color[2] + 510) / 3, (color[3] + 510) / 3, 255 * glow)
-			g.rectangle('fill', x - size, y - size, 2 * size, size)
-		end
-		g.setColor(255, 255, 255, 255)
-	end)
-	if not ok then fail('diode', err) end
-end
-
---- La menace et l'infection sur le verre.
+--- La morsure et l'infection sur le verre.
 function signs.draw(g, m, w, h)
 	if not m or broken or cfg().enabled == false then return end
 	local ok, err = pcall(function()
@@ -800,25 +569,14 @@ function signs.draw(g, m, w, h)
 			g.draw(texture('veins', level), 0, 0, 0, w / W, h / H)
 		end
 
-		-- le souffle : la buée enfle et retombe au rythme de l'infecté
-		for i, fog in ipairs(m.fogs) do
-			if fog.amount > 0.02 then
-				local puff = m.reduced and 0.85 or 0.72 + 0.28 * max(0, sin(m.time * 4.6 + i * 2))
-				local x, y = signs.rim(fog.angle, 0.93, w, h)
-				local size = scale * (1.05 + 0.75 * fog.amount) * (0.92 + 0.12 * puff)
-				g.setColor(255, 255, 255, 235 * min(1, fog.amount * 1.3) * puff * strength)
-				g.draw(texture('fog'), x, y, fog.angle + i, size, size, 48, 48)
-			end
-		end
-
 		for _, mark in ipairs(m.marks) do
 			local age = m.time - mark.born
 			local alpha = smooth(0, m.reduced and 0.3 or 0.08, age) * smooth(mark.life, mark.life * 0.55, age)
 			local img = texture(mark.kind)
-			local x, y = signs.rim(mark.angle, mark.kind == 'hand' and 0.9 or 0.82, w, h)
+			local r = mark.kind == 'hand' and 0.9 or 0.82
+			local x, y = signs.rim(mark.angle, r, w, h)
 			local turn, size = mark.angle + pi, scale -- les traces partent du bord vers l'intérieur
-			if mark.kind == 'claw' then turn = mark.angle + pi / 2 + 0.35 * mark.flip
-			elseif mark.kind == 'bite' then turn = mark.angle - pi / 2
+			if mark.kind == 'bite' then turn = mark.angle - pi / 2
 			elseif mark.kind == 'hand' then size = scale * 1.1 end
 			g.setColor(255, 255, 255, 255 * alpha * strength)
 			g.draw(img, x, y, turn, size, size * (mark.kind == 'hand' and mark.flip or 1),
@@ -827,29 +585,6 @@ function signs.draw(g, m, w, h)
 		g.setColor(255, 255, 255, 255)
 	end)
 	if not ok then fail('dessin', err) end
-end
-
--- --- La diode sans masque -------------------------------------------------------
-
-local layer
-
-attachDiode = function()
-	if layer or not (priorityRenderer and priorityRenderer.add and love and love.graphics) then return end
-	local made = { draw = function()
-		if state then return end -- la visière la dessine (gasmask_view.drawScreen)
-		local g = love.graphics
-		g.push()
-		g.origin()
-		signs.drawDiode(g, g.getWidth(), g.getHeight())
-		g.pop()
-	end }
-	local base = (game and tonumber(game.MAIN_FRAMEBUFFER_PRIORITY)) or 1000000
-	if pcall(priorityRenderer.add, priorityRenderer, made, base + 20.5) then layer = made end
-end
-
-detachDiode = function()
-	if layer then pcall(function() priorityRenderer:remove(layer) end) end
-	layer = nil
 end
 
 --- Essais et rendus.

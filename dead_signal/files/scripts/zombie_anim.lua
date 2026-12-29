@@ -168,6 +168,19 @@ function zombie_anim.feastPose(st, t)
 	return 'pose_feast_' .. FEAST[floor((t + st.seed * 5) * (5 + 2.5 * st.seed)) % #FEAST + 1]
 end
 
+--- Image d'un infecté pris dans une grenade (scripts/grenades.lua), sur les planches existantes.
+-- 'flash' : tête rejetée, bras ouverts, mains au visage, puis il cherche à tâtons.
+-- 'gas' : à genoux, la tête plonge à chaque quinte.
+function zombie_anim.shockPose(kind, since, seed)
+	if kind == 'gas' then
+		return 'pose_feast_' .. (({ 1, 5, 1, 4 })[floor((since + seed) * 5) % 4 + 1])
+	end
+	if since < 0.12 then return 'pose_hit_1' end
+	if since < 0.45 then return 'pose_hit_2' end
+	local beat = floor((since + seed * 2) * 2.6) % 5
+	return beat < 2 and 'pose_wind_5' or beat == 2 and 'pose_wake_2' or beat == 3 and 'pose_hit_3' or 'pose_wake_3'
+end
+
 --- Corps allongé (plongeon, à terre après lui) : dessin ET zone de tir le suivent.
 function zombie_anim.stretched(st)
 	return (st.leap or st.down or st.sprawl and st.stun) and true or false
@@ -176,6 +189,7 @@ end
 --- Image du torse : élan > détente > annonce > martelage > réveil > festin > repos > démarche.
 -- nil : l'image du jeu. Devant le coup du jeu ('melee'), l'élan, la détente et le martelage.
 function zombie_anim.torsoPose(st, kind, index, count)
+	if st.shock then return zombie_anim.shockPose(st.shock, st.shockFor or 0, st.seed) end
 	-- franchissement d'une fenêtre (scripts/window_vault.lua)
 	if st.vault == 'smash' then
 		return (st.vaultFor or 0) > 0.2 and 'pose_wind_1' or 'pose_wind_3'
@@ -210,6 +224,8 @@ function zombie_anim.torsoPose(st, kind, index, count)
 		return st.swipe > zombie_anim.cfg.swipe * 0.45 and 'pose_wind_3' or 'pose_wind_5'
 	end
 	if kind == 'melee' then return st.bang and 'pose_bang_' .. st.bang or nil end
+	-- debout dans le gaz : une quinte le plie, bras ramenés, de loin en loin
+	if st.cough and not (st.tell or st.bang) and (clock + st.seed * 3) % 1.1 < 0.3 then return 'pose_wind_5' end
 	if st.tell then return 'pose_tell_' .. st.tell end
 	if st.bang then return 'pose_bang_' .. st.bang end
 	if kind == 'idle' then
@@ -268,6 +284,17 @@ end
 local function sway(st, kind, x, y, rot)
 	local cfg = zombie_anim.cfg
 	local motion = st.motion or gaits.MOTION.normal
+	if st.shock then
+		if kind == 'legs' then return x, y, rot end
+		local t, own = clock, st.seed * 2 * pi
+		if st.shock == 'gas' then -- secoué par la toux
+			local heave = max(0, sin(t * 9 + own))
+			return x + sin(t * 41 + own) * 0.8 * heave, y + cos(t * 37 + own) * 0.8 * heave, rot + sin(t * 2.3 + own) * 0.12
+		end
+		-- il titube : le torse part d'un côté, puis de l'autre
+		local side = sin(t * 4.1 + own) * 2.4
+		return x + cos(rot) * side, y + sin(rot) * side, rot + sin(t * 3.3 + own) * 0.38
+	end
 	local feast = st.feast
 	if feast and (kind == 'idle' or kind == 'legs') then
 		-- tourné vers le mort ; feastOf a approché l'acteur, le dessin reste sur lui
@@ -338,13 +365,41 @@ end
 -- Accrochage au jeu
 -- ---------------------------------------------------------------------------
 
+--- Demi-plan à l'écran du côté du zombie, coupé au milieu du battant : ses bras ne passent
+-- pas à travers la porte. Coordonnées du monde dans (x, y). nil : porte de biais ou loin.
+function zombie_anim.doorClip(door, x, y)
+	if not (door and door.body and door.x and x) then return nil end
+	if math.abs(x - door.x) > 96 or math.abs(y - door.y) > 96 then return nil end
+	local angle = door.body:getAngle()
+	if math.abs(sin(angle)) > 0.99 then return 'x', door.x, x < door.x and -1 or 1 end
+	if math.abs(cos(angle)) > 0.99 then return 'y', door.y, y < door.y and -1 or 1 end
+end
+
+local FAR = 16384
+
+--- Lance `draw` sans rien peindre au-delà de la porte que ce zombie attaque.
+local function clipped(st, x, y, draw)
+	local g = love and love.graphics
+	local axis, at, side = zombie_anim.doorClip(st.clip, x, y)
+	if not (axis and g and g.intersectScissor and g.transformPoint) then return draw() end
+	local sx, sy = g.transformPoint(axis == 'x' and at or x, axis == 'y' and at or y)
+	local edge = max(0, floor((axis == 'x' and sx or sy) + 0.5))
+	local from, size = side < 0 and 0 or edge, side < 0 and edge or FAR
+	local ox, oy, ow, oh = g.getScissor()
+	if axis == 'x' then g.intersectScissor(from, 0, size, FAR)
+	else g.intersectScissor(0, from, FAR, size) end
+	local ok, err = pcall(draw)
+	if ox then g.setScissor(ox, oy, ow, oh) else g.setScissor() end
+	if not ok then error(err, 0) end
+end
+
 local function wrapDraw(avatar, st)
 	local original = avatar.advanceAnimations
 	st.ownAdvance = rawget(avatar, 'advanceAnimations')
-	avatar.advanceAnimations = function(self, x, y, rot, anims, section, reverse)
+	local function paint(self, x, y, rot, anims, section, reverse)
 		local anim = anims and anims[1]
 		local kind = st.live and not st.maimed and kindOf(anim)
-		if not kind or kind == 'melee' and not (st.bang or st.windup or st.swipe or st.vault
+		if not kind or kind == 'melee' and not (st.shock or st.bang or st.windup or st.swipe or st.vault
 			or zombie_anim.stretched(st)) then
 			return original(self, x, y, rot, anims, section, reverse)
 		end
@@ -355,7 +410,7 @@ local function wrapDraw(avatar, st)
 		x, y, rot = sway(st, kind, x, y, rot)
 		-- Le Lanceur qui arme ou à qui manque un bras : son image REMPLACE celle du jeu, dont
 		-- les deux bras dépasseraient dessous.
-		local thrown = kind ~= 'legs' and zombie_anim.throwPose(st, kind, anim.curRenderFrame or 1,
+		local thrown = kind ~= 'legs' and not st.shock and zombie_anim.throwPose(st, kind, anim.curRenderFrame or 1,
 			anim.frameAmount or 1)
 		local swap = thrown and st.sheet[thrown]
 		if swap then
@@ -388,6 +443,10 @@ local function wrapDraw(avatar, st)
 			st.live = false
 			require('scripts/log').write('[DS] animation : ' .. tostring(err))
 		end
+	end
+	avatar.advanceAnimations = function(self, x, y, rot, anims, section, reverse)
+		if not st.clip then return paint(self, x, y, rot, anims, section, reverse) end
+		return clipped(st, x, y, function() return paint(self, x, y, rot, anims, section, reverse) end)
 	end
 end
 
@@ -621,6 +680,7 @@ local function wrapMelee(npc, st)
 	if type(original) ~= 'function' then return end
 	st.melee, st.ownMelee = original, rawget(npc, 'performMelee')
 	npc.performMelee = function(self, ...)
+		if st.active and horde_ai.isStunned(self) then return false end -- aveuglé ou suffoquant
 		-- porte, tourelle (« immediate » : leurs dégâts ont leur propre minuterie), ou hors de
 		-- la boucle du mod (zombie retiré, mode arrêté) : le coup du jeu, sans retard
 		if (...) == 'immediate' or not st.active or frame - st.seen > 2 then return original(self, ...) end
@@ -995,6 +1055,7 @@ end
 local function updateOne(owner, z, st, dt, boss, px, py, hits, now, doors)
 	local npc = z.actor
 	st.seen = frame
+	st.clip = nil
 	local id = horde_ai.stateID(npc)
 	local posed = st.tell or st.windup or st.swipe or st.bang or st.feast or st.leap or st.down
 	if try(npc, 'isDead') == true or try(npc, 'isUnconscious') == true or npc.__dsDown or npc.__dsNest
@@ -1003,9 +1064,20 @@ local function updateOne(owner, z, st, dt, boss, px, py, hits, now, doors)
 		st.windup, st.tell, st.span, st.release, st.spitting = nil, nil, nil, nil, nil, nil
 		st.swipe, st.leap, st.down, st.lunger, st.stun, st.vault = nil, nil, nil, nil, nil, nil
 		st.bang, st.landAt, st.feast, st.feastIn = nil, nil, nil, nil
+		-- pris dans une grenade, debout : lui seul garde une image pendant un état subi
+		local shock, since = nil, nil
+		if not (npc.__dsDown or npc.__dsNest) and horde_ai.isStunned(npc) then
+			shock, since = require('scripts/grenades').shockOf(npc)
+		end
+		st.shock, st.shockFor, st.cough = shock ~= 'cough' and shock or nil, since, nil
+		if st.shock then
+			st.live = true
+			try(npc, 'setUpdated', true)
+		end
 		return
 	end
-	st.live = true
+	st.live, st.shock = true, nil
+	st.cough = require('scripts/grenades').shockOf(npc) == 'cough' or nil
 
 	local asleep = owner:isDormantZombie(z) and true or false
 	-- dérangé en plein repas : il se redresse de là où il mangeait, sans temps d'arrêt
@@ -1015,6 +1087,7 @@ local function updateOne(owner, z, st, dt, boss, px, py, hits, now, doors)
 	st.bang = bangStep(st, hits and hits[npc], now)
 	st.heavy = st.bang and hits and hits[npc] and hits[npc].heavy or nil
 	st.push = st.bang and doors and pushOf(npc, doors[npc]) or nil
+	st.clip = doors and doors[npc] or nil
 	st.feast = not (st.tell or st.bang) and feastOf(owner, z, st, dt, asleep, id, boss) or nil
 
 	if st.swipe then
@@ -1054,7 +1127,7 @@ local function updateOne(owner, z, st, dt, boss, px, py, hits, now, doors)
 	local beat = st.kind == 'idle' and floor(clock * 10)
 		or fps and (st.kind == 'walk' or st.kind == 'run') and floor(clock * fps) or nil
 	if posed or st.tell or st.windup or st.swipe or st.bang or st.leap or st.down or st.hit
-		or st.arm ~= st.shownArm or beat ~= st.beat then
+		or st.cough or st.arm ~= st.shownArm or beat ~= st.beat then
 		try(npc, 'setUpdated', true)
 	end
 	st.beat, st.shownArm = beat, st.arm
@@ -1082,8 +1155,10 @@ local CATCH = { body = 12, on = 20, slack = 0.2 } -- px en plus, « collé », r
 local hooked, own                                 -- joueur enveloppé, son champ d'avant
 
 --- Ce que fait ce zombie : 'move' (bond, fenêtre, après la morsure), 'over' (par-dessus
--- un rebord : rien ne l'abrite), nil sinon.
+-- un rebord : rien ne l'abrite), nil sinon. À terre aussi : le corps est étendu, son centre
+-- est souvent à la limite de la portée du jeu.
 local function moving(npc)
+	if npc.__dsDown then return 'move' end
 	local windows = package.loaded['scripts/window_vault']
 	local v = windows and windows.stateOf(npc)
 	if v then return (v.phase == 'leap' or v.phase == 'down') and 'over' or 'move' end
@@ -1147,7 +1222,9 @@ local function hookPlayer(owner)
 	unhookPlayer()
 	hooked, own = player, rawget(player, 'findMeleeAttackTarget')
 	player.findMeleeAttackTarget = function(self, ...)
-		local target, hit, x, y = find(self, ...)
+		local boxes = package.loaded['scripts/crawl_hitbox'] -- ses zones arrêteraient le rayon
+		local target, hit, x, y
+		if boxes then target, hit, x, y = boxes.search(find, self, ...) else target, hit, x, y = find(self, ...) end
 		if target then return target, hit, x, y end
 		local ok, npc, mx, my = pcall(zombie_anim.meleeCatch, owner, self)
 		if ok and npc then return npc, nil, mx, my end
@@ -1176,6 +1253,7 @@ function zombie_anim.update(owner, dt)
 	end
 	local hitsOk, hits, now, doors = pcall(doorHits, owner)
 	if not hitsOk then hits, now, doors = nil, nil, nil end
+	require('scripts/grenades').update(owner, dt) -- avant les poses, qui le lisent
 	for _, z in ipairs(owner.zombies or {}) do
 		local npc = z.actor
 		if npc then
@@ -1184,7 +1262,7 @@ function zombie_anim.update(owner, dt)
 				require('scripts/log').write('[DS] animation : ' .. tostring(err))
 				if states[npc] then local st = states[npc]
 					st.live, st.active, st.windup, st.leap, st.down, st.lunger = false, false
-					st.stun, st.vault = nil, nil
+					st.stun, st.vault, st.shock = nil, nil, nil
 				end
 			end
 		end
@@ -1268,6 +1346,7 @@ end
 --- Rend à chaque zombie ses méthodes d'origine. deps = { quads } pour les essais.
 function zombie_anim.reset(deps)
 	unhookPlayer()
+	require('scripts/grenades').reset()
 	for npc, st in pairs(states) do
 		st.live, st.active, st.windup, st.swipe = false, false, nil, nil
 		st.leap, st.down, st.lunger, st.stun, st.vault = nil, nil, nil, nil, nil

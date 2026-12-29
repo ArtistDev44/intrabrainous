@@ -109,6 +109,34 @@ T.test('surlignage : le contour reprend l image montrée, pas celle du jeu', fun
 	T.assertEqual(anim.curFrame, 'debout')
 end)
 
+T.test('visé au sol : contour orangé à toute distance ; la silhouette verte s efface de près', function()
+	local orange = { unpack = function() return 255, 150, 0, 255 end }
+	local color
+	local had = _G.love
+	_G.love = { graphics = { setColor = function(...) color = table.concat({ ... }, ' ') end } }
+	_G.outlineShader = { OUTLINE_COLOR_AIM = orange }
+	local player = { getCenter = function() return 0, 0 end }
+	local before = _G.getPlayerActor
+	_G.getPlayerActor = function() return player end
+	local function outline(npc, distance, aimed)
+		local drawn = false
+		local avatar = { animsBySection = {}, rawDrawSectionNoColor = function() drawn = true end }
+		npc.avatar, npc.getCenter = avatar, function() return distance, 0 end
+		player.aimObj, color = aimed and npc or nil, 'vert'
+		crawl_hitbox.update(0.02, { { actor = npc } }, physics)
+		avatar:rawDrawSectionNoColor(1, 0, 0, 0)
+		return drawn and color or 'rien'
+	end
+	local function down() local npc = zombie(nil) npc.unconscious = true return npc end
+	T.assertEqual(outline(down(), 15, true), '255 150 0 255', 'visé de près')
+	T.assertEqual(outline(down(), 45, true), '255 150 0 255', 'visé, « Achever » à portée : pas de vert')
+	T.assertEqual(outline(down(), 200, true), '255 150 0 255', 'visé de loin')
+	T.assertEqual(outline(down(), 15, false), 'rien', 'à portée sans viser : le joueur reste visible')
+	T.assertEqual(outline(down(), 45, false), 'vert')
+	T.assertEqual(outline(zombie(nil), 15, true), 'vert', 'debout : la couleur reste celle du jeu')
+	_G.love, _G.outlineShader, _G.getPlayerActor = had, nil, before
+end)
+
 T.test('immobile : le corps est reposé quand une zone bouge (boîte de Box2D), pas sinon', function()
 	local npc = zombie('crawl')
 	local moved, angle = 0, 0

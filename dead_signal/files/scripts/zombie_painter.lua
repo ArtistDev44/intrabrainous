@@ -34,16 +34,13 @@ painter.CATEGORIES = { 'normal', 'sprinter', 'tank', 'spitter', 'exploder', 'scr
 -- classique (mêmes statistiques) pour les lieux militaires d'ANTIDOTE.
 painter.VARIANTS = { 'normal', 'sprinter', 'tank', 'spitter', 'exploder', 'screamer', 'soldier' }
 
--- Les sept boss du Ravitaillement éloigné (scripts/boss_data.lua) : chacun part de la
+-- Les trois boss du Ravitaillement éloigné (scripts/boss_data.lua) : chacun part de la
 -- silhouette d'une classe (BASES), prend sa palette (data.RECOLOR) et ses attributs
 -- (drawBoss). Retirer un boss : sa ligne ici, dans BASES, RECOLOR et boss_data.
-painter.BOSSES = { 'boss_boucher', 'boss_couveuse', 'boss_sonneur', 'boss_blinde',
-	'boss_ecorche', 'boss_goule', 'boss_brumeux' }
-painter.BASES = { boss_boucher = 'tank', boss_couveuse = 'spitter', boss_sonneur = 'screamer',
-	boss_blinde = 'tank', boss_ecorche = 'sprinter', boss_goule = 'screamer',
-	boss_brumeux = 'exploder' }
+painter.BOSSES = { 'boss_couveuse', 'boss_blinde', 'boss_ecorche' }
+painter.BASES = { boss_couveuse = 'spitter', boss_blinde = 'tank', boss_ecorche = 'sprinter' }
 -- Boss qui gardent les détails de leur classe de base sous leurs attributs.
-local BASE_FEATURES = { boss_couveuse = true, boss_sonneur = true }
+local BASE_FEATURES = { boss_couveuse = true }
 
 -- Corps colonisés par des champignons : trois allures par classe. La première est la planche
 -- de la classe ; les deux autres ont leur planche « _f2 » et « _f3 » (les boss n'en ont pas).
@@ -1288,31 +1285,13 @@ end
 
 local B = {}
 for name, color in pairs({
-	leather = { 122, 62, 44 }, leatherDark = { 70, 32, 26 }, strap = { 214, 196, 164 },
 	steel = { 150, 160, 172 }, steelLight = { 226, 234, 240 }, steelDark = { 74, 82, 96 },
-	hot = { 255, 150, 40 }, hotCore = { 255, 240, 190 },
 	egg = { 214, 120, 132 }, eggLight = { 252, 212, 206 }, embryo = { 96, 20, 36 },
 	bone = { 236, 228, 200 }, boneShade = { 150, 140, 112 },
-	brass = { 204, 160, 62 }, brassLight = { 250, 222, 130 }, iron = { 52, 50, 56 },
 	flesh = { 168, 40, 36 }, fleshLight = { 226, 96, 78 },
-	vein = { 30, 22, 40 }, bile = { 120, 236, 110 }, bileCore = { 224, 255, 214 },
-	cap = { 186, 172, 74 }, capLight = { 236, 226, 140 }, capDark = { 96, 84, 30 },
 }) do B[name] = pack(color) end
 
 local BOSS_DRAW = {}
-
-function BOSS_DRAW.boss_boucher(dot, line, on, frame)
-	-- tablier de cuir barré de sangles claires, échine en feu dans le dos, crochet
-	for v = 0.4, 3.0, 0.7 do line(-4.6, v, 4.6, v, B.leather, 2) end
-	line(-4.8, -0.2, 4.8, 3.4, B.strap, 1)
-	line(4.8, -0.2, -4.8, 3.4, B.strap, 1)
-	for v = 4.0, 7.6, 1.8 do
-		dot(0, v, 1.5, B.leatherDark) dot(0, v, 1.0, frame.dead and B.leatherDark or B.hot)
-		if not frame.dead then dot(0, v, 0.4, B.hotCore) end
-	end
-	line(7.6, 2.0, 9.6, -3.2, B.iron, 2)
-	line(9.6, -3.2, 7.4, -4.6, B.steelLight, 1)
-end
 
 function BOSS_DRAW.boss_couveuse(dot, line, on, frame)
 	for _, egg in ipairs({ { -5.2, 4.6, 2.4 }, { 5.0, 4.4, 2.2 }, { 0, 6.6, 2.8 },
@@ -1322,20 +1301,6 @@ function BOSS_DRAW.boss_couveuse(dot, line, on, frame)
 		dot(u - 0.5, v - 0.5, r * 0.55, B.eggLight)
 		if not frame.dead then dot(u + 0.3, v + 0.4, 0.6, B.embryo) end
 	end
-end
-
-function BOSS_DRAW.boss_sonneur(dot, line, on, frame)
-	-- couronne d'os autour de la tête, chaîne en travers des épaules, cloche dans le dos
-	for _, spike in ipairs({ { -5.6, -2.2 }, { -4.0, -5.0 }, { 0, -6.4 }, { 4.0, -5.0 }, { 5.6, -2.2 } }) do
-		line(spike[1] * 0.6, spike[2] * 0.6, spike[1] * 1.25, spike[2] * 1.2, B.bone, 1)
-		dot(spike[1] * 1.25, spike[2] * 1.2, 0.8, B.bone)
-	end
-	for u = -7, 7, 2 do
-		dot(u, 2.2 + (u % 4 == 1 and 0.5 or -0.3), 1.1, B.iron)
-		dot(u, 2.2 + (u % 4 == 1 and 0.5 or -0.3), 0.5, B.steelLight)
-	end
-	dot(0, 6.4, 3.4, B.iron) dot(0, 6.4, 2.7, B.brass) dot(-0.7, 5.7, 1.3, B.brassLight)
-	dot(0, 7.0, 0.7, B.iron)
 end
 
 function BOSS_DRAW.boss_blinde(dot, line, on, frame)
@@ -1372,33 +1337,6 @@ function BOSS_DRAW.boss_ecorche(dot, line, on, frame)
 	for v = 1.2, 8.4, 1.8 do
 		line(-1.5, v - 0.5, 1.5, v - 0.5, B.boneShade, 1)
 		dot(0, v, 0.8, B.bone)
-	end
-end
-
-function BOSS_DRAW.boss_goule(dot, line, on, frame)
-	-- veines noires rayonnant de nodules verts qui battent : ils la recousent
-	for _, vein in ipairs({ { -6.8, -0.6 }, { 6.8, -0.4 }, { -5.0, 7.6 }, { 5.2, 7.4 }, { 0, 9.0 } }) do
-		line(0, 3.6, vein[1], vein[2], B.vein, 1)
-	end
-	for _, node in ipairs({ { 0, 3.6, 2.6 }, { -5.4, 1.0, 1.4 }, { 5.6, 1.4, 1.3 }, { -3.0, 7.2, 1.2 },
-		{ 3.4, 7.0, 1.2 } }) do
-		local u, v, r = node[1], node[2], node[3]
-		dot(u, v, r + 0.8, B.vein)
-		if not frame.dead then
-			dot(u, v, r, B.bile) dot(u - 0.3, v - 0.3, r * 0.55, B.bileCore)
-		end
-	end
-end
-
-function BOSS_DRAW.boss_brumeux(dot, line, on, frame)
-	-- chapeaux de champignons sur le dos et les épaules, percés de pores clairs
-	for _, cap in ipairs({ { -5.4, 1.6, 3.0 }, { 5.6, 2.2, 2.6 }, { -1.2, 5.8, 3.8 },
-		{ 3.8, 7.4, 2.2 }, { -4.6, 7.8, 1.9 }, { 7.6, -1.4, 1.5 } }) do
-		local u, v, r = cap[1], cap[2], cap[3]
-		dot(u, v, r + 0.8, B.capDark) dot(u, v, r, B.cap)
-		dot(u - 0.5, v - 0.6, r * 0.5, B.capLight)
-		dot(u + r * 0.35, v + r * 0.3, 0.5, B.capDark)
-		dot(u - r * 0.4, v + r * 0.4, 0.5, B.capDark)
 	end
 end
 
@@ -2357,7 +2295,13 @@ local function composeMaim(frame, kit, sources, frames)
 	base.noArms = true
 	render(base, sources[frame.base], kit)
 	local body, hx, hy, ux, uy = grab(), HX, HY, UX, UY
-	local pose = maimPose(kit, frame.group, frame.index)
+	local pose
+	if frame.group == 'pose_maimdown' then -- le cadavre amputé, seule la tête tournée
+		pose = maimPose(kit, 'pose_maim', math.ceil(frame.index / 2) * 9)
+		pose.du = frame.index % 2 == 1 and 0.5 or -3.0
+	else
+		pose = maimPose(kit, frame.group, frame.index)
+	end
 	local cloth = clothColor(kit, { 97, 44, 68 }, JACKET)
 	local pants = clothColor(kit, { 30, 50, 60 }, PANTS)
 	resize(frame.w, frame.h)
@@ -2954,7 +2898,7 @@ local function composePose(frame, kit, sources, frames)
 	if frame.group == 'pose_down' then return composeDown(frame, kit, sources, frames) end
 	if frame.group == 'pose_jolt' then return painter.composeJolt(frame, kit, sources, frames) end
 	if frame.group == 'pose_drag' then return composeDrag(frame, kit, sources, frames) end
-	if frame.group == 'pose_crawl' or frame.group == 'pose_maim' then
+	if frame.group == 'pose_crawl' or frame.group == 'pose_maim' or frame.group == 'pose_maimdown' then
 		return composeMaim(frame, kit, sources, frames)
 	end
 	if frame.group == 'pose_stump' or frame.group == 'pose_limb' then
@@ -2985,7 +2929,7 @@ local function composePose(frame, kit, sources, frames)
 	for i = 1, N do guard[i] = false end
 	if frame.group == 'pose_wind' then
 		claws(pose, frame.index == 3 and kit.category ~= 'spitter' -- eux frappent sans griffer
-			and kit.category ~= 'boss_couveuse' and kit.category ~= 'boss_brumeux')
+			and kit.category ~= 'boss_couveuse')
 	elseif frame.group == 'pose_tell' then
 		local k = min(frame.index, 3)
 		if category == 'spitter' then

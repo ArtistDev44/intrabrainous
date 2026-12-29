@@ -6,7 +6,7 @@
 --
 -- Jamais cassées : portes verrouillées, à clé, à carte, coulissantes, de garage,
 -- d'ascenseur, indestructibles, à dialogue, nommées (jacob_door...) ou citées par une
--- cinématique de la carte (KEEP, relevé dans les .gdsmap).
+-- cinématique de la carte (KEEP, relevé dans les .gdsmap) ou un objectif (SCRIPTED).
 --
 -- Le choix ne dépend que de la carte (identifiant de la mission et de la porte, réglages
 -- d'origine lus dans world.mapObjectDataBySMI) : le même après une mort ou un
@@ -30,6 +30,20 @@ broken_doors.KEEP = {
 	iv2_map3 = 'door_u_12', iv2_map6 = 'door_u_38', iv2_map9 = 'door_u_48',
 	iv2_merc_map2 = 'door_u_84',
 }
+-- Portes que les objectifs du jeu nomment (game/objectives/iv2/*.lua) : ils les cherchent par
+-- leur identifiant, elles doivent rester là.
+broken_doors.SCRIPTED = {
+	iv2_prologue_2 = { door_u_1 = true, door_u_2 = true, door_u_3 = true, door_u_4 = true,
+		door_u_5 = true, door_u_6 = true },
+	iv2_prologue_3_3 = { door_u_7 = true },
+	iv2_prologue_4 = { door_u_5 = true, door_u_6 = true },
+}
+
+--- Porte dont une cinématique ou un objectif a besoin.
+function broken_doors.isKept(mapID, id)
+	local scripted = broken_doors.SCRIPTED[mapID]
+	return broken_doors.KEEP[mapID] == id or (scripted ~= nil and scripted[id] == true)
+end
 
 local function dlog(msg) log.write(tostring(msg)) end
 
@@ -44,7 +58,7 @@ end
 function broken_doors.isEligible(mapID, id, d)
 	return not (d.locked or (d.key and d.key ~= '') or d.unbreakable or d.unbreakableWhenLocked
 		or d.noLockpicking or d.lockedDaytime or d.interactDialogue or d.opened
-		or broken_doors.KEEP[mapID] == id)
+		or broken_doors.isKept(mapID, id))
 end
 
 --- Portes à casser. Pure.

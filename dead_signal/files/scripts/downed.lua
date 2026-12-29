@@ -3,7 +3,9 @@
 -- RÈGLE (réglages : config.downed)
 --   - un marcheur ou un sprinteur ne meurt pas d'une balle : la première coupe son attaque
 --     et le fait reculer, la seconde l'effondre, VIVANT ;
---   - à terre, encore des dégâts l'achèvent ; sinon après 5 à 8 s il se relève ;
+--   - à terre, une balle l'achève ; un coup de crosse le blesse et le secoue, le second le
+--     tue ; « Achever », l'interaction du jeu, l'écrase du pied (scripts/stomp.lua) ;
+--   - sinon après 5 à 8 s il se relève ;
 --   - une explosion, le feu, la lame (katana, coup dans le dos) tuent comme avant ;
 --   - les faux morts (scripts/fake_dead.lua) sont à terre sans limite et se relèvent quand
 --     le joueur approche, tire près d'eux ou les touche.
@@ -18,6 +20,8 @@
 -- hors champ. Il respire et tressaille : ce n'est pas un cadavre.
 --
 -- TOUT LE CORPS SE TOUCHE : scripts/crawl_hitbox.lua lit npc.__dsDown.
+--
+-- Au sol, autour de lui, une couronne de champignons dit qu'il vit (scripts/downed_fungus.lua).
 --
 -- Rien n'est sauvegardé : un zombie à terre est, dans une sauvegarde, un zombie debout.
 local downed = {}
@@ -35,6 +39,8 @@ local floor, max, min, sin, pi = math.floor, math.max, math.min, math.sin, math.
 local KILLED_BY = { goon_tazed = true, goon_hit_by_object = true }
 -- Jamais à terre par drop : ils ont leur propre façon de finir.
 local NEVER = { exploder = true, screamer = true, spitter = true }
+-- Rang de chaque amputation dans les planches (pose_maim par neuf, pose_maimdown par deux).
+local AMPUTEES = { armL = 1, armR = 2, arms = 3 }
 local FAR = 100000 -- px : les jambes du jeu sont dessinées hors champ
 
 local down = setmetatable({}, { __mode = 'k' })    -- [npc] = st, à terre ou mort à terre
@@ -103,9 +109,15 @@ function downed.poseName(npc, dead, st, t)
 	local breath = floor((t or 0) * 1.2) % 2
 	if state == 'head' then return 'pose_maim_28' end
 	if state == 'crawl' then return dead and 'pose_crawl_9' or 'pose_crawl_' .. (5 + breath) end
-	if state == 'armL' then return 'pose_maim_9' end
-	if state == 'armR' then return 'pose_maim_18' end
-	if state == 'arms' then return 'pose_maim_27' end
+	local amputee = AMPUTEES[state]
+	if amputee then
+		local fixed = 'pose_maim_' .. amputee * 9
+		if dead then return fixed end
+		-- vivant, la tête remue comme chez les autres : face, profil, face, autre profil
+		local turn = floor((t or 0) * (st.pace or 5) / 2) % 4
+		if turn % 2 == 0 then return fixed end
+		return 'pose_maimdown_' .. (amputee * 2 - (turn == 1 and 1 or 0))
+	end
 	local fall = FALLS[st.kind or 1]
 	local function falling(part)
 		return fall.group .. '_' .. max(1, min(fall.frames, floor(part * fall.frames) + 1))
@@ -115,6 +127,8 @@ function downed.poseName(npc, dead, st, t)
 		if step then return 'pose_jolt_' .. ((st.kind or 1) * 4 - 4 + step) end
 		return fall.group .. '_' .. fall.frames
 	end
+	local struck = st.struck and joltStep(st.struck) -- coup de crosse : le même sursaut, vivant
+	if struck then return 'pose_jolt_' .. ((st.kind or 1) * 4 - 4 + struck) end
 	if st.rising then return falling(st.rising / max(0.01, cfg().getUp)) end
 	if (st.fall or downed.FALL) < downed.FALL then return falling(st.fall / downed.FALL) end
 	return 'pose_down_' .. ((st.kind or 1) * 6 - 5 + floor((t or 0) * (st.pace or 5)) % 6)
@@ -204,6 +218,17 @@ local function finish(npc, take, amount, damageType, attacker, inflictor, ...)
 	return take(npc, max(tonumber(amount) or 0, 100), damageType, attacker, inflictor, ...)
 end
 
+--- Un coup de crosse qui ne tue pas : du sang, un sursaut, et il reste au sol. Le bruit de
+-- l'impact et le geste sont ceux du jeu (actor:_performMelee).
+local function bruise(npc, st)
+	local c = cfg()
+	st.struck, st.rising = 0, nil
+	st.fall = downed.FALL
+	st.left = max(st.left, c.meleeHold or 0)
+	st.wound = c.stomp and c.stomp.splats or 1 -- à l'image suivante : pas pendant la physique
+	pcall(function() require('scripts/feedback').jolt(c.stomp.shake, c.stomp.shakeTime) end)
+end
+
 local function hitDown(npc, st, take, amount, damageType, attacker, inflictor, ...)
 	local kind = downed.kindOf(damageType, attacker, inflictor)
 	if not kind then return take(npc, amount, damageType, attacker, inflictor, ...) end
@@ -221,9 +246,11 @@ local function hitDown(npc, st, take, amount, damageType, attacker, inflictor, .
 			return
 		end
 	elseif not sure then
-		st.hits = st.hits + 1
-		if st.hits < cfg().finishHits then
+		local melee = kind == 'melee' and cfg().meleeHits or 1
+		st.hits = st.hits + (melee > 1 and cfg().finishHits / melee or 1)
+		if st.hits < cfg().finishHits - 1e-6 then
 			st.grace = clock + cfg().grace
+			if kind == 'melee' then bruise(npc, st) end
 			return
 		end
 	end
@@ -355,8 +382,10 @@ function downed.drop(npc, seconds, feign)
 	local z = entryOf(npc)
 	if z and (z.boss or NEVER[z.category]) then return false end
 	if not zombie_anim.quadOf(npc.animVar or '', 'pose_dive_1') then return false end
+	local fromX, fromY = try(npc, 'getCenter')
 	local vaulted, vault = pcall(require, 'scripts/window_vault')
 	if vaulted and vault.release then pcall(vault.release, npc) end -- jamais couché dans le cadre
+	local atX, atY = try(npc, 'getCenter')
 	local seed = downed.random()
 	local pushed
 	if not feign and owner and owner.getPlayerPos then
@@ -380,6 +409,13 @@ function downed.drop(npc, seconds, feign)
 	install(npc)
 	down[npc], npc.__dsDown = st, st
 	if pushed then downed.push(npc, pushed[1], pushed[2]) end
+	-- sorti du cadre d'une fenêtre : il y glisse depuis là où il a été touché, sans sauter
+	if fromX and atX and (fromX ~= atX or fromY ~= atY) then
+		local slide = st.slide
+		st.slide = { t = 0, x = fromX, y = fromY, tx = slide and slide.tx or atX, ty = slide and slide.ty or atY }
+		st.x, st.y = fromX, fromY
+		try(npc, 'setPos', fromX, fromY)
+	end
 	hits[npc], shaken[npc] = nil, nil
 	zombie_anim.release(npc) -- ni élan, ni bond, ni sonnerie
 	npc.meleeQueue = false
@@ -415,6 +451,7 @@ function downed.hold(npc, player)
 	local st = downed.isDown(npc) and down[npc]
 	if not st then return false end
 	st.finisher, st.blow, st.jolt, st.rising, st.splash = player, 'melee', 0, nil, nil
+	st.struck = nil
 	st.left = max(st.left, 1)
 	return true
 end
@@ -469,6 +506,8 @@ local function stand(npc, st)
 	end
 	try(npc, 'setTargetViewAngleOverride', nil)
 	try(npc, 'setUpdated', true)
+	-- blessé à terre : une balle de moins pour l'effondrer à nouveau
+	if not st.feign and st.hits > 0 then hits[npc] = max(0, cfg().hits - 1) end
 	local z = entryOf(npc)
 	if not z then return end
 	z.health, z.feign = npc.health, nil
@@ -578,6 +617,14 @@ local function advance(npc, st, dt)
 	if st.splash then
 		st.splash = nil
 		downed.splash(npc, cfg().fallSplats)
+	end
+	if st.wound then
+		downed.splash(npc, st.wound)
+		st.wound = nil
+	end
+	if st.struck then
+		st.struck = st.struck + dt
+		if not joltStep(st.struck) then st.struck = nil end
 	end
 	local x, y = try(npc, 'getCenter')
 	if x then
@@ -717,6 +764,11 @@ function downed.reset()
 	hits = setmetatable({}, { __mode = 'k' })
 	shaken = setmetatable({}, { __mode = 'k' })
 	owner, clock = nil, 0
+end
+
+--- fn(npc, st) pour chaque corps couché, mort à terre compris (scripts/downed_fungus.lua).
+function downed.each(fn)
+	for npc, st in pairs(down) do fn(npc, st) end
 end
 
 --- Essais.

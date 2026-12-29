@@ -22,6 +22,7 @@ escape_steps.__index = escape_steps
 local escape = require('scripts/escape')
 local escape_hud = require('scripts/escape_hud')
 local hud = require('scripts/hud')
+local poursuite = require('scripts/sourdine_poursuite')
 
 -- Son au début (à chaque bruit) et à la fin, textes affichés quand c'est fini.
 escape_steps.KINDS = {
@@ -133,6 +134,12 @@ end
 -- tout est trouvé ; nil tant qu'il en reste ; nil, raison si aucune sortie n'est possible.
 function plan:advance(px, py)
 	local steps, stops = self.env.cfg.steps, self.stops
+	if steps.midway then
+		local exit, why = escape.findExit(over(self.env, { px = px, py = py, recent = self:recent(false) }))
+		if not exit then return nil, why or 'aucune sortie' end
+		local kind = self.drawn[1]
+		return { exit = exit, steps = { kind and escape_steps.halfway(exit, steps.midway, kind) or nil } }
+	end
 	-- Joueur déplacé entre deux images (cinématique, ascenseur) : on recommence.
 	if #stops == 0 or distance(self.start, px, py) > steps.gap then
 		self.start, self.stops = { x = px, y = py }, {}
@@ -169,6 +176,17 @@ function plan:advance(px, py)
 		tostring(ok and why or exit)))
 	self.count, stops[#stops] = #stops - 1, nil
 	return nil
+end
+
+--- L'étape posée sur le trajet de la sortie, à la part `share` de sa longueur. Elle
+-- n'ajoute aucun chemin.
+function escape_steps.halfway(exit, share, kind)
+	local path, total = exit.points, 0
+	for i = 1, #path - 1 do
+		total = total + distance(path[i], path[i + 1].x, path[i + 1].y)
+	end
+	local x, y = poursuite.pointAt(path, total * share)
+	return { x = x, y = y, kind = kind, length = 0, climbs = 0, source = 'route', points = {} }
 end
 
 --- Trajet complet pour le calcul du délai (scripts/escape_time.lua).

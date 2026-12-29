@@ -1,7 +1,8 @@
 # Zombie Mode - Intrabrainous
 
 Mod de survie zombie pour **Intravenous 2** (Steam, appid 2608270). Au menu :
-**QUARANTAINE** et **QUARANTAINE — USINE**, des vagues infinies, et **ANTIDOTE**, une histoire.
+**QUARANTAINE** et **QUARANTAINE — USINE**, des vagues infinies, **ANTIDOTE**, une histoire, et les trois
+chapitres de la campagne **SOURDINE**.
 QUARANTAINE est un carrefour de ville bouclé, la nuit. Cochez « Vision nocturne » pour y
 jouer dans le noir complet : vous ne voyez alors que ce que vos lunettes éclairent devant vous.
 
@@ -12,6 +13,8 @@ jouer dans le noir complet : vous ne voyez alors que ce que vos lunettes éclair
 - **Environnement de développement** : Zorin OS 18.1 (Linux), Proton Experimental
 - **Langues** : menus et messages en français et en anglais ; histoire d'ANTIDOTE, compte à
   rebours et cris de combat dans les douze langues du jeu
+- **Essais** : une grande partie des ajouts récents n'a été vérifiée que hors du jeu (voir
+  `CHANGELOG.md`, section « Non publié »)
 - **Diffusion** : cartes, images et sons livrés sont originaux ou libres de droits (voir
   `LICENSES.md`). Rien n'a été publié.
 
@@ -135,8 +138,8 @@ La musique est plus forte dehors qu'à l'intérieur ou dans les égouts.
 Les corps qui jalonnent la carte ont du matériel juste à côté. **Une seule sauvegarde
 automatique** : à la prise de l'antidote, une fois le calme revenu. Avant elle, mourir fait
 reprendre au début du niveau ; la sauvegarde manuelle reste possible. Vous partez avec le P320 et la lame (katana ou couteau) ; les autres armes se
-prennent près des corps. **Vision nocturne** se décoche et **Fuite** reste au choix ;
-**Zombie** y est toujours actif et **Vagues** n'a aucun effet. Avec Fuite, son délai remplace
+prennent près des corps. **Vision nocturne** se décoche et **Percée** reste au choix ;
+**Zombie** y est toujours actif et **Vagues** n'a aucun effet. Avec Percée, son délai remplace
 le temps de Steve.
 
 #### Sons d'ambiance d'ANTIDOTE
@@ -169,6 +172,24 @@ et ne se joue qu'une fois, même après une sauvegarde rechargée. Si vous attei
 suivant avant qu'il n'arrive, il est abandonné. Réglages : `config.radio.enabled` (false
 coupe les appels) et `config.radio.calm` (durée de calme, en secondes).
 
+### La campagne SOURDINE
+
+Trois chapitres, dans le groupe **Zombie** de **Load map**, qui s'enchaînent : les ruelles, puis le
+métro et un hôpital, puis les sous-sols et le retour à la planque. Les cartes sont des cartes du jeu
+retouchées au chargement. Steve, posté sur le toit de la planque, tire de lui-même quand un combat
+s'engage ; vous pouvez aussi marquer trois cibles en les visant et les lui faire abattre (**K**),
+**I** retirant les marques. Sous terre, sa radio ne passe plus. La campagne n'a pas été essayée en
+entier dans le jeu.
+
+### Les missions d'Intravenous 1 et 2 en mode zombie
+
+Tant qu'il reste un zombie vivant, la mission ne donne plus d'indications : ni flèches ou marques au
+sol, ni texte de début d'objectif, ni suivi à l'écran, ni liste d'objectifs en pause. Un message
+prévient quand il en reste cinq ou moins, un autre quand la zone est nettoyée ; les flèches du jeu
+reviennent alors. Si un zombie reste introuvable, elles reviennent après 3 minutes sans mort (cinq
+zombies ou moins), 7 minutes sinon. Objectifs, progression et sauvegardes ne changent pas.
+ANTIDOTE, SOURDINE, la Percée et les vagues gardent leurs repères.
+
 ### Le mode zombie
 
 Au menu principal, le bouton **Mode zombie** (avant Options) allume le mode ; il devient
@@ -183,14 +204,14 @@ allumé.
 
 ### Les mutators
 
-Les six mutators sont indépendants et se combinent librement, sauf Escape et Waves :
+Les six mutators sont indépendants et se combinent librement, sauf Breakthrough et Waves :
 
 | Mutator | Effet |
 |---|---|
 | (mode zombie, bouton du menu) | Les ennemis du niveau deviennent des zombies et n'attaquent que s'ils vous repèrent. Nuages toxiques |
 | Waves | Des vagues infinies de zombies, par petits groupes. Une vague spéciale sur cinq, un bonus au choix après chacune |
 | Night vision | Noir complet hors de votre champ de vision, et lunettes de vision nocturne à batterie |
-| Escape (Fuite) | Une ou deux étapes, puis une sortie à atteindre avant l'arrivée d'une horde sans fin. Active aussi Zombie et remplace Waves |
+| Breakthrough (Percée) | Traverser la carte par une route infestée jusqu'à une sortie, avant que la horde arrive par derrière. Active aussi Zombie et remplace Waves |
 | Infection | Les griffures et les projectiles fongiques vous infectent. Active aussi Zombie |
 | Rising Dead (Morts qui se relèvent) | Un zombie tué sur quatre environ se relève, une seule fois. Active aussi Zombie |
 
@@ -205,31 +226,30 @@ foulard et lunettes, veste rapiécée, sac à dos avec couverture roulée, panne
 
 Sans mutator, le jeu est celui d'origine, sauf sur ANTIDOTE ; QUARANTAINE n'est qu'une map.
 
-### Le mode Fuite
+### La Percée
 
-Impossible de tout nettoyer : il faut sortir.
+Aller de A (là où vous êtes) à B (une sortie) par une route infestée.
 
-1. Une ou deux étapes ouvrent la sortie, dans un ordre tiré au sort :
-   - **rétablir le courant** : restez 6 secondes sur place. Le bruit attire les zombies ;
-     vous éloigner met l'action en pause sans rien perdre ;
-   - **trouver la clé** : passez dessus. Seule la marque au sol la signale.
-
-   Une petite carte n'a qu'une étape, parfois aucune.
-2. La sortie s'ouvre ensuite. Les lieux changent à chaque partie. La flèche du jeu, verte,
-   montre l'étape en cours puis la sortie ; la distance et le compte à rebours sont en haut
-   de l'écran.
-3. Le délai, de 30 à 240 secondes, est calculé pour tout le parcours : longueur des trajets,
-   temps des étapes, poids de l'équipement, murs à escalader, zombies en chemin, batterie des
-   lunettes et difficulté du jeu. Il suit aussi votre rythme : plus vous êtes rapide, plus il
-   baisse ; une mort en chemin l'allonge. Alertes à 60, 30 et 10 s.
-4. À zéro, la horde arrive par groupes de 2 à 4. Elle sait où vous êtes et remplace ses
-   morts sans fin. Les étapes restent faisables et la sortie s'ouvre toujours ensuite.
-5. Restez 2 secondes dans la sortie : un écran donne votre temps et vos éliminations.
+1. La sortie change à chaque partie. La flèche du jeu, verte, la montre ; la distance et le
+   compte à rebours sont en haut de l'écran.
+2. Trois ou quatre poches d'infectés attendent le long du chemin (moins s'il est court) :
+   des endormis, des faux morts et quelques éveillés, posés hors de vue à mesure que vous
+   avancez. Passez en silence, tirez (le bruit réveille les voisins) ou contournez.
+3. Deux caches d'arme et de munitions sont posées à quelques pas du chemin.
+4. Parfois, à mi-parcours, il faut **rétablir le courant** : restez 6 secondes sur place. Le
+   bruit réveille et attire ; vous éloigner met l'action en pause sans rien perdre.
+5. Le délai, de 30 à 240 secondes, tient compte du trajet, des poches, de l'équipement, des
+   murs à escalader, de la batterie, de la difficulté et de votre rythme. Alertes à 60, 30
+   et 10 s. Le temps écoulé ne fait pas perdre : la horde arrive **par derrière**, sans fin,
+   et les dormeurs que vous avez dépassés se lèvent avec elle.
+6. Restez 2 secondes à la sortie : un écran donne votre temps, vos éliminations et le
+   meilleur temps de la carte. Seule la mort fait échouer.
 
 Le mode ne valide jamais un niveau du jeu et n'écrit aucune sauvegarde. Si le départ est
 fermé, la sortie peut demander d'escalader un mur ou d'enfoncer une porte. Sur quelques
 cartes, aucune sortie n'est atteignable au début : un message le dit et la recherche
-continue. Réglages : `config.escape`, étapes dans `config.escape.steps` (`max = 0` : aucune).
+continue. Réglages : `config.escape`, la route dans `config.escape.route`, le courant dans
+`config.escape.steps` (`max = 0` : jamais).
 
 Sur les cartes du mod, **Infection** et **Morts qui se relèvent** sont cochés d'avance, comme
 sur tout niveau choisi quand le mode zombie du menu est allumé. Ils se décochent.
@@ -252,12 +272,12 @@ répit après chaque coup reçu (`config.pace`). Réglages : `config.shove` (`sc
 En mode zombie, l'air est toxique. **Plus aucun HUD** (santé, lumière, bruit, armes, munitions,
 compteurs, jauges, encarts et aides). Deux choses se lisent à l'écran : **le sang rouge des bords est
 votre vie** (il grandit et avance vers le centre, puis gagne le bas) ; **le verre du masque est votre
-air**. Il se fêle aux coups, les fêlures s'aggravent, il s'ouvre à partir de la moitié et reste troué
-quand il manque. La respiration devient de plus en plus difficile. Un masque de rechange rend un verre
+air**. Il se fêle aux coups, de longues fissures le découpent en plaques décalées, des morceaux tombent
+un peu après la moitié, et il reste béant quand le masque est détruit ou manque. La respiration devient de plus en plus difficile. Un masque de rechange rend un verre
 neuf.
 
-Le **filtre** s'use (environ 6 minutes au calme, deux fois plus vite en courant) : buée et souffle
-court préviennent, puis vous suffoquez. Des filtres de rechange attendent près du matériel et des
+Le **filtre** s'use (environ 6 minutes au calme, deux fois plus vite en courant) : un souffle
+court prévient, puis vous suffoquez. Des filtres de rechange attendent près du matériel et des
 morts ; on les change avec la touche d'interaction (`config.gasmask.filter`).
 
 **Courir** avec un masque fêlé consume l'air, d'autant plus vite qu'il est abîmé ; marcher ou
@@ -266,9 +286,9 @@ le verre de leur sang vert, en petites éclaboussures qui coulent puis s'effacen
 
 | Masque | Effet, en plus des précédents |
 |---|---|
-| Étanche (au-dessus de 75 %) | Aucun : un peu de buée |
+| Étanche (au-dessus de 75 %) | Aucun |
 | Fêlé | Silhouettes et voix qui n'existent pas, couleurs qui se dédoublent sur les bords |
-| Fissuré (sous 50 %) | La vue et la visée tremblent ; une flèche montre le masque le plus proche |
+| Fissuré (sous 50 %) | La vue et la visée tremblent ; un petit cadran à ergot rouge montre la direction du masque le plus proche |
 | Prêt à céder (sous 30 %) | La santé baisse, de plus en plus vite, jusqu'à la mort |
 | Détruit ou absent | 20 s pour en trouver un, puis vous étouffez (environ 12 s) |
 
@@ -313,8 +333,8 @@ sa santé, et vous prend en chasse.
   avant de vous avoir prévenu de nouveau une fois reposé.
 - **Jamais** après une explosion, le feu, un égorgement ou un étranglement ; jamais un
   explosif ni un hurleur. Le jeu ne distingue pas les balles dans la tête.
-- **Vagues et Fuite** : il compte comme mort dès sa chute, et ne rapporte score et munitions
-  qu'une fois. Relevé, il ne retient pas la fin de la vague. La horde de Fuite lui garde sa
+- **Vagues et Percée** : il compte comme mort dès sa chute, et ne rapporte score et munitions
+  qu'une fois. Relevé, il ne retient pas la fin de la vague. La horde de Percée lui garde sa
   place : elle ne dépasse jamais son plafond.
 - **Carte ANTIDOTE** : trois ou quatre des corps posés sur la carte se relèvent aussi quand
   vous venez les fouiller, avec les mêmes signes. Jamais le premier, jamais dans un couloir
@@ -326,7 +346,7 @@ Réglages : `config.rising`.
 ### Zombies à terre et faux morts
 
 Un marcheur ou un sprinteur ne meurt pas d'une balle. La première coupe son attaque et le fait
-reculer ; la seconde l'effondre, **vivant**. Au sol, seule sa tête remue : un coup de plus
+reculer ; la seconde l'effondre, **vivant**. Au sol, seule sa tête remue : une balle de plus
 l'achève, sinon il se relève après 5 à 8 secondes, avec la moitié de sa santé. Il se touche sur
 tout le corps, sans viser. Tant qu'il n'est pas achevé, il compte comme vivant (score, munitions
 et vague à sa mort seulement).
@@ -336,9 +356,14 @@ et vague à sa mort seulement).
 - Tank, lanceur, explosif, hurleur, boss et rampants meurent comme avant ; tourelles et tir de
   Steve gardent leurs dégâts.
 - À terre, le corps reste immobile et **seule la tête remue**, de plus en plus vite avant qu'il se
-  relève. Rien ne s'affiche à l'écran.
-- **Achever au pied** : tout près, la touche du corps à corps (C d'origine ; manette : X) l'écrase
-  sans munition. Il ne se relève plus.
+  relève.
+- **Le reconnaître** : des champignons clairs en éventail poussent sous un corps encore vivant et
+  frémissent quand il va se relever ; autour d'un faux mort ils restent à moitié fermés et ternes ;
+  achevé, ils s'affaissent et brunissent.
+- **Coup de crosse** : la touche du corps à corps (C d'origine ; manette : X) le blesse et le garde
+  au sol un instant ; le second coup le tue. S'il se relève blessé, une seule balle le recouche.
+- **Achever au pied** : tout près, le jeu affiche « Achever » et sa touche d'interaction, comme sur
+  un ennemi assommé. Le joueur l'écrase du pied, sans munition. Il ne se relève plus.
 - **Faux morts** : quelques infectés couchés sont posés loin de vous, hors de vue. Ils se relèvent
   quand vous approchez, tirez près d'eux ou les touchez ; une seconde balle les achève. Ils ne
   retiennent jamais une fin de vague.
@@ -359,8 +384,8 @@ démarche et son geste d'attaque.
 - **Air chargé** : près des amas, le filtre s'use jusqu'à 3,5 fois plus vite (`config.fungusAir`).
 - **Mycélium** : marcher debout ou courir sur un tapis de filaments alerte les infectés proches ;
   accroupi ou très lent, on passe (`config.mycelium`).
-- **Morts au mur** : quelques-uns tressaillent puis se détachent à votre approche ; on peut leur tirer
-  dessus pendant ce temps (`config.wallWake`, désactivé pendant SOURDINE).
+- **Morts au mur** : quelques-uns se réveillent à votre approche et sortent en plusieurs temps (fissures,
+  chute en avant, relevée) ; un tir ou un coup les dresse aussitôt (`config.wallWake`, désactivé pendant SOURDINE).
 - **Cadavres** : ils se colonisent en quelques minutes ; marcher dessus lève des spores (`config.corpseRot`).
 - **Feu** : un Molotov ou une grenade détruit colonies, tapis et nids, assainit l'air et attire les
   infectés (`config.colonyFire`).
@@ -388,21 +413,22 @@ normalement, décochez-les puis rechargez le niveau.
 
 | Classe | Apparence | Santé | Vitesse | Coup | Cadence | Munitions laissées | Score |
 |---|---|---:|---:|---:|---:|---|---:|
-| Classique | Silhouette moyenne | ×1,00 | ×1,00 | 13,6 % | 1,0 s | 30 %, 4–6 | 100 |
-| Sprinter | Mince, très pâle | ×0,55 | ×1,33 | 8,5 % | 0,65 s | 20 %, 3–5 | 150 |
-| Tank | Grand (×1,35), sombre, plaques d'os | ×4,50 | ×0,45 | 42,5 % | 1,8 s | 100 %, 8–10 | 400 |
-| Lanceur | Grappes de champignons sur le dos | ×0,85 | ×0,90 | 10,2 % | 1,2 s | 35 %, 4–6 | 200 |
-| Explosif | Calciné, bras en croix, un cœur orange dans le dos | ×0,70 | ×1,15 | 8,5 % | 1,2 s | 50 %, 4–6 | 250 |
+| Classique | Silhouette moyenne | ×1,00 | ×1,00 | 27 % | 1,0 s | 30 %, 4–6 | 100 |
+| Sprinter | Mince, très pâle | ×0,55 | ×1,33 | 17 % | 0,65 s | 20 %, 3–5 | 150 |
+| Tank | Grand (×1,35), sombre, plaques d'os | ×4,50 | ×0,45 | 85 % | 1,8 s | 100 %, 8–10 | 400 |
+| Lanceur | Grappes de champignons sur le dos | ×0,85 | ×0,90 | 20 % | 1,2 s | 35 %, 4–6 | 200 |
+| Explosif | Calciné, bras en croix, un cœur orange dans le dos | ×0,70 | ×1,15 | 17 % | 1,2 s | 50 %, 4–6 | 250 |
 | Hurleur | Visage blanc, bouche noire, bras pâles rejetés en arrière | ×0,50 | ×1,05 | aucun | — | 50 %, 4–6 | 250 |
 
 Les coups sont exprimés en part de la santé maximale du joueur, en difficulté Normal et avant
-le bonus des vagues (voir « Difficulté et réglages »).
+le bonus des vagues (voir « Difficulté et réglages »), dégâts doublés compris
+(`config.zombieDamageFactor`). Avec Zombie, ils sont plus forts : 38 % pour un classique.
 
 - **Classique** : dès la vague 1.
 - **Sprinter** : dès la vague 1 (au moins 2 par vague).
 - **Lanceur** : dès la vague 1 (12 % de la vague, 5 au plus). Il alterne son bras arraché
   (repoussé par les champignons) et une grappe de polypores, qui éclate en spores et laisse 2,5 s un
-  tapis toxique. Un coup retire 17 % de santé, une seule fois par lancer.
+  tapis toxique. Un coup retire 34 % de santé, une seule fois par lancer.
 - **Tank** : dès la vague 4, deux au plus par vague. Une fois sur trois, il explose en mourant.
 
 - **Explosif** : dès la vague 2 (de 1 à 3 par vague), et parmi les ennemis du niveau.
@@ -412,7 +438,7 @@ le bonus des vagues (voir « Difficulté et réglages »).
   - Mêlée, katana, égorgement, étranglement ou tranquillisant le désamorcent, même mèche allumée ;
     une balle ou une explosion le font toujours sauter.
   - Il éclate en spores et en champignons, sans flamme (le nuage n'a pas d'effet de jeu).
-  - L'explosion retire jusqu'à 76,5 % de votre santé (80 % au plus, difficulté comprise) et blesse ou tue les zombies voisins.
+  - En Normal et sans armure, l'explosion retire 80 % de votre santé de près, 67 % à 100 px et 27 % au bord. À pleine santé, elle ne tue jamais à elle seule. Elle blesse ou tue les zombies voisins.
     Les murs protègent. S'il explose de lui-même, il ne laisse ni score ni munitions.
 - **Hurleur** : dès la vague 3, deux au plus à la fois, et rarement parmi les ennemis du
   niveau. Le plus fragile : il ne frappe jamais, il appelle les autres.
@@ -450,36 +476,28 @@ Les zombies endormis ne bloquent pas la fin d'une vague : ils restent sur place.
 
 ### La visière
 
-La morsure se lit sur le verre (buée, griffes, mâchoire), tout comme l'infection (veines, avec le
-mutator Infection) et la batterie des lunettes (six états, voyant au bord et sons).
+La morsure se lit sur le verre (mâchoire), tout comme l'infection (veines, avec le mutator
+Infection). Le sang des infectés y coule. La batterie des lunettes se lit à la couleur de l'image et
+à ses sons.
 
 ### Portes et barricades
 
 Avec Zombie, une porte fermée retient les zombies en chasse : ils la frappent avec les bras
 jusqu'à ce qu'elle cède, tournés vers elle. Ils n'ouvrent jamais une porte ; un battant qui les bloque est brisé et
 traversé. Ils choisissent la porte sur leur chemin et renoncent si un passage plus court s'ouvre.
-En mission, les portes verrouillées, à clé, à carte, coulissantes, de garage ou
-indestructibles ne cèdent pas. Devant une porte fermée, la touche **Interagir** du jeu y cloue une
+En mission, une porte simplement verrouillée cède comme les autres ; celles à clé, à carte, de garage,
+blindées ou utiles à l'histoire tiennent. Sur ANTIDOTE et SOURDINE, tous les verrous tiennent. Devant une porte fermée, la touche **Interagir** du jeu y cloue une
 planche, trois par porte. Vous récupérez les planches si vous rouvrez la porte vous-même.
 
-| Assaillants | Porte seule | Avec 3 planches |
-|---|---:|---:|
-| 1 classique | 11 s | 35 s |
-| 2 classiques | 4 s | 13 s |
-| 3 classiques | 2,5 s | 7,5 s |
-| 5 classiques | 1,5 s | 3,5 s |
-| 1 sprinter | 19 s | 40 s |
-| 1 tank | 2,5 s | 10 s |
+**Trois coups au plus** ouvrent une porte, quel que soit le zombie ; **un tank l'ouvre du premier coup**.
+Chaque planche clouée encaisse en plus.
 
 - À plusieurs, chaque coup porte plus fort : +25 % par autre zombie à la porte, même s'il pousse
-  derrière, jusqu'au double à cinq. Les durées ci-dessus supposent qu'ils touchent tous la porte.
+  derrière, jusqu'au double à cinq.
 - 4 planches au départ, 8 au plus. Puis 2 par vague, ou une tous les 6 zombies tués sans Waves.
-- Une porte ordinaire cède au plus tard après 40 s : aucun zombie ne reste coincé.
-- Un hurleur seul ne frappe que faiblement les portes sans planche.
-- Les portes sûres cèdent aussi, plus lentement (`config.barricade.security`, résistance et
-  délai maximal) : coulissante ×2, verrou ou clé ×2,5, carte ×3,5, garage ×4, indestructible
-  pour le joueur ×5. Un zombie qui frappe fort (tank) les force bien plus vite. On n'y cloue
-  pas de planches.
+- Les planches ne sont pas enregistrées dans les sauvegardes. Réglages : `config.barricade`.
+- Hors mission, les portes sûres (coulissantes, verrouillées, à carte, de garage) cèdent aussi en trois
+  coups. On n'y cloue pas de planches.
 - Les fausses portes (hors service), les ascenseurs et la porte de la planque restent fermés.
 
 ### Bruit et rampants
@@ -488,9 +506,22 @@ Les infectés se taisent en approchant : leurs grognements s'entendent de loin e
 près de vous (`config.audio.voiceHush`), où il ne reste que leurs pas, deux fois plus discrets
 (`config.audio.footstepFactor`). Les cris d'attaque et les signaux de danger restent.
 Un rampant se touche sur toute la longueur de son corps.
-- Les planches ne sont pas enregistrées dans les sauvegardes.
 
-Réglages : `config.barricade`.
+
+### Les boss
+
+En Ravitaillement éloigné, un boss accompagne la vague 5, puis toutes les 10 vagues. Très résistants
+aux balles, ils craignent le feu, et chacun laisse un butin à fouiller sur son cadavre. Réglages :
+`config.bosses`.
+
+| Boss | Ce qu'il fait | Comment le prendre |
+|---|---|---|
+| La Couveuse | Gonfle et pond trois sprinters ; après sa première ponte ou sous la moitié de sa santé, un nuage de spores brûlant l'enveloppe | Tirer dans ses poches d'œufs quand elle gonfle ; le feu chasse le nuage |
+| Le Blindé | Les balles glissent sur sa carapace de face ; fendue, il vise puis charge | Le feu fend la carapace, qui se ressoude après 12 s sans flammes ; il est sonné après sa charge |
+| L'Écorché | Bondit sur l'endroit marqué ; l'onde de sa retombée blesse et presse la horde | Sortir des deux cercles ; il reste planté 2 s |
+
+Les deux boss de SOURDINE (Couveuse et Blindé) n'ont ni le nuage, ni la charge, ni la carapace qui
+se ressoude.
 
 ## 3. Le noir, la vision nocturne et les nuages
 
@@ -502,6 +533,9 @@ Le noir et les lunettes viennent du mutator **Night vision**, les nuages du muta
 - **Les lunettes ont une batterie**, allumée et pleine au départ. Elle tient 3 min, puis met
   33 s à se recharger, seulement lunettes éteintes. La touche de vision nocturne du jeu
   les allume et les éteint ; une jauge sous l'arme montre la charge.
+- L'image va jusqu'aux bords de l'écran. Elle reste verte, puis vire à l'ambre sous 40 % de charge.
+- Un son bref à l'allumage, à l'extinction, à batterie vide ou pleine et au refus d'allumage, un
+  déclic par cran perdu ; rien en continu.
 - Alerte à 25 %, image qui scintille sous 15 %. À 0 %, les lunettes se coupent et ne se
   rallument qu'à partir de 15 %. Coupez-les avant : vous les rallumez quand vous voulez.
 - **Lunettes éteintes**, le cône ne garde qu'environ 13 % de sa lumière, et de moins en moins
@@ -588,7 +622,7 @@ tanks en haut à gauche pendant le combat, messages courts au centre, alerte de
 munitions basses près de l'arme. **En mode zombie, tout ceci est masqué**, comme le HUD du jeu
 (`config.hud.zombie`) ; le reste de cette section vaut hors mode zombie.
 S'y ajoutent la jauge des lunettes (Night vision), celle de l'infection (Infection), et le
-compte à rebours avec la distance de l'étape ou de la sortie (Escape) ; la flèche du jeu
+compte à rebours avec la distance de l'étape ou de la sortie (Percée) ; la flèche du jeu
 devient verte. L'écran de mort donne les vagues, le score, le temps, les éliminations par
 classe et la graine de la partie.
 
@@ -629,7 +663,7 @@ Tous les réglages sont dans **`files/scripts/config.lua`** ; la table ci-dessus
 
 Réglages courants : `config.waves` (nombre, rythme, tiers), `config.zombies` (classes),
 `config.spitter` (lanceur), `config.exploder` (explosion), `config.screamer` (cri), `config.battery` (lunettes),
-`config.escape` (Fuite), `config.infection`, `config.rising`, `config.barricade` (portes), `config.specialWaves`,
+`config.escape` (Percée), `config.infection`, `config.rising`, `config.barricade` (portes), `config.specialWaves`,
 `config.bonus`, `config.audio` (voix), `config.horde.surround` (encerclement), `config.darkness`
 (largeur et portée du cône). Relancez le jeu après une modification.
 
@@ -708,8 +742,8 @@ chez le joueur et non copiée dans le mod. Elle suit le volume de la musique.
 8. **Ralenti (slow motion)** : neutralisé pendant les parties du mod.
 9. **Fermeture du jeu** : elle a parfois pris plus de 30 secondes. La cause n'est pas
    établie.
-10. **Fuite et sauvegarde** : recharger une sauvegarde relance l'évasion depuis la première
-    étape, avec un nouveau délai.
+10. **Percée et sauvegarde** : recharger une sauvegarde relance la Percée, avec une nouvelle
+    sortie et un nouveau délai. Les infectés sauvegardés reviennent : ni poches ni caches de plus.
 11. **Nouvelle carte ANTIDOTE** : elle n'a pas été essayée dans le jeu, à une taille
     (500 × 500) qu'aucune carte officielle n'atteint.
 12. **Étiquette « Unconscious »** : c'est celle du jeu pour un corps qui peut se relever
@@ -770,8 +804,9 @@ files/
     spitter.lua             lanceur (bras, grappes)
     exploder.lua            mèche et explosion des explosifs
     screamer.lua            préparation et cri des hurleurs
-    escape.lua, escape_hud.lua  mode Fuite et son affichage
-    escape_steps.lua        étapes du mode Fuite
+    escape.lua, escape_hud.lua  Percée : déroulé et affichage
+    breakthrough.lua        Percée : poches, caches, horde par derrière
+    escape_steps.lua        étape de la Percée
     exit_arrow.lua          flèche du jeu, en vert, vers l'étape ou la sortie
     infection.lua, infection_hud.lua  mutator Infection et sa jauge
     rising.lua              mutator Morts qui se relèvent
@@ -779,7 +814,7 @@ files/
     special_waves.lua       vagues spéciales
     wave_bonus.lua, bonus_window.lua  bonus entre les vagues et leur fenêtre
     nvg_battery.lua         batterie des lunettes
-    escape_time.lua         délai idéal du mode Fuite
+    escape_time.lua         délai idéal de la Percée
     body_guard.lua          protection contre les positions invalides
     frame_probe.lua         relevé de fluidité, au journal et dans le compte rendu
     run_report.lua          compte rendu de partie dans mod_settings.cfg
@@ -831,8 +866,8 @@ lui-même à d'autres touches : évitez L (écrit une sauvegarde) et F8 (fige le
 | 4 | lanceur | parasites | infection 100 % | tuer tous les zombies |
 | 5 | explosif | tanks | batterie 20 % | un mort se relève |
 | 6 | hurleur | fenêtre de bonus | batterie 0 % | |
-| 7 | groupe de 10 | ravitaillement | étape de Fuite | |
-| 8 | foule de 30 | retenir la vague suivante (à cocher) | sortie de Fuite | |
+| 7 | groupe de 10 | ravitaillement | étape de Percée | |
+| 8 | foule de 30 | retenir la vague suivante (à cocher) | sortie de Percée | |
 | 9 | porte fermée, trois zombies derrière | | prochain appel radio d'ANTIDOTE | |
 
 Une situation impossible (mutator absent, aucune porte…) affiche la raison. Les zombies posés

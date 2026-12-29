@@ -178,22 +178,11 @@ local function derive(from, change)
 	return style
 end
 
--- Le boucher garde son bras droit levé.
-STYLES.boss_boucher = derive('tank', function(p) p.right = { 8.0, p.right[2] > -10 and -9.0 or p.right[2] } end)
 -- La couveuse se traîne, les mains sur les flancs.
 STYLES.boss_couveuse = derive('spitter', function(p) p.left[1], p.right[1] = p.left[1] + 6, p.right[1] + 6 end)
--- Le sonneur balance ses deux bras du même côté, comme à la corde.
-STYLES.boss_sonneur = derive('tank', function(p)
-	local lean = p.body[1] * 3
-	p.left[1], p.right[1] = p.left[1] - lean, p.right[1] + lean
-end)
 -- Le blindé avance les poings devant le visage.
 STYLES.boss_blinde = derive('tank', function(p) if p.left[2] < 5 and p.left[2] > -10 then p.left, p.right = { 3.0, -9.0 }, { 3.0, -9.0 } end end)
 STYLES.boss_ecorche = derive('screamer', function(p) p.dv = p.dv - 4 end)
--- La goule file courbée, les mains au sol loin devant.
-STYLES.boss_goule = derive('sprinter', function(p) p.left[2], p.right[2], p.dv = p.left[2] - 14, p.right[2] - 14, p.dv - 1 end)
--- Le brumeux glisse, bras ballants en arrière, sans un à-coup.
-STYLES.boss_brumeux = derive('spitter', function(p) p.left, p.right, p.body = { 9.0, 8.0 }, { 9.0, 8.0 }, { 0, p.body[2] } end)
 
 --- Cadence et poids. fps : images de démarche par seconde (nil : suit les pas du jeu) ;
 --- sway, rate : roulis des épaules et sa vitesse ; lurch : embardée ; breath, tempo : repos.
@@ -205,13 +194,9 @@ gaits.MOTION = {
 	spitter = { fps = 7, sway = 1.3, rate = 0.8, lurch = 1.8, breath = 0.8, tempo = 1.2 },
 	exploder = { fps = 12, sway = 2.0, rate = 1.3, lurch = 2.2, breath = 0.6, tempo = 2 },
 	screamer = { fps = 9, sway = 0.5, rate = 2.0, lurch = 0.4, breath = 2.0, tempo = 1.6 },
-	boss_boucher = { fps = 6, sway = 1.0, rate = 0.6, lurch = 0.8, breath = 1.2, tempo = 0.6 },
 	boss_couveuse = { fps = 4, sway = 0.8, rate = 0.4, lurch = 2.0, breath = 2.0, tempo = 0.6 },
-	boss_sonneur = { fps = 4, sway = 2.0, rate = 0.5, lurch = 0.4, breath = 1.0, tempo = 0.5 },
 	boss_blinde = { fps = 5, sway = 0.3, rate = 0.5, lurch = 0.2, breath = 0.5, tempo = 0.4 },
 	boss_ecorche = { fps = 12, sway = 0.8, rate = 2.2, lurch = 1.0, breath = 1.5, tempo = 2.5 },
-	boss_goule = { fps = 14, sway = 0.6, rate = 1.8, lurch = 1.4, breath = 1.0, tempo = 2 },
-	boss_brumeux = { fps = 3, sway = 0.3, rate = 0.3, lurch = 1.6, breath = 2.0, tempo = 0.4 },
 }
 
 --- Type d'une allure : « ds_zombie_tank_f2 » -> « tank ».

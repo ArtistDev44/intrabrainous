@@ -281,7 +281,8 @@ end
 local function newModule(overrides)
 	local selector = { attemptInteract = function() return false end,
 		getCanInteract = function() return true end, doorController = {} }
-	local cfg = { killsPerPlank = 6 }
+	-- la règle « 3 coups au plus » a ses propres essais : ailleurs, coups comptés un par un
+	local cfg = { killsPerPlank = 6, maxBlows = 1e9, blows = {} }
 	for k, v in pairs(overrides or {}) do cfg[k] = v end
 	local module = barricade.new(cfg, { log = function() end, objectSelector = selector,
 		priorityRenderer = { add = function() end, remove = function() end },
@@ -473,6 +474,56 @@ T.test('porte à carte et porte verrouillée : en scénario elles ne cèdent jam
 		T.assertTrue(module:getState().strikes > 30, name .. ' : frappée ' .. module:getState().strikes)
 		T.assertEqual(door.bashes, 0, name)
 		T.assertTrue(z.actor.x < door.x, name .. ' : toujours derrière')
+	end
+end)
+
+T.test('réglage livré : trois coups, puis le vrai battant s ouvre et le zombie passe', function()
+	local door = makeDoor()
+	local world = makeWorld(door)
+	local z = makeZombie(world, 20)
+	local module = newModule({ maxBlows = barricade.DEFAULTS.maxBlows })
+	local t = runUntil(world, module, { z }, 12, function() return z.actor.x > 200 end)
+	T.assertTrue(t ~= nil, 'zombie bloqué en x = ' .. z.actor.x)
+	T.assertEqual(module:getState().strikes, 3)
+	T.assertEqual(door.bashes, 1)
+end)
+
+T.test('campagne : une porte simplement verrouillée cède (iv2_map15, vidéo du 29/12/2026)', function()
+	-- réglages de door_u_5 et door_u_1 dans la carte du jeu
+	for _, id in ipairs({ 'door_u_5', 'door_u_1' }) do
+		local door = makeDoor()
+		door.id, door.key, door.locked = id, '', true
+		door.unbreakableWhenLocked, door.lockBroken = false, false
+		local world = makeWorld(door)
+		local z = makeZombie(world, 20)
+		local module = newModule({ maxBlows = barricade.DEFAULTS.maxBlows })
+		local t
+		for i = 1, 15 * 60 do
+			step(world, module, { z }, { story = true, stayOut = true, mapID = 'iv2_map15' })
+			if z.actor.x > 200 then t = i / 60 break end
+		end
+		T.assertTrue(t ~= nil, id .. ' : bloqué en x = ' .. z.actor.x .. ', ' .. module:getState().strikes .. ' coups')
+		T.assertFalse(door.locked, 'verrou sauté')
+	end
+end)
+
+T.test('campagne : clé, carte, blindage, histoire : elles tiennent et sont frappées sans relâche', function()
+	for name, fields in pairs({ cle = { key = 'office' }, blindee = { unbreakableWhenLocked = true },
+		crochetage = { noLockpicking = true }, carte = { class = KEYCARD }, nommee = { id = 'jacob_door' },
+		objectif = { id = 'door_u_5', mapID = 'iv2_prologue_4' } }) do
+		local door = makeDoor(fields.class)
+		door.id, door.key, door.locked = 'door_u_9', '', true
+		for k, v in pairs(fields) do if k ~= 'class' then door[k] = v end end
+		local world = makeWorld(door)
+		local z = makeZombie(world, 20)
+		local module = newModule({ maxBlows = barricade.DEFAULTS.maxBlows })
+		for _ = 1, 45 * 60 do
+			step(world, module, { z }, { story = true, stayOut = true, mapID = fields.mapID or 'iv2_map15' })
+		end
+		T.assertEqual(door.bashes, 0, name)
+		T.assertTrue(z.actor.x < door.x, name)
+		T.assertTrue(module:getState().strikes > 30, name .. ' : ' .. module:getState().strikes .. ' coups')
+		T.assertEqual(module:getState().releases, 0, name .. ' : jamais abandonnée puis reprise')
 	end
 end)
 

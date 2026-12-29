@@ -31,6 +31,15 @@ kit.ASH = { -- gris verdâtre
 }
 
 kit.PALETTES = { kit.PALETTE, kit.ROSE, kit.ASH }
+
+-- Les consoles des corps à terre (scripts/downed_fungus.lua), de l'ombre à la lèvre : claires
+-- et rosées tant que le corps vit, ternes chez le faux mort, brunes une fois mort.
+kit.CROWN = {
+	live = { { 56, 28, 20 }, { 140, 82, 56 }, { 196, 136, 94 }, { 238, 198, 152 }, { 255, 242, 208 } },
+	shut = { { 40, 24, 18 }, { 84, 48, 30 }, { 118, 76, 42 }, { 150, 104, 60 }, { 204, 170, 116 } },
+	dry = { { 24, 15, 10 }, { 50, 31, 19 }, { 74, 48, 29 }, { 102, 70, 42 }, { 134, 100, 64 } },
+	thread = { 224, 194, 138 }, dryThread = { 46, 32, 22 },
+}
 kit.VARIANTS = 3
 
 -- r : bande sombre, c : chair, p : lèvre claire.

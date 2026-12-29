@@ -29,7 +29,7 @@ local VARIANTS = {
 	-- morsure et lunettes (scripts/visor_signs.lua, tools/generate_visor_audio.py)
 	ds_mask_heart = 2, ds_mask_creak = 3, ds_mask_scrape = 2,
 	ds_mask_nvg_tick = 2, ds_mask_nvg_drop = 2, ds_mask_nvg_on = 2, ds_mask_nvg_off = 2,
-	ds_mask_nvg_whine = 2, ds_mask_nvg_charge = 2, ds_mask_nvg_beep = 2, ds_mask_nvg_full = 2,
+	ds_mask_nvg_beep = 2, ds_mask_nvg_full = 2,
 }
 gasmask_audio.VARIANTS = VARIANTS
 gasmask_audio.SHATTER = 'ds_mask_shatter'
@@ -132,6 +132,9 @@ end
 
 local function jitter(amount) return 1 + (gasmask_audio.rng() * 2 - 1) * amount end
 
+--- Le verre part à l'image même du coup, avec le choc du jeu et le cri de l'infecté : presque à
+-- plein volume dès la première fêlure, c'est le fichier qui s'alourdit avec l'usure. Au-dessous,
+-- on ne l'entend plus (tools/tests/ds_test_glass_loudness.py mesure l'écart).
 local function glass(mask)
 	local now, before = mask:level(), state.level
 	state.level = now
@@ -143,12 +146,12 @@ local function glass(mask)
 	if now > before - 0.001 then return end
 	local gain = cfg().glass or 1
 	if now <= 0 then
-		play('glass', gasmask_audio.SHATTER, gain * 0.95, jitter(0.03))
+		play('glass', gasmask_audio.SHATTER, gain, jitter(0.03))
 		-- Le verre d'abord, le premier haut-le-cœur ensuite.
 		silence('breath')
 		state.wait, state.inhale = 0.9, true
 	else
-		play('glass', variant(gasmask_audio.crackFamily(now)), gain * mix(0.95, 0.6, now), jitter(0.06))
+		play('glass', variant(gasmask_audio.crackFamily(now)), gain * mix(1, 0.9, now), jitter(0.06))
 	end
 end
 
@@ -233,14 +236,14 @@ function gasmask_audio.update(dt, mask, player, px, py, frozen)
 	if state and state.failed then return end
 	local ok, err = pcall(step, dt, mask, player, px, py, frozen)
 	if not ok then
-		log.write('[masque] son abandonné : ' .. tostring(err))
+		log.write('[masque] erreur, son abandonné : ' .. tostring(err))
 		gasmask_audio.stop()
 		state = { failed = true, playing = {} }
 	end
 end
 
 --- Un son isolé de la visière ou des lunettes (scripts/visor_signs.lua). Un `slot` nommé
--- remplace ce qui y jouait encore (sifflements).
+-- remplace ce qui y jouait encore (allumage coupé par l'extinction).
 function gasmask_audio.cue(family, volume, pitch, slot)
 	if not VARIANTS[family] then return end
 	state = state or fresh()

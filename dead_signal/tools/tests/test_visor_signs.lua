@@ -35,24 +35,11 @@ local function step(n)
 	return m
 end
 
-T.test("la menace a une direction et s'efface", function()
-	local m = step(10)
-	check('rien près : ni buée ni peur', m.fogs[1].amount == 0 and mask.fright == 0 and #cues == 0)
-
-	owner.zombies = { { actor = npc(40, 0) } }
-	m = step(20)
-	check('un infecté à droite : la buée vient de droite', m.fogs[1].amount > 0.4 and math.abs(m.fogs[1].angle) < 0.01)
-	owner.zombies = {}
-	m = step(80)
-	check('parti : la buée s\'évapore', m.fogs[1].amount == 0)
-end)
-
-T.test('morsure : griffes, main, mâchoire, peur', function()
-	local m
+T.test('morsure : main, mâchoire, peur, sans griffures', function()
+	local m = step()
 	signs.struck(npc(0, -30))
 	m = step()
-	check('coup : des griffes, du côté du coup', #m.marks == 1 and m.marks[1].kind == 'claw'
-		and math.abs(m.marks[1].angle + math.pi / 2) < 0.01 and heard('ds_mask_scrape') == 1)
+	check('coup : ni griffure ni raclement, on laisse entendre le verre', #m.marks == 0 and heard('ds_mask_scrape') == 0)
 	check('coup : le verre plie', select(3, signs.press(step())) > 0)
 
 	biteState = { phase = 'grab', npc = npc(-30, 0), ticks = 0, t = 0 }
@@ -73,7 +60,7 @@ T.test('morsure : griffes, main, mâchoire, peur', function()
 		and signs.infectionShown({ level = 0, exposure = 100 }) < signs.infectionShown({ level = 1 }))
 end)
 
-T.test('lunettes : six crans, sons et diode', function()
+T.test('lunettes : six crans et sons', function()
 	-- --- les lunettes
 	signs.stop()
 	check('six crans, du neuf au vide', signs.stage(1) == 1 and signs.stage(0.7) == 2 and signs.stage(0.5) == 3
@@ -94,7 +81,7 @@ T.test('lunettes : six crans, sons et diode', function()
 		and fields[4] > fields[5] + 0.05)
 	check('des coupures vers la fin', cut > 0)
 	check('un déclic par cran perdu', heard('ds_mask_nvg_tick') >= 5)
-	check('allumage et sifflement entendus', heard('ds_mask_nvg_on') >= 1 and heard('ds_mask_nvg_whine') > 10)
+	check('un seul son à l\'allumage', heard('ds_mask_nvg_on') == 1)
 
 	local from = #cues + 1
 	local function off(seconds)
@@ -104,19 +91,11 @@ T.test('lunettes : six crans, sons et diode', function()
 		end
 	end
 	off(1)
-	local color = signs.diode()
-	check('vide : diode rouge', color[1] == 255 and color[2] < 80)
 	signs.battery(b, 0.05, false, 'refused')
-	check('refus : la tonalité du niveau', heard('ds_mask_nvg_beep', from) == 1 and select(3, signs.diode()) == 1)
-	off(15)
-	color = signs.diode()
-	check('mi-charge : diode orange', color[1] == 255 and color[2] > 120 and color[2] < 200)
-	off(30)
-	color = signs.diode()
-	check('pleine : diode verte', color[2] == 255 and color[1] < 100)
-	check('recharge : la note monte', heard('ds_mask_nvg_charge', from) > 10)
-	check('un déclic par quart', heard('ds_mask_nvg_tick', from) == 3)
-	check('double bip une seule fois', heard('ds_mask_nvg_full', from) == 1 and hushed.charge)
+	check('refus : la tonalité du niveau', heard('ds_mask_nvg_beep', from) == 1)
+	off(45)
+	check('recharge : ni boucle ni déclic, un seul son une fois pleine',
+		heard('ds_mask_nvg_full', from) == 1 and #cues - from + 1 == 2) -- le refus et « pleine »
 	local quiet = #cues
 	off(5)
 	check('pleine : plus un son', #cues == quiet)
@@ -130,8 +109,54 @@ T.test('lunettes : six crans, sons et diode', function()
 		if b.level <= 0.01 then break end
 	end
 	soft = 'normal'
-	check('cinématique : ni diode ni tube', signs.battery(b, 0.05, false, nil, true) == 0
-		and signs.diode() == nil and signs.tube() == 0)
+	check('cinématique : pas de tube', signs.battery(b, 0.05, false, nil, true) == 0 and signs.tube() == 0)
+end)
+
+T.test('lunettes : un son par changement d\'état, aucun répété', function()
+	signs.stop()
+	local b = nvgm.new({ drainTime = 60, rechargeTime = 33 })
+	--- Joue `seconds` secondes, lunettes demandées `on` ; @return les sons émis, le nombre d'images coupées
+	local function run(on, seconds)
+		local from, cuts = #cues + 1, 0
+		for _ = 1, math.floor(seconds / 0.05 + 0.5) do
+			local event = b:update(0.05, on and b.level > 0 and not b.locked)
+			if signs.battery(b, 0.05, false, event) >= 0.5 then cuts = cuts + 1 end
+		end
+		local out = {}
+		for i = from, #cues do out[#out + 1] = (cues[i].name:gsub('ds_mask_nvg_', '')) end
+		return table.concat(out, ' '), cuts
+	end
+	run(false, 1)
+	T.assertEqual(run(true, 1), 'on')
+	T.assertEqual(run(false, 0.2), 'off')
+	T.assertEqual(run(false, 1), 'full')
+	b.level = 0.79
+	T.assertEqual(run(true, 1), 'on')
+	-- chaque cran perdu : un déclic, y compris sur la fin
+	for stage, level in ipairs({ 0.6, 0.4, 0.2, 0.08 }) do
+		b.level = level + 0.001
+		T.assertEqual(run(true, 0.5), 'tick', 'cran ' .. (stage + 2))
+	end
+	-- batterie faible qui scintille plusieurs secondes : les coupures se voient, sans un son
+	b.level = 0.07
+	run(true, 0.05)
+	local heardNow, cuts = run(true, 3.9)
+	T.assertEqual(heardNow, '')
+	check('le scintillement reste visible', cuts > 0)
+	T.assertEqual(run(true, 3), 'drop') -- vide : ce seul son, sans « extinction » en plus
+	b.on = false
+	local from = #cues + 1
+	signs.battery(b, 0.05, false, b:update(0.05, true))
+	check('refus : un bip', #cues == from and cues[from].name == 'ds_mask_nvg_beep')
+	T.assertEqual(run(false, 40), 'full')
+	T.assertEqual(run(false, 5), '')
+	-- rallumées après une recharge : toujours un seul son
+	b.level = 0.3
+	run(true, 0.05)
+	run(false, 0.05)
+	b.level = 0.9
+	T.assertEqual(run(true, 1), 'on')
+	signs.stop()
 end)
 
 T.test('répliques au-dessus du noir et de la visière', function()
