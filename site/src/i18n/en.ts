@@ -49,7 +49,7 @@ export const en: Dictionary = {
     ],
   },
   zombies: {
-    bossText: 'And seven bosses. Bigger, faster, and each one leaves loot on its corpse.',
+    bossText: 'And three bosses in the Far supplies mode: the Brood Mother, the Armoured One and the Flayed One. Each leaves loot on its corpse.',
     heading: 'The zombies',
     items: [
       { name: 'Classic', desc: 'The bulk of the horde.', wave: 'From wave 1', icon: 'icon-normal.png' },
@@ -68,7 +68,7 @@ export const en: Dictionary = {
       { title: 'Barricades', desc: 'Board up doors: zombies eventually break through. A zombie blocked by a door smashes it.', icon: 'icon-barricade.png' },
       { title: 'Night vision', desc: 'Battery-powered goggles. Make them last.', icon: 'icon-nvg.png' },
       { title: 'Scarce ammo', desc: 'P320 at start, Remington 870 at wave 2, resupply at each lull.', icon: 'icon-ammo.png' },
-      { title: 'Game modes', desc: 'Escape, Infection, Rising Dead: restore the power, beware scratches, finish zombies off.', icon: 'icon-modes.png' },
+      { title: 'Game modes', desc: 'Breakthrough, Infection, Rising Dead: cross an infested route ahead of the horde, beware scratches, finish zombies off.', icon: 'icon-modes.png' },
       { title: 'Special waves', desc: 'And a bonus to pick after each wave.', icon: 'icon-drop.png' },
       { title: 'Stealth', desc: 'On other maps, the infected react to noise and light. In the campaign and ANTIDOTE, the nearest ones hunt you (menu option).', icon: 'icon-stealth.png' },
       { title: 'Surrounded', desc: 'Three or more will try to surround you.', icon: 'icon-coop.png' },
@@ -123,6 +123,15 @@ export const en: Dictionary = {
   versions: {
     heading: 'Changelog',
     items: [
+      { version: 'In progress', date: 'not yet tested in game', notes: [
+        'Three bosses instead of seven: the Brood Mother, the Armoured One and the Flayed One',
+        '“Escape” becomes “Breakthrough”: a crossing under pressure',
+        'Campaign in zombie mode: no mission markers while a zombie is left',
+        'Mushrooms reveal a downed infected that is still alive',
+        'The dead stuck in the walls now come out in several stages',
+        'Visor: shattered glass, running blood, night vision and the mask dial reworked',
+        'New arena map, QUARANTAINE — USINE (iv1_campaign_remaster DLC required)',
+      ] },
       { version: '0.10.0', date: 'December 25, 2026', notes: ['ANTIDOTE no longer pauses at every step', 'An illustrated intro you can skip', 'Recommended modes are ticked for you'] },
       { version: '0.9.1', date: 'December 25, 2026', notes: ['Night vision stays on through cutscenes'] },
       { version: '0.9.0', date: 'December 25, 2026', notes: ['QUARANTAINE rebuilt from scratch', 'Zombies now break barricades plank by plank'] },

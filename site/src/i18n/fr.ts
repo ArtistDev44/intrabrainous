@@ -51,7 +51,7 @@ export const fr = {
     ],
   },
   zombies: {
-    bossText: 'Et sept boss. Plus gros, plus rapides, et chacun laisse un butin sur son cadavre.',
+    bossText: 'Et trois boss en Ravitaillement éloigné : la Couveuse, le Blindé et l’Écorché. Chacun laisse un butin sur son cadavre.',
     heading: 'Les zombies',
     items: [
       { name: 'Classique', desc: 'Le gros de la horde.', wave: 'Dès la vague 1', icon: 'icon-normal.png' },
@@ -70,7 +70,7 @@ export const fr = {
       { title: 'Barricades', desc: 'Planchez les portes : les zombies finissent par enfoncer les planches. Bloqués par une porte, ils la brisent.', icon: 'icon-barricade.png' },
       { title: 'Vision nocturne', desc: 'Des lunettes à batterie. Économisez-les.', icon: 'icon-nvg.png' },
       { title: 'Munitions rares', desc: 'P320 au départ, Remington 870 à la vague 2, ravitaillement à chaque accalmie.', icon: 'icon-ammo.png' },
-      { title: 'Modes de jeu', desc: 'Fuite, Infection, Morts qui se relèvent : rétablissez le courant, méfiez-vous des griffures, achevez les zombies.', icon: 'icon-modes.png' },
+      { title: 'Modes de jeu', desc: 'Percée, Infection, Morts qui se relèvent : traversez une route infestée avant la horde, méfiez-vous des griffures, achevez les zombies.', icon: 'icon-modes.png' },
       { title: 'Vagues spéciales', desc: 'Et un bonus à choisir après chaque vague.', icon: 'icon-drop.png' },
       { title: 'Furtivité', desc: 'Sur les autres maps, les infectés réagissent au bruit et à la lumière. En campagne et sur ANTIDOTE, les plus proches vous traquent (option au menu).', icon: 'icon-stealth.png' },
       { title: 'Encerclement', desc: 'À partir de trois, ils vous encerclent.', icon: 'icon-coop.png' },
@@ -125,6 +125,15 @@ export const fr = {
   versions: {
     heading: 'Journal des versions',
     items: [
+      { version: 'En préparation', date: 'pas encore essayé en jeu', notes: [
+        'Trois boss au lieu de sept : la Couveuse, le Blindé et l’Écorché',
+        'La « Fuite » devient « Percée » : une traversée sous pression',
+        'Campagne en mode zombie : plus d’indications tant qu’il reste un zombie',
+        'Des champignons signalent un infecté à terre encore vivant',
+        'Les morts pris au mur sortent en plusieurs temps',
+        'Visière : verre brisé, sang qui coule, vision nocturne et cadran vers le masque revus',
+        'Nouvelle carte d’arène, QUARANTAINE — USINE (DLC iv1_campaign_remaster requis)',
+      ] },
       { version: '0.10.0', date: '25 décembre 2026', notes: ['ANTIDOTE ne s’arrête plus à chaque étape', 'Une introduction illustrée, que l’on peut passer', 'Les modes conseillés sont cochés d’avance'] },
       { version: '0.9.1', date: '25 décembre 2026', notes: ['La vision nocturne reste en place pendant les cinématiques'] },
       { version: '0.9.0', date: '25 décembre 2026', notes: ['QUARANTAINE entièrement refaite', 'Les zombies cassent les barricades planche par planche'] },
