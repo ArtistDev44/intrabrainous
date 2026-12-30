@@ -90,7 +90,7 @@ export const fr = {
     ],
     modsTitle: 'Mods conseillés',
     mods: [
-      { name: 'Katana', id: '3489887638', desc: 'En mode zombie, vous partez avec en troisième arme.' },
+      { name: 'Katana', id: '3489887638', desc: 'En mode zombie, cochez le modificateur « Katana » pour partir avec, en troisième arme. Il essouffle et la lame s’ébrèche.' },
       { name: 'Minigun', id: '3474052846', desc: 'Sur ANTIDOTE, Sean descend aux égouts avec.' },
     ],
   },
@@ -106,7 +106,7 @@ export const fr = {
       { action: 'Ouvrir ou enfoncer une porte', key: 'Espace' },
       { action: 'Clouer une planche sur une porte fermée', key: 'E' },
       { action: 'Lunettes de vision nocturne', key: 'Tab' },
-      { action: 'Katana (avec le mod Katana)', key: '3' },
+      { action: 'Katana (modificateur Katana)', key: '3' },
     ],
     note: 'Ce sont les touches d’origine du jeu, modifiables dans Options > Commandes. À la manette, les invites à l’écran montrent le bouton de chaque action, selon vos réglages.',
   },

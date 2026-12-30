@@ -88,7 +88,7 @@ export const en: Dictionary = {
     ],
     modsTitle: 'Recommended mods',
     mods: [
-      { name: 'Katana', id: '3489887638', desc: 'In zombie mode, you start with it as your third weapon.' },
+      { name: 'Katana', id: '3489887638', desc: 'In zombie mode, check the “Katana” mutator to start with it as your third weapon. It tires you out and the blade chips.' },
       { name: 'Minigun', id: '3474052846', desc: 'On ANTIDOTE, Sean goes down to the sewers with it.' },
     ],
   },
@@ -104,7 +104,7 @@ export const en: Dictionary = {
       { action: 'Open or bash a door', key: 'Space' },
       { action: 'Nail a plank on a closed door', key: 'E' },
       { action: 'Night vision goggles', key: 'Tab' },
-      { action: 'Katana (with the Katana mod)', key: '3' },
+      { action: 'Katana (Katana mutator)', key: '3' },
     ],
     note: 'These are the game’s default keys; change them in Options > Controls. With a gamepad, on-screen prompts show the button for each action, following your settings.',
   },
