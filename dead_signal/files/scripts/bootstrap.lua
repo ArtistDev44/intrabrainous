@@ -24,6 +24,8 @@ local MUTATORS = {
 		description = 'About one dead zombie in four gets back up, once. The body twitches and groans just before: aim at it (right click) and shoot, hit it or finish it off. Also turns on Zombie. Can be used together with the others.' },
 	{ id = 'minimap', name = 'Minimap',
 		description = 'A minimap in the top left corner: walls in dark grey on black, living enemies as red dots, you as a blue arrow. It follows you. Can be used alone or together with the others.' },
+	{ id = 'katana', name = 'Katana',
+		description = 'Zombie mode only. You carry a katana on top of your other weapons, with its own key. Four strikes in a row leave you short of breath, and the blade chips: 80 damage when new, 45 when worn. New blade on every mission and every five waves. It comes from the Katana mod (Steam Workshop); without it, you get a throwing knife.' },
 	{ id = 'debug', name = 'Debug (god mode)',
 		description = 'For testing: you cannot be hurt or die, you walk through walls, doors and obstacles, and Steve\'s countdown waits. Can be used together with the others.' },
 }
@@ -66,7 +68,7 @@ function bootstrap.new(deps)
 		bootstrapped = false,
 		active = false, -- compat : vrai si AU MOINS une feature est active
 		features = { zombie = false, waves = false, night = false, escape = false, infection = false,
-			rising = false, debug = false, scavenge = false, minimap = false },
+			rising = false, debug = false, scavenge = false, minimap = false, katana = false },
 		runtimeLoaded = false,
 		started = false,
 		extension = false, -- « mode zombie » du menu principal (scripts/zombie_state.lua)
@@ -135,6 +137,8 @@ function bootstrap.new(deps)
 				ds_mutator_rising_description = 'Environ un zombie tué sur quatre se relève, une seule fois. Le corps tressaille et râle juste avant : visez-le (clic droit) et tirez, frappez-le ou achevez-le au sol. Active aussi Zombie. Utilisable avec les autres.',
 				ds_mutator_minimap_name = 'Mini-carte',
 				ds_mutator_minimap_description = 'Une mini-carte en haut à gauche : les murs en gris sombre sur fond noir, les ennemis en vie en points rouges, vous en flèche bleue. Elle vous suit. Utilisable seule ou avec les autres.',
+				ds_mutator_katana_name = 'Katana',
+				ds_mutator_katana_description = 'En mode zombie seulement. Vous portez un katana en plus de vos autres armes, sur sa propre touche. Quatre coups d\'affilée vous essoufflent, et la lame s\'ébrèche : 80 dégâts neuve, 45 usée. Lame neuve à chaque mission et toutes les cinq vagues. Il vient du mod Katana (Workshop Steam) ; sans lui, vous recevez un couteau de lancer.',
 				ds_mutator_debug_name = 'Debug (mode dieu)',
 				ds_mutator_debug_description = 'Pour les essais : aucune blessure ni mort, vous traversez les murs, portes et obstacles, et le compte à rebours de Steve attend. Utilisable avec les autres.',
 			})
@@ -237,7 +241,7 @@ function bootstrap.new(deps)
 		local features = state.features
 		return features.zombie or features.waves or features.night or features.escape
 			or features.infection or features.rising or features.debug or features.scavenge
-			or features.minimap
+			or features.minimap -- pas katana : il ne vaut qu'en mode zombie
 			or state.extension
 	end
 

@@ -509,6 +509,72 @@ T.test('en route vers un bruit, il regarde toujours et chasse ce qu il voit', fu
 	T.assertEqual(z.senses, nil)
 end)
 
+T.test('en route vers un coup de feu, le joueur devant lui : il l attaque, même dans le noir', function()
+	reset()
+	-- le tir est parti d'ici, puis le joueur s'est décalé ; la vue du jeu ne le montre jamais
+	local npc, z = addConverted(600, 0)
+	function npc:getViewAngleRad() return math.pi end
+	npc:onHearSound(0, 200, 900, 2, player, 0)
+	T.assertTrue(z.probe ~= nil, 'trop loin pour le voir : il va au bruit')
+	play(8)
+	T.assertEqual(z.senses, nil, 'il a lâché le bruit')
+	T.assertTrue(distance(npc) < 40, 'il est sur le joueur : ' .. distance(npc))
+end)
+
+T.test('le même, un mur entre eux ou le joueur dans son dos : il continue vers le bruit', function()
+	reset()
+	local npc, z = addConverted(300, 0)
+	npc.blind = true
+	npc:onHearSound(600, 0, 900, 2, player, 0)
+	play(1)
+	T.assertEqual(z.senses, true)
+	npc.blind = false
+	function npc:getViewAngleRad() return 0 end -- il s'éloigne, le joueur derrière
+	play(1)
+	T.assertEqual(z.senses, true)
+	T.assertTrue(npc.x > 300)
+end)
+
+T.test('un coup de feu tiré sous ses yeux : il attaque le tireur aussitôt', function()
+	reset()
+	local npc, z = addConverted(300, 0)
+	function npc:getViewAngleRad() return 0 end -- de dos : il se retourne au bruit
+	npc:onHearSound(0, 0, 900, 2, player, 0)
+	T.assertEqual(z.senses, nil)
+	T.assertEqual(z.probe, nil)
+end)
+
+T.test('piste perdue, puis le joueur repasse devant lui : il repart en chasse', function()
+	reset()
+	local npc, z = addConverted(300, 0)
+	npc.state:onSightHitPlayer(player)
+	controller:calmZombie(z)
+	npc.enemyInSight = false
+	npc.getViewAngleRad = function() return math.pi end
+	T.assertEqual(z.senses, true)
+	play(0.3)
+	T.assertEqual(z.senses, nil)
+	-- au calme depuis longtemps, à son poste : l'infiltration reste celle du jeu
+	local calm, zc = addConverted(200, 0)
+	calm.getViewAngleRad = function() return math.pi end
+	play(2)
+	T.assertEqual(zc.senses, true)
+end)
+
+T.test('en chasse, un tir ailleurs ne change pas sa destination', function()
+	reset()
+	local npc, z = addConverted(400, 0)
+	npc.state:onSightHitPlayer(player)
+	z.converted, z.tracks = nil, nil -- zombie de vague : il recevait le bruit du jeu
+	play(0.5)
+	local suspicion = 0
+	npc.state.onHearSound = function() suspicion = suspicion + 1 end
+	npc:onHearSound(900, 900, 2500, 2, player, 0)
+	T.assertEqual(suspicion, 0)
+	play(6)
+	T.assertTrue(distance(npc) < 40)
+end)
+
 T.test('arrivé sans rien voir : repos immédiat, jamais de regard autour', function()
 	reset()
 	local npc = addConverted(600, 0)

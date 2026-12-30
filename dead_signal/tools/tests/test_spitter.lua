@@ -102,7 +102,7 @@ local function harness(options)
 		actor = { DAMAGE_TYPE = { BULLET = 1, EXPLOSION = 2, MELEE = 3, LETHAL = 4, WINDOW = 5, FIRE = 6 } },
 		game = { difficulty = options.difficulty or { damageMult = 1, realPlayerDamage = 1 } },
 		cutscene = { state = { getCutscene = function() return env.cutscene end } },
-		onSpit = recorder('spit'), onHit = recorder('hit'), onSplash = recorder('splash'),
+		onSpit = recorder('spit'), onTear = recorder('tear'), onHit = recorder('hit'), onSplash = recorder('splash'),
 	})
 
 	--- Goon dont _update réécrit canUsePath depuis pathUseDelay (goon.lua dump 6563).
@@ -111,6 +111,7 @@ local function harness(options)
 		function npc:getCenter() return self.x, self.y end
 		function npc:isDead() return self.dead end
 		function npc:isUnconscious() return self.unconscious == true end
+		function npc:getState() return self.state end
 		function npc:getVirtualHeight() return 40 end
 		function npc:setPathUseDelay(delay)
 			self.pathUseDelay = delay
@@ -186,7 +187,7 @@ end)
 -- Séquence de tir
 -- ---------------------------------------------------------------------------
 
-T.test('séquence : arrêt 0,6 s, tir, reprise de la course, joueur touché', function()
+T.test('séquence : arrêt 1,6 s pour le bras, tir, reprise de la course, joueur touché', function()
 	local env = harness()
 	local npc = env.spawn(0, 0)
 	env.waitWindup(npc)
@@ -199,13 +200,13 @@ T.test('séquence : arrêt 0,6 s, tir, reprise de la course, joueur touché', fu
 		env.step()
 		frames = frames + 1
 	end
-	T.assertNear(frames * DT, 0.6, 2.5 * DT)
+	T.assertNear(frames * DT, spitter.DEFAULTS.armWindup, 2.5 * DT)
 	T.assertEqual(env.count('spit'), 1)
 	T.assertTrue(npc.canUsePath, 'la course reprend dès le tir')
 	T.assertEqual(npc.pathUseDelay, 0)
-	-- 200 px, moins la bouche et le corps du joueur, à 260 px/s.
+	-- 200 px, moins la bouche et le corps du joueur, à 210 px/s.
 	local flight = env.waitFor(function() return env.count('hit') == 1 end, 2, 'impact')
-	T.assertNear(flight, (200 - 13 - 16) / 260, 0.06)
+	T.assertNear(flight, (200 - 13 - 16) / 210, 0.06)
 	T.assertEqual(#env.damage, 1)
 	T.assertEqual(env.player.health, 90)
 	T.assertEqual(#env.api:getState().projectiles, 0)
@@ -252,14 +253,15 @@ T.test('esquive : la visée se fige, un pas de côté suffit', function()
 	T.assertEqual(args[3], 'range')
 end)
 
-T.test('visée : suit le joueur puis se fige 0,15 s avant le tir', function()
+--- Un joueur qui bouge dès que la visée est figée n'est pas suivi.
+T.test('visée : suit le joueur puis se fige 0,35 s avant le jet du bras', function()
 	local env = harness()
 	local npc = env.spawn(0, 0)
 	env.waitWindup(npc)
 	env.player.x, env.player.y = 0, 200
-	env.run(0.2)
+	env.run(1.2)
 	T.assertNear(npc.view, 90, 1e-6)
-	env.run(0.3)
+	env.run(0.08)
 	env.player.x, env.player.y = -200, 0
 	env.waitFor(function() return env.count('spit') == 1 end, 1, 'tir')
 	local shot = env.api:getState().projectiles[1]
@@ -289,7 +291,8 @@ T.test('cadence : environ 2,6 s, décalée d\'un zombie à l\'autre', function()
 		T.assertTrue(#shots[i] >= 4, 'zombie ' .. i .. ' tire plusieurs fois')
 		for k = 2, #shots[i] do
 			local period = shots[i][k] - shots[i][k - 1]
-			T.assertTrue(period >= 2.6 + 0.6 - 0.05 and period <= 2.6 + 0.7 + 0.6 + 1.3,
+			-- jamais plus vite qu'avant (0,6 s de préparation), bras ou grappe
+			T.assertTrue(period >= 2.6 + 0.6 - 0.05 and period <= 2.6 + 0.7 + 1.6 + 1.3,
 				'période ' .. period)
 		end
 	end
@@ -466,7 +469,7 @@ T.test('rendu : annonce qui mène à la main, puis projectile en coordonnées mo
 	local npc = env.spawn(0, 0)
 	T.assertEqual(#env.circles, 0)
 	env.waitWindup(npc)
-	env.run(0.5) -- visée figée : l'éclat à 13 px devant lui
+	env.run(1.3) -- visée figée : l'éclat à 13 px devant lui
 	T.assertNear(env.circles[#env.circles].x, 13, 1e-6)
 	env.waitFor(function() return #env.api:getState().projectiles == 1 end, 1, 'tir')
 	local shot = env.api:getState().projectiles[1]
@@ -481,7 +484,7 @@ T.test('rendu : priorité 999999.57, couleur, shader et mélange restaurés', fu
 	local npc = env.spawn(0, 0)
 	T.assertEqual(env.renderer.priorities[env.api:getState().object], 999999.57)
 	env.waitWindup(npc)
-	env.run(0.3)
+	env.run(0.6) -- il s'arrache le bras : le sang gicle
 	T.assertTrue(#env.circles > 0)
 	T.assertEqual(env.circles[1].shader, nil, 'dessin sans le shader du jeu')
 	T.assertEqual(env.graphics.shader, 'shader du jeu')
@@ -595,6 +598,66 @@ T.test('bras et grappe alternent ; manchot, puis le bras repousse', function()
 	T.assertEqual(nextShot(env).kind, 'arm')
 end)
 
+T.test('bras : il le saisit, l\'arrache, le brandit ; chaque pose dure, le bruit tombe sur l\'arrachement', function()
+	local env = harness()
+	local npc = env.spawn(0, 0)
+	env.waitWindup(npc)
+	local entry = env.api:getState().spitters[npc]
+	local spent, at, torn = {}, 0, nil
+	while env.api:isBusy(npc) do
+		spent[entry.tell] = (spent[entry.tell] or 0) + DT
+		if not torn and env.count('tear') == 1 then torn = at end
+		env.step()
+		at = at + DT
+	end
+	T.assertEqual(#spent, 3)
+	for pose = 1, 3 do T.assertTrue(spent[pose] >= 0.4, 'pose ' .. pose .. ' : ' .. spent[pose]) end
+	T.assertTrue(spent[3] >= spitter.DEFAULTS.armLock + 0.25, 'brandi avant que la visée se fige')
+	T.assertNear(torn + spitter.DEFAULTS.tearLead, spent[1], 0.05, 'le craquement au changement de pose')
+	T.assertEqual(entry.tell, nil)
+	T.assertEqual(env.count('tear'), 1)
+end)
+
+T.test('bras : joueur caché avant l\'arrachement, il renonce et repart ; après, il lance', function()
+	local env = harness()
+	local npc = env.spawn(0, 0)
+	env.waitWindup(npc)
+	env.run(0.2)
+	env.walls[1] = { x = 100, y1 = -500, y2 = 500 }
+	env.run(0.2)
+	T.assertFalse(env.api:isBusy(npc))
+	T.assertTrue(npc.canUsePath, 'la course reprend')
+	T.assertEqual(env.api:armState(npc), nil, 'il a gardé son bras')
+	env.run(2)
+	T.assertEqual(env.count('spit') + env.count('tear'), 0)
+	env.walls = {}
+	env.waitWindup(npc)
+	env.run(0.6)
+	env.walls[1] = { x = 100, y1 = -500, y2 = 500 }
+	env.waitFor(function() return env.count('spit') == 1 end, 2, 'tir')
+	T.assertEqual(env.api:getState().projectiles[1].kind, 'arm')
+end)
+
+T.test('bras : une balle qui le lui prend ou une grenade éclair arrête le geste', function()
+	local env = harness()
+	local npc = env.spawn(0, 0)
+	env.waitWindup(npc)
+	npc.__dsMaim = 'armR'
+	env.run(0.5)
+	T.assertFalse(env.api:isBusy(npc))
+	npc.__dsMaim = nil
+	env.waitWindup(npc)
+	env.run(1)
+	npc.state = { id = 'goon_flashbanged', time = 2 }
+	env.step()
+	T.assertFalse(env.api:isBusy(npc))
+	T.assertTrue(npc.canUsePath, 'pas laissé figé')
+	env.run(3)
+	T.assertEqual(env.count('spit'), 0)
+	npc.state = { id = 'goon_alert' }
+	env.waitWindup(npc)
+end)
+
 T.test('un zombie amputé ne jette que des grappes', function()
 	local env = harness()
 	local npc = env.spawn(0, 0)
@@ -610,7 +673,7 @@ local function carpet(options)
 	npc.__dsMaim = 'armL'
 	env.walls = { { x = 260, y1 = -100, y2 = 100 } }
 	env.waitWindup(npc)
-	env.run(0.55)
+	env.run(0.75)
 	env.player.y = 60
 	env.waitFor(function() return #env.api:getState().splashes == 1 end, 3, 'impact')
 	npc.dead = true

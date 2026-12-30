@@ -22,8 +22,9 @@ function help_sheet.rows(h)
 		game('Recharger', 'Reload', 'RELOAD'),
 		game('Ouvrir ou enfoncer une porte', 'Open or bash a door', 'CLIMB'),
 		game('Porte fermée : clouer une planche', 'Closed door: nail a plank', 'INTERACT'),
+		game('Changer de masque ou de filtre, tout près', 'Change mask or filter, up close', 'INTERACT'),
 		game('Lunettes de vision nocturne', 'Night vision goggles', 'NIGHTVISION'),
-		game('Katana (avec le mod Katana)', 'Katana (with the Katana mod)', 'WEAPON3'),
+		game('Katana (modificateur Katana)', 'Katana (Katana mutator)', 'WEAPON3'),
 
 		{ tr('Plans', 'Maps') },
 		{ tr('Plan des caches (mode Vagues)', 'Cache map (Waves)'), h.key(mod_keys.current('cacheMap')), none },
@@ -53,6 +54,13 @@ function help_sheet.rows(h)
 		{ tr('Vagues : moment / menu', 'Waves: time of day / menu'), key('end') .. ' / ' .. key('home'), none },
 		{ tr('Provoquer une morsure', 'Force a bite'), key(config.bite.debugKey), none },
 		{ tr('Banc d’essai : liste / bon / problème', 'Test bench: list / good / bad'), 'F3 / F2 / F4', none },
+
+		-- « Dark Ambience Loop » est en CC-BY 3.0 : cette ligne est obligatoire (LICENSES.md)
+		{ tr('Musiques du mode zombie', 'Zombie mode music') },
+		{ 'Dark Ambience Loop (CC-BY 3.0)', 'Iwan Gabovitch', 'Iwan Gabovitch' },
+		{ tr('   son site', '   website'), 'qubodup.net', 'qubodup.net' },
+		{ 'Post Apocalyptic Wastelands (CC0)', 'Juhani Junkala', 'Juhani Junkala' },
+		{ 'Infestation in the Control Room (CC0)', 'Joth', 'Joth' },
 	}
 end
 

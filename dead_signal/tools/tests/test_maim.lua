@@ -78,6 +78,25 @@ T.test('arme : katana, pompe, minigun, explosion ; le feu ne coupe rien', functi
 	T.assertEqual(maim.kindOf(types.BULLET, weapon('katana'), {}), 'gun')
 end)
 
+T.test('katana usé : il ne coupe presque plus ; les autres armes, si', function()
+	local katana = require('scripts/katana')
+	local edge = katana.edge
+	local function cuts(kind)
+		local n, rng = 0, T.makeRng(5)
+		for _ = 1, 600 do
+			maim.reset({ quads = quads, rng = rng })
+			if maim.roll(kind, false, 0.1, 'normal') then n = n + 1 end
+		end
+		return n
+	end
+	local new, pump = cuts('blade'), cuts('shotgun')
+	katana.edge = function() return 0.1 end
+	local worn = cuts('blade')
+	T.assertTrue(new > 0 and worn < new * 0.25, worn .. ' contre ' .. new)
+	T.assertEqual(cuts('shotgun'), pump)
+	katana.edge = edge
+end)
+
 T.test('cumul : un bras puis l\'autre ; rampant et sans tête ne perdent plus rien', function()
 	reset()
 	T.assertEqual(maim.combine(nil, 'arm'), 'armR')

@@ -234,13 +234,18 @@ end
 config.spitter = {
 	minRange = 60,          -- px : plus près, il griffe
 	maxRange = 320,         -- px : portée de déclenchement, avec vue dégagée
-	windup = 0.6,           -- s de préparation visible, zombie arrêté
-	aimLock = 0.15,         -- s avant le tir : la visée ne suit plus le joueur
+	windup = 0.85,          -- s de préparation visible de la grappe, zombie arrêté
+	aimLock = 0.2,          -- s avant le tir : la visée ne suit plus le joueur
+	armWindup = 1.6,        -- s : le bras, geste entier (il le saisit, l'arrache, le brandit, le jette)
+	armTear = 0.5,          -- s après le début : il l'arrache
+	armRaise = 0.95,        -- s après le début : il le brandit derrière lui
+	armLock = 0.35,         -- s avant le tir : visée figée
 	cooldown = 2.6,         -- s entre deux tirs d'un même zombie
 	cooldownSpread = 0.7,   -- s : décalage propre à chaque zombie
 	firstDelay = 0.5,       -- s avant le premier tir
 	minGap = 0.25,          -- s entre deux tirs, tous zombies confondus
 	speed = 260,            -- px/s : esquivable
+	armSpeed = 210,         -- px/s : le bras, plus lent, qu'on voit tournoyer
 	maxFlight = 420,        -- px parcourus avant de retomber
 	hitRadius = 16,         -- px : impact, et tapis fongique de la grappe
 	maxProjectiles = 12,
@@ -593,11 +598,10 @@ config.global = {
 		triggerRadius = 70,        -- proximite joueur declenchant l'embuscade
 	},
 	maxGroundDrops = 24,           -- plafond de drops de mort visibles au sol (horde x3)
-	-- lame immediate : le katana du mod « Katana » (Workshop 3489887638), troisième arme.
-	-- Sans ce mod, le throwing_knife (« stab » + lancer), seule lame du jeu.
+	-- Modificateur Katana (mode zombie) : l'arme du mod « Katana » (Workshop 3489887638), en plus des deux
+	-- autres. Sans ce mod, le throwing_knife (« stab » + lancer), seule lame du jeu.
 	katanaWeaponID = 'katana',
 	bladeWeaponID = 'throwing_knife',
-	bladeImmediate = true,         -- disponible des le chargement du niveau
 }
 
 -- Les zombies suivent la difficulté choisie dans le jeu (game.difficulty.id).
@@ -652,6 +656,20 @@ config.audio = {
 	moveSoundIntervals = { sprinter = 1.8, tank = 2.2 },
 	-- ANTIDOTE : grillons, eau, ventilation, groupes électrogènes, réfrigérateurs.
 	ambience = 0.7,             -- 0 = coupés, 1 = volume prévu par le jeu
+}
+
+-- La musique du mode zombie (scripts/zombie_music.lua), en plus du réglage « musique » du jeu.
+config.music = {
+	night = { volume = 0.9, fadeIn = 6, fadeOut = 4 },   -- avec Vision nocturne : toujours là
+	hunt = { volume = 0.45, fadeIn = 3, fadeOut = 6 },   -- sans elle : quand un infecté vous voit
+	chase = {
+		every = 0.25,    -- s entre deux regards
+		hold = 4,        -- s de tension gardées après la dernière poursuite
+		sight = 500,     -- px : un infecté des vagues vous voit de là, sans mur entre vous
+		keep = 800,      -- px : la tension reste tant que l'un d'eux est plus près
+		rays = 8,        -- lignes de vue par regard, au plus
+	},
+	deathFade = 2,       -- s : à la mort et à la fin de la mission
 }
 
 -- --- La horde des égouts, sur ANTIDOTE (scripts/sewer_horde.lua) -----------
@@ -773,9 +791,9 @@ config.horde = {
 	-- Ennemis de la map convertis et rôdeurs alertés : sens du jeu (bruit,
 	-- lumière, soupçon, fouille), puis chasse tant qu'ils voient le joueur.
 	-- MODE ZOMBIE (quarantine) : ouïe alignée sur les ennemis de base, jusqu'au
-	-- bruit du P320 vanilla (noiseRadius = 2500, weapons/p320.lua) ; les bruits
-	-- des autres zombies ne sont plus vetoés, et un zombie déjà éveillé reprend
-	-- la réception vanilla onHearSound (controller:hearsNoise, setupDormantHearing).
+	-- bruit du P320 vanilla (noiseRadius = 2500, weapons/p320.lua), bruits des autres
+	-- zombies compris (controller:hearsNoise). Un zombie déjà éveillé court vers le
+	-- joueur : aucun bruit ne le détourne (setupDormantHearing).
 	hearZone = 2500,             -- px : mode zombie — un bruit plus lointain est ignoré
 	hearZoneOther = 700,         -- px : autres modes (ANTIDOTE, SOURDINE, Fuite,
 	                             -- cartes globales) et zombies convertis — inchangé
@@ -787,6 +805,15 @@ config.horde = {
 		awakeMax = 70,           -- infectés actifs à la fois, ceux en chasse compris
 		interval = 0.5,          -- s entre deux passages
 		stirred = 10,            -- s : attiré par un bruit, il ne se rendort pas aussitôt
+	},
+	-- En route vers un bruit, ou à peine calmé : il attaque le joueur qu'il a devant lui, même
+	-- dans le noir (controller:noticesPlayer), au lieu de finir son trajet.
+	alerted = {
+		range = 420,             -- px : devant lui, sans mur entre eux
+		fov = 200,               -- degrés
+		near = 130,              -- px : de tous côtés ; seule portée dans SOURDINE
+		every = 0.15,            -- s entre deux regards du même infecté
+		wary = 8,                -- s : méfiant après avoir perdu la piste
 	},
 	chaseSightRange = 900,       -- px : au-delà, le poursuivant perd le joueur
 	loseGrace = 1.0,             -- s : il devine encore la position après la perte
@@ -1576,6 +1603,26 @@ config.farDays = {
 	guardMin = 160, guardMax = 320,
 }
 
+-- Le katana en seconde arme, modificateur Katana en mode zombie (scripts/katana.lua).
+config.katana = {
+	combo = 4,           -- coups d'affilée avant d'être essoufflé
+	rest = 4,            -- s sans frapper : le souffle revient en entier
+	gap = 0.8,           -- s entre deux coups
+	windedGap = 2,       -- s entre deux coups, essoufflé
+	windedPace = 0.55,   -- vitesse du geste, essoufflé
+	early = 0.35,        -- s : un coup demandé juste avant l'heure part à l'heure
+	damage = 80,         -- lame neuve (les dégâts du mod « Katana »)
+	worn = 45,           -- lame usée
+	hits = 40,           -- coups portés pour l'user
+	hard = 2,            -- usure d'un coup sur un tank, le Blindé, une porte ou un mur
+	edge = 0.1,          -- part des démembrements qui reste à une lame usée
+	stuck = 0.15,        -- chance de rester coincée dans un tank ou le Blindé
+	stuckTime = 1,       -- s pour la dégager
+	stuckWalk = 0.3,     -- part de la vitesse pendant ce temps
+	renewWaves = 5,      -- lame neuve toutes les 5 vagues, et à chaque mission
+	dull = { pitch = 0.25, treble = 0.75 }, -- le son d'une lame usée : plus grave, sans aigus
+}
+
 -- Démembrements et rampants (scripts/maim.lua). Chances par coup : tête, bras, jambes.
 config.maim = {
 	bladeID = 'katana',
@@ -1641,8 +1688,8 @@ config.pace = {
 	turnGap = 0.5,        -- s entre la fin d'une attaque et celle d'un autre zombie
 	specialGap = 7,       -- s entre deux attaques spéciales (morsure, repousser, plongeon)
 	gap = 22,             -- px de centre à centre gardés entre un zombie debout et le joueur
-	gapStep = 4,          -- px : recul maximal par image
 	slide = 0.2,          -- s : la glissade d'un zombie jeté en arrière
+	glide = 220,          -- px/s : ramené à sa place (sorti d'un siège, d'une fenêtre), sans y sauter
 }
 
 -- Porte fermée sur le chemin, ou vitre nettement plus courte : ils plongent par la fenêtre
@@ -1715,8 +1762,8 @@ config.gasmask = {
 	grade = 0.18,            -- air vicié : couleurs éteintes et froides (0 : aucune)
 	blur = 1,                -- flou des bords et des coins du verre (0 : aucun)
 	hideHud = true,          -- tout le HUD du bas : santé, armure, lumière, bruit, armes, munitions
-	pickupRadius = 22,       -- px : on ramasse en passant dessus…
-	swapBelow = 0.75,        -- … si le masque porté est plus abîmé que ça
+	pickupRadius = 36,       -- px : portée de l'invite pour prendre un masque…
+	swapBelow = 0.95,        -- … dès que le verre porté est entamé
 	max = 40,                -- masques posés au départ, au plus
 	spacing = 650,           -- px entre deux masques près du matériel et des morts
 	gap = 1000,              -- px : les vides sont comblés à cette maille
@@ -1787,6 +1834,20 @@ config.bite = {
 	arc = 26,                -- px : arc du temps autour du joueur
 	promptX = -34, promptY = 34, -- invite sous le joueur, unités de l'interface
 	debugKey = 'insert',     -- mode Debug : poser un zombie dans le dos et le faire mordre
+}
+
+-- L'armure du jeu contre les morsures et la contamination (scripts/armor_guard.lua). Part
+-- arrêtée, armure neuve (new) puis près de céder (worn) ; entre les deux, selon son état.
+config.armorGuard = {
+	enabled = true,
+	kinds = {
+		kevlar = { new = 0.45, worn = 0.2 },       -- le tissu enveloppe : les dents glissent
+		plate = { new = 0.25, worn = 0.1 },        -- rigide, devant et derrière : le reste est nu
+		plate_kevlar = { new = 0.6, worn = 0.45 }, -- quand la plaque cède, le kevlar est neuf
+		plate_kevlar_leftover = { new = 0.45, worn = 0.2 },
+	},
+	other = { new = 0.3, worn = 0.12 },            -- armure d'un autre mod
+	max = 0.8,                                     -- aucune armure n'arrête tout
 }
 
 -- Repousser un assaut venu de face, et les plongeons de loin (scripts/shove.lua).

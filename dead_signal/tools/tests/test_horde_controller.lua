@@ -176,10 +176,8 @@ T.test('spawnZombieAt : makeActive puis stats puis alerte puis destination grill
 		'les zombies de vague éveillés ont aussi leur audition branchée')
 	local orderBefore = #order
 	npc:onHearSound(500, 600, 900, 4, player, 0)
-	-- Mode zombie : un éveillé entend le bruit du joueur dans sa zone (2500 px),
-	-- la réception vanilla onHearSound s'exécute (avant : veto systématique).
-	T.assertTrue(lastIndex(order, 'vanillaHear', orderBefore) ~= nil,
-		'mode zombie : bruit entendu dans la zone (réception vanilla rétablie)')
+	-- En chasse, le jeu ne reçoit pas le bruit : il l'enverrait là d'où il vient.
+	T.assertEqual(lastIndex(order, 'vanillaHear', orderBefore), nil)
 	T.assertEqual(lastIndex(order, 'alert', orderBefore), nil)
 	T.assertEqual(lastIndex(order, 'dest', orderBefore), nil,
 		'le bruit ne remplace pas la destination du joueur')
@@ -220,10 +218,7 @@ T.test('dormant : aucun chase initial, réveil unique puis chasse', function()
 	local alertsAfter = 0
 	for _, value in ipairs(order) do if value == 'alert' then alertsAfter = alertsAfter + 1 end end
 	T.assertEqual(alertsAfter, alerts, 'le second bruit ne réveille pas une seconde fois')
-	-- Mode zombie : le tir est entendu (réception vanilla dans la zone 2500 px),
-	-- sans second réveil ni détour de la chasse.
-	T.assertTrue(lastIndex(order, 'vanillaHear') ~= nil,
-		'mode zombie : le tir est entendu, sans second réveil')
+	T.assertEqual(lastIndex(order, 'vanillaHear'), nil, 'le tir ne détourne pas la chasse')
 end)
 
 T.test('audition : erreur du callback sur un éveillé reste vetoée même sans horde', function()

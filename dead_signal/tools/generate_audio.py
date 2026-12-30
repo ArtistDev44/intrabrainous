@@ -5,16 +5,11 @@ DEAD SIGNAL — generateur audio original (synthese numpy + encodage OGG ffmpeg)
 Tous les sons sont SYNTHETISES programmatiquement : originaux, aucune ressource
 tierce. Direction : dark ambient oppressant, desature, sans melodie reconnaissable.
 
-Musique (boucles sans clic, stéréo 44.1 kHz OGG Vorbis) :
-  music/ds_ambience_calm.ogg     — exploration/préparation : drone grave seul,
-                                   nappe desaccordée, souffle filtre (72 s)
-  music/ds_ambience_combat.ogg   — combat : pulsation lente + dissonance
-                                   accrue + resonances metalliques (72 s)
-  music/ds_ambience_tank.ogg     — couche grave supplementaire quand un Tank
-                                   est vivant (72 s, a mixer par-dessus)
-  Les trois boucles ont la MEME duree et des LFO a periodes entieres dans la
-  boucle + crossfade de queue sur tete : boucle sans clic garantie.
-  Transitions 2-4 s gerees par audio_director.lua (fondus de volume).
+Musique (boucle sans clic, stéréo 44.1 kHz OGG Vorbis) :
+  music/ds_ambience_tank.ogg     — couche grave quand un Tank est proche (72 s, éteinte par défaut :
+                                   config.audio.tankLayerVolume). LFO a periodes entieres dans la
+                                   boucle + crossfade de queue sur tete.
+Les musiques du mode zombie viennent d'autres auteurs : tools/prepare_music.py.
 
 Effets (mono 44.1 kHz OGG Vorbis) dans sounds/ :
   zombies/ : ds_growl_normal, ds_attack_normal, ds_death_normal,
@@ -230,47 +225,6 @@ def drone_layer(duration, base_freq, detune_cents=7.0, amp=0.5, seed=1):
     return (d + sub) * lfo * amp
 
 
-def pad_layer(duration, freqs, amp=0.25, seed=2):
-    """Nappe desaccordée : partiels sinistres (seconde mineure)."""
-    total = duration + XFADE
-    out = np.zeros(int(total * SR))
-    for i, f in enumerate(freqs):
-        det = 2 ** ((i * 5 - 5) / 1200.0)
-        out += sine(f * det, total, phase=i * 1.3) * (0.6 + 0.4 * np.sin(i))
-    lfo = 0.6 + 0.4 * lfo_intcycles(duration, 2, seed * 2.1)
-    return lowpass(out, 900) * lfo * amp / len(freqs)
-
-
-def metal_layer(duration, amp=0.18, seed=3, density=0.10):
-    """Resonances metalliques inharmoniques, declenchees parcimonieusement."""
-    total = duration + XFADE
-    out = np.zeros(int(total * SR))
-    rng = np.random.default_rng(seed)
-    n_hits = int(total * density)
-    for _ in range(n_hits):
-        start = rng.uniform(0, total - 3.0)
-        f0 = rng.uniform(320, 900)
-        dur = rng.uniform(1.5, 3.0)
-        t = t_axis(dur)
-        # partiels inharmoniques type cloche
-        bell = (np.sin(2 * np.pi * f0 * t) * np.exp(-t * 2.2)
-                + 0.5 * np.sin(2 * np.pi * f0 * 2.76 * t) * np.exp(-t * 3.1)
-                + 0.25 * np.sin(2 * np.pi * f0 * 5.40 * t) * np.exp(-t * 4.0))
-        i0 = int(start * SR)
-        i1 = min(len(out), i0 + len(bell))
-        out[i0:i1] += bell[:i1 - i0] * rng.uniform(0.3, 1.0)
-    return out * amp
-
-
-def breath_layer(duration, amp=0.12, seed=4):
-    """Souffle filtre : bruit passe-bas avec cutoff lent."""
-    total = duration + XFADE
-    n = noise(total, seed=seed)
-    t = t_axis(total)
-    cutoff = 300 + 200 * np.sin(2 * np.pi * 2 * t / duration)
-    return lowpass(n, cutoff) * amp
-
-
 def pulse_layer(duration, bpm=40.0, amp=0.30, seed=5):
     """Pulsation lente : thump grave a chaque temps (periode entiere dans la boucle)."""
     total = duration + XFADE
@@ -292,40 +246,15 @@ def pulse_layer(duration, bpm=40.0, amp=0.30, seed=5):
     return out * amp
 
 
-def dissonance_layer(duration, amp=0.16, seed=6):
-    """Dissonance accrue : seconde mineure grave qui monte et descend."""
-    total = duration + XFADE
-    t = t_axis(total)
-    f1 = 55.0
-    f2 = 55.0 * 2 ** (1 / 12.0)  # seconde mineure
-    swell = 0.5 + 0.5 * np.sin(2 * np.pi * 1 * t / duration - math.pi / 2)
-    d = (np.sin(2 * np.pi * f1 * t) + np.sin(2 * np.pi * f2 * t)) * swell
-    return lowpass(d, 240) * amp
-
-
 def build_music_layers():
-    """Construit les 3 boucles musicales (meme duree, boucle sans clic)."""
+    """La couche grave du Tank (boucle sans clic)."""
     dur = LOOP_SECONDS
-    # --- calm : drone + nappe + souffle ---
-    calm = (drone_layer(dur, 41.2, amp=0.55, seed=11)
-            + pad_layer(dur, [110.0, 116.5, 164.8], amp=0.20, seed=12)
-            + breath_layer(dur, amp=0.10, seed=13)
-            + metal_layer(dur, amp=0.10, seed=14, density=0.05))
-    # --- combat : calm + pulsation + dissonance + metal plus dense ---
-    combat = (calm * 0.8
-              + pulse_layer(dur, bpm=42, amp=0.32, seed=21)
-              + dissonance_layer(dur, amp=0.15, seed=22)
-              + metal_layer(dur, amp=0.16, seed=23, density=0.12)
-              + drone_layer(dur, 61.7, amp=0.18, seed=24))
-    # --- tank : couche grave supplementaire (a mixer par-dessus calm/combat) ---
     tank = (drone_layer(dur, 27.5, detune_cents=11, amp=0.60, seed=31)
             + pulse_layer(dur, bpm=30, amp=0.22, seed=32)
             + lowpass(noise(dur + XFADE, seed=33), 80) * 0.10)
 
     result = {}
-    for name, mono in (('ds_ambience_calm', calm),
-                       ('ds_ambience_combat', combat),
-                       ('ds_ambience_tank', tank)):
+    for name, mono in (('ds_ambience_tank', tank),):
         looped = make_loop_safe(mono, XFADE)
         # stereophonie discrete : leger decalage et difference de filtre
         left = looped

@@ -176,7 +176,7 @@ T.test('l\'image passe par une toile et revient à l\'écran ; tout est rendu à
 	view.set(model(0.3))
 	view.attach()
 	view.attach()
-	T.assertEqual(layers, 2)
+	T.assertEqual(layers, 3)
 	local set = g.setCanvas
 	game.mainFrameBuffer:draw()
 	T.assertEqual(table.concat(canvasSet, ','), 'mrt,mine,screen,mine,screen', 'puis la petite image qui éclaire les fissures')
@@ -219,8 +219,16 @@ local function freshView(refused)
 	end
 	fake.newCanvas = function() made.canvas = made.canvas + 1 return 'mine' end
 	fake.setShader = function(s) if s then used[s.source] = true end end
-	love = { graphics = fake, image = { newImageData = function()
+	love = { graphics = fake, image = { newImageData = function(from)
 		made.data = made.data + 1
+		if type(from) == 'string' then
+			-- le verre qui tient (ds_hold) : ici, tout sauf le quart haut droit
+			made.holds = (made.holds or 0) + 1
+			local row = ('\0\0\0\255'):rep(320)
+			return { getString = function()
+				return (row .. ('\0\0\0\0'):rep(320)):rep(180) .. (row .. row):rep(180)
+			end }
+		end
 		return { setPixel = function() end }
 	end } }
 	game = { MAIN_FRAMEBUFFER_PRIORITY = 100, mainFrameBuffer = { draw = function() fake.setCanvas() end } }
@@ -370,6 +378,63 @@ T.test('verre brisé : retourné, dessin et déformation le sont ensemble ; rien
 	end
 end)
 
+T.test('sang vert : rien ne se pose où le verre manque, au même endroit pour l\'image et les coulures', function()
+	local v, _, g, made, sent = freshView()
+	local blood = require('scripts/visor_blood')
+	local list = {}
+	blood.add(list, -0.6, 1, 0, function() return 0.3 end) -- du côté du morceau absent
+	local spots, cells, scaled = {}, {}, false
+	g.push, g.pop, g.scale = function() scaled = true end, function() scaled = false end, function() end
+	g.draw = function(_, x, y, _, sx, _, ox)
+		if ox == blood.W / 2 and sx == 3 then spots[#spots + 1] = { x = x, y = y, cut = sent.u_cut, spot = sent.u_spot } end
+	end
+	g.points = function(points)
+		T.assertEqual(sent.u_cut, sent.u_glass and 0 or nil, 'les coulures ont déjà leur trajet')
+		for i = 1, #points, 2 do cells[#cells + 1] = { points[i], points[i + 1] } end
+	end
+	local m = worn(0.1, false)
+	m.blood, m.time, m.spores = list, 6, nil
+	local _, mirror = v.pattern(m.seed)
+	v.drawScreen(g, m)
+	T.assertEqual(#spots, #list)
+	for _, s in ipairs(spots) do
+		T.assertEqual(s.cut, 1)
+		-- le milieu de l'image, vu par le shader : at = uv + coin + uv * (taille - 1)
+		T.assertNear(0.5 + s.spot[1] + 0.5 * s.spot[3], s.x / 1920, 0.001)
+		T.assertNear(0.5 + s.spot[2] + 0.5 * s.spot[4], s.y / 1080, 0.001)
+		T.assertNear(1 + s.spot[3], blood.W * 3 / 1920, 0.001)
+		T.assertEqual(s.x % 3 + s.y % 3, 0, 'calée sur les cases du verre')
+	end
+	T.assertTrue(#cells > 20, 'il coule encore')
+	for _, c in ipairs(cells) do -- une case de plus : le sang déborde sur la tranche du verre
+		local x = mirror < 0 and 640 - c[1] or c[1]
+		T.assertFalse(x > 321 and c[2] < 179, 'du sang en ' .. c[1] .. ',' .. c[2])
+	end
+	-- masque intact : tout le verre porte, rien à découper
+	spots, sent.u_cut, sent.u_glass = {}, nil, nil
+	m.integrity = 1
+	v.drawScreen(g, m)
+	T.assertTrue(#spots == #list and spots[1].cut ~= 1)
+	local reads = made.holds
+	m.integrity = 0.1
+	for _ = 1, 5 do v.drawScreen(g, m) end
+	T.assertEqual(made.holds, reads, 'la carte du verre n\'est lue qu\'une fois')
+	v.stop()
+end)
+
+T.test('sang vert : carte du verre illisible, il coule comme sur un verre entier', function()
+	local v, _, g = freshView()
+	love.image.newImageData = function(from) if type(from) == 'string' then error('absent') end return { setPixel = function() end } end
+	local n = 0
+	g.points = function() n = n + 1 end
+	local m = worn(0.1, false)
+	m.blood, m.time = {}, 6
+	require('scripts/visor_blood').add(m.blood, 0.4, 1, 0, function() return 0.3 end)
+	v.drawScreen(g, m)
+	T.assertTrue(n > 0)
+	v.stop()
+end)
+
 T.test('préchargement : un shader refusé ne casse rien et n\'est pas réessayé', function()
 	local v, signs, g, made = freshView(true)
 	v.set(worn(0.3, true))
@@ -384,53 +449,7 @@ T.test('préchargement : un shader refusé ne casse rien et n\'est pas réessay�
 	v.stop()
 end)
 
--- --- Le repère vers le masque : un cadran et son ergot ---------------------------------
-
---- Les images posées pour le repère seul (ni silhouettes ni visière), dans le monde.
-local function pointer(angle, distance, time)
-	local v, _, fake = freshView()
-	local drawn = {}
-	fake.draw = function(image, x, y) if type(x) == 'number' then drawn[#drawn + 1] = { image, x, y } end end
-	local m = model(1)
-	m.figures, m.time = {}, time or 1
-	m.arrow = { x = math.cos(angle) * distance, y = math.sin(angle) * distance, distance = distance }
-	v.draw(fake, m)
-	return v, drawn
-end
-
-T.test('repère : un cadran discret posé vers la cible, l\'ergot tourné vers elle', function()
-	for i = 0, 15 do
-		local angle = i * math.pi / 8
-		local v, drawn = pointer(angle, 300)
-		T.assertTrue(#v.POINTER_PIXELS <= 19 and #v.POINTER_PIXELS[1] <= 19, 'discret')
-		local tip = v.pointerTip(angle)
-		local x, y = math.floor(math.cos(angle) * 52 + 0.5), math.floor(math.sin(angle) * 52 + 0.5)
-		local half = (#tip - 1) / 2
-		T.assertEqual(drawn[1][2], x - (#v.POINTER_PIXELS - 1) / 2)
-		T.assertEqual(drawn[1][3], y - (#v.POINTER_PIXELS - 1) / 2)
-		T.assertEqual(drawn[2][2], x - half)
-		T.assertEqual(drawn[2][3], y - half)
-		-- le rouge de l'ergot pointe bien vers la cible
-		local sx, sy, n = 0, 0, 0
-		for row, line in ipairs(tip) do
-			for col = 1, #line do
-				if line:sub(col, col) == 'x' then sx, sy, n = sx + col - 1 - half, sy + row - 1 - half, n + 1 end
-			end
-		end
-		T.assertTrue(n >= 6, 'ergot lisible')
-		local off = (math.atan2(sy, sx) - angle + math.pi) % (2 * math.pi) - math.pi
-		T.assertTrue(math.abs(off) < 0.15, 'ergot à ' .. i .. ' : ' .. off)
-	end
-end)
-
-T.test('repère : sans animation, et caché tout près', function()
-	local _, a = pointer(1, 300, 1)
-	local _, b = pointer(1, 300, 1.3)
-	T.assertEqual(#a, #b)
-	for i = 1, 2 do T.assertEqual(a[i][2] .. ',' .. a[i][3], b[i][2] .. ',' .. b[i][3]) end
-	local _, near = pointer(1, 40)
-	T.assertEqual(#near, #a - 2, 'ni cadran ni ergot')
-end)
+-- --- Le repère vers le masque (scripts/mask_pointer.lua, test_mask_pointer.lua) ---------
 
 T.test('repère : toutes les directions sont cuites d\'avance', function()
 	local v, signs, g, made = freshView()

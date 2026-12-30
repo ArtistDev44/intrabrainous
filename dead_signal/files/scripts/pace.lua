@@ -11,6 +11,7 @@
 local config = require('scripts/config')
 local log = require('scripts/log')
 local near_zombies = require('scripts/near_zombies')
+local horde_ai = require('scripts/horde_ai')
 
 local pace = {}
 
@@ -18,7 +19,8 @@ local active, clock = false, 0
 local restUntil, specialAt = 0, 0
 local holder, holderUntil = nil, 0
 local player, health = nil, nil
-local slides = {} -- [npc] = { t, span, x, y, tx, ty, hold }
+local slides = {} -- [npc] = { t, span, x, y, tx, ty, hold, free }
+local lastX, lastY -- le joueur à l'image d'avant
 
 local max, min, sqrt = math.max, math.min, math.sqrt
 
@@ -87,13 +89,34 @@ function pace.endSpecial()
 end
 
 --- Jeté en arrière : le corps glisse jusque-là au lieu d'y apparaître.
--- @param hold s pendant lesquelles il reste sonné à l'arrivée
-function pace.slide(npc, tx, ty, hold)
+-- @param hold s pendant lesquelles il reste sonné à l'arrivée ; span durée de la glissade
+function pace.slide(npc, tx, ty, hold, span)
 	local x, y = try(npc, 'getCenter')
 	if not (active and x) then return false end
-	slides[npc] = { t = 0, span = cfg().slide, x = x, y = y, tx = tx, ty = ty, hold = hold or 0 }
-	anim().stun(npc, cfg().slide + (hold or 0), x, y)
+	span = span or cfg().slide
+	slides[npc] = { t = 0, span = span, x = x, y = y, tx = tx, ty = ty, hold = hold or 0 }
+	anim().stun(npc, span + (hold or 0), x, y)
 	return true
+end
+
+--- Ramené à sa place à vitesse constante, sans être sonné ; vaut aussi pour un mort (un corps
+--- resté dans le cadre d'une fenêtre ou sur un siège).
+function pace.glide(npc, tx, ty)
+	local x, y = try(npc, 'getCenter')
+	if not (active and x) then return false end
+	local d = sqrt((tx - x) ^ 2 + (ty - y) ^ 2)
+	if d > 1 then slides[npc] = { t = 0, span = d / cfg().glide, x = x, y = y, tx = tx, ty = ty, free = true } end
+	return true
+end
+
+--- Sa place est tenue par une glissade, la morsure en cours ou un bond : aucune séparation.
+function pace.holdsPlace(npc)
+	if slides[npc] then return true end
+	local bite = package.loaded['scripts/bite']
+	local grab = bite and bite.getState and bite.getState()
+	if grab and grab.npc == npc then return true end
+	local st = anim().stateOf(npc)
+	return st ~= nil and st.leap ~= nil
 end
 
 local function slideAll(dt)
@@ -101,8 +124,13 @@ local function slideAll(dt)
 		s.t = s.t + dt
 		local p = min(1, s.t / s.span)
 		local eased = 1 - (1 - p) * (1 - p) -- parti vite, il freine
-		if not alive(npc) or npc.__dsDown then
+		if npc.__dsDown or npc._isValid == false or not s.free and not alive(npc) then
 			slides[npc] = nil
+		elseif s.free then
+			try(npc, 'setPos', s.x + (s.tx - s.x) * p, s.y + (s.ty - s.y) * p)
+			try(npc, 'setVelocity', 0, 0)
+			try(npc, 'setUpdated', true)
+			if p >= 1 then slides[npc] = nil end
 		else
 			local x, y = s.x + (s.tx - s.x) * eased, s.y + (s.ty - s.y) * eased
 			anim().stun(npc, s.span - s.t + s.hold, x, y)
@@ -158,8 +186,9 @@ function pace.gapOf(npc)
 	return min(cfg().gap * max(1, scale), (tonumber(npc.meleeRange) or 33) - 4)
 end
 
-local function keepApart(npc, px, py)
-	if npc.__dsDown or npc.__dsNest or npc.__dsVaulting or npc.carried or not alive(npc) then return end
+local function keepApart(npc, px, py, dt, pvx, pvy)
+	if npc.__dsDown or npc.__dsNest or npc.__dsVaulting or npc.carried or not alive(npc)
+		or horde_ai.isHeld(npc) then return end
 	local x, y = try(npc, 'getCenter')
 	if not x then return end
 	local gap = pace.gapOf(npc)
@@ -168,11 +197,12 @@ local function keepApart(npc, px, py)
 	if not (d < gap - 0.5) then return end
 	local ux, uy = 1, 0
 	if d > 0.001 then ux, uy = dx / d, dy / d end
-	local move = min(gap - d, cfg().gapStep)
+	local move = min(gap - d, horde_ai.apartSpeed(ux, uy, pvx, pvy) * dt)
 	local nx, ny = x + ux * move, y + uy * move
 	if not anim().clearLine(x, y, nx + ux * 8, ny + uy * 8) then return end -- jamais dans un mur
 	try(npc, 'setPos', nx, ny)
 	try(npc, 'setUpdated', true)
+	anim().shift(npc, nx - x, ny - y)
 end
 
 -- --- Cycle de vie ----------------------------------------------------------------
@@ -198,16 +228,21 @@ local function step(owner, dt)
 	active, clock = true, clock + dt
 	local who = watchHealth()
 	local px, py = try(who, 'getCenter')
+	local pvx, pvy = 0, 0
+	if px and lastX and math.abs(px - lastX) + math.abs(py - lastY) < 60 then
+		pvx, pvy = (px - lastX) / dt, (py - lastY) / dt
+	end
+	lastX, lastY = px, py
 	slideAll(dt)
-	local bite = package.loaded['scripts/bite']
-	local grab = bite and bite.getState and bite.getState()
+	-- les poursuivants : controller:updateContactDistance s'en est chargé à l'image d'avant
+	local shared = owner.contactAt ~= nil and owner.contactAt == owner.gameTime
 	for _, z in ipairs(near_zombies.list(owner)) do
 		local npc = z.actor
 		if npc then
 			pace.noCarry(npc)
-			local st = anim().stateOf(npc)
-			-- ni celui qui est accroché au dos, ni celui qui est en plein bond
-			if px and not (grab and grab.npc == npc) and not (st and st.leap) then keepApart(npc, px, py) end
+			if px and not (shared and horde_ai.keepsContact(owner, z)) and not pace.holdsPlace(npc) then
+				keepApart(npc, px, py, dt, pvx, pvy)
+			end
 		end
 	end
 end
@@ -221,7 +256,7 @@ end
 function pace.reset()
 	active, clock, restUntil, specialAt = false, 0, 0, 0
 	holder, holderUntil, player, health = nil, 0, nil, nil
-	slides = {}
+	slides, lastX, lastY = {}, nil, nil
 end
 
 return pace

@@ -316,9 +316,10 @@ function session:_hit(amount)
 end
 local hit = guarded('_hit')
 
-function session:onScratch(category)
+--- Griffure ou morsure. @param passed part que l'armure laisse passer (scripts/armor_guard.lua)
+function session:onScratch(category, passed)
 	local cfg = self.model.options
-	return hit(self, category == 'tank' and cfg.scratchTank or cfg.scratch)
+	return hit(self, (category == 'tank' and cfg.scratchTank or cfg.scratch) * (tonumber(passed) or 1))
 end
 
 function session:onAcid() return hit(self, self.model.options.acid) end

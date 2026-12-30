@@ -10,6 +10,7 @@ package.loaded['scripts/log'] = { write = function() end }
 package.loaded['scripts/horde_ai'] = {
 	stateID = function(npc) return npc.id end,
 	isPhysicalState = function(id) return id == 'goon_tripped' end,
+	stopDistance = function() return 31 end,
 }
 package.loaded['scripts/intro'] = { isOpen = function() return false end }
 local menu = false
@@ -101,7 +102,9 @@ local function setup(x, category)
 	local z = { actor = zombie(x or -50, 0), category = category or 'normal' }
 	local owner = { mode = 'zombie', zombies = { z }, currentWorldObj = world, features = {},
 		infection = { scratches = 0 }, boss = { active = {} } }
-	function owner.infection:onScratch() self.scratches = self.scratches + 1 end
+	function owner.infection:onScratch(_, passed)
+		self.scratches, self.passed = self.scratches + 1, passed
+	end
 	return owner, z, z.actor
 end
 
@@ -231,9 +234,48 @@ T.test('échec : 30 points en tout, infection, il lâche', function()
 	T.assertTrue(bite.getState() == nil, 'pas deux morsures d\'affilée')
 end)
 
-T.test('la morsure ne tue pas', function()
+local function wear(id, durability, health)
+	local worn = { id = id, durability = durability, health = health or durability }
+	function worn:onBreak() player.armor = nil end
+	player.armor = worn
+	function player:getArmor() return self.armor end
+	events = { fire = function() end }
+	armor = { EVENTS = {} }
+	return worn
+end
+
+T.test('armure : moins de dégâts et de contamination, et elle s\'use à chaque coup de dents', function()
+	local owner = setup()
+	local worn = wear('kevlar', 450)
+	toGrab(owner)
+	run(owner, cfg.duration + 0.1)
+	freeAgain()
+	T.assertTrue(player.health > 105 - 30 * 0.6 and player.health < 105 - 30 * 0.5, 'vie ' .. player.health)
+	T.assertEqual(worn.health, 450 - 30)
+	T.assertEqual(owner.infection.scratches, 1)
+	T.assertTrue(owner.infection.passed > 0.55 and owner.infection.passed < 0.6, tostring(owner.infection.passed))
+end)
+
+T.test('armure brisée pendant la morsure : la suite mord à nu', function()
+	local owner = setup()
+	wear('kevlar', 450, 1)
+	toGrab(owner)
+	run(owner, cfg.duration + 0.1)
+	freeAgain()
+	T.assertTrue(player.armor == nil)
+	T.assertTrue(player.health > 105 - 30 and player.health < 105 - 22)
+	T.assertEqual(owner.infection.passed, 1)
+end)
+
+T.test('la morsure ne tue pas, avec ou sans armure', function()
 	local owner = setup()
 	player.health = 12
+	toGrab(owner)
+	run(owner, cfg.duration + 0.1)
+	T.assertEqual(player.health, cfg.floor)
+	owner = setup()
+	player.health = 12
+	wear('plate', 250)
 	toGrab(owner)
 	run(owner, cfg.duration + 0.1)
 	T.assertEqual(player.health, cfg.floor)

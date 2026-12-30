@@ -19,6 +19,8 @@
 -- couchée du zombie (pose_dive, ou celle de son amputation), les jambes du jeu sont mises
 -- hors champ. Il respire et tressaille : ce n'est pas un cadavre.
 --
+-- IL MEURT LÀ OÙ IL GÎT, sans pivoter : voir downed.guardDeath.
+--
 -- TOUT LE CORPS SE TOUCHE : scripts/crawl_hitbox.lua lit npc.__dsDown.
 --
 -- Au sol, autour de lui, une couronne de champignons dit qu'il vit (scripts/downed_fungus.lua).
@@ -42,6 +44,10 @@ local NEVER = { exploder = true, screamer = true, spitter = true }
 -- Rang de chaque amputation dans les planches (pose_maim par neuf, pose_maimdown par deux).
 local AMPUTEES = { armL = 1, armR = 2, arms = 3 }
 local FAR = 100000 -- px : les jambes du jeu sont dessinées hors champ
+-- Hauteur des épaules dans une image couchée, en px sous son centre. Positive, la tête est vers
+-- le bas de l'image, donc derrière lui (chutes, corps sans tête de death_2) ; négative, devant
+-- lui (plongeon, rampant, amputés).
+local FALLEN, HEADLESS, PRONE = 13, 12, -8
 
 local down = setmetatable({}, { __mode = 'k' })    -- [npc] = st, à terre ou mort à terre
 local hits = setmetatable({}, { __mode = 'k' })    -- [npc] = balles reçues debout
@@ -103,11 +109,12 @@ end
 -- qui dit qu'il faut l'achever. Il se relève par la même chute, à l'envers.
 -- Achevé (balle, lame, carreau, coup, pied), il a un sursaut puis reste sur la dernière image
 -- de la chute, qui est le cadavre.
--- @param st { rising, fall, pace, kind, blow, jolt } ; t secondes
+-- @param st { rising, fall, pace, kind, blow, jolt, back, pose, own } ; t secondes
+-- @return nil : l'image du jeu reste (assommé ou trébuché, mort tel qu'il gisait)
 function downed.poseName(npc, dead, st, t)
 	local state = npc.__dsMaim
 	local breath = floor((t or 0) * 1.2) % 2
-	if state == 'head' then return 'pose_maim_28' end
+	if state == 'head' then return st.back and 'death_2_13' or 'pose_maim_28' end
 	if state == 'crawl' then return dead and 'pose_crawl_9' or 'pose_crawl_' .. (5 + breath) end
 	local amputee = AMPUTEES[state]
 	if amputee then
@@ -125,6 +132,7 @@ function downed.poseName(npc, dead, st, t)
 	if dead then
 		local step = st.blow and st.jolt ~= false and joltStep(st.jolt or 0)
 		if step then return 'pose_jolt_' .. ((st.kind or 1) * 4 - 4 + step) end
+		if st.pose or st.own then return st.pose end
 		return fall.group .. '_' .. fall.frames
 	end
 	local struck = st.struck and joltStep(st.struck) -- coup de crosse : le même sursaut, vivant
@@ -134,9 +142,25 @@ function downed.poseName(npc, dead, st, t)
 	return 'pose_down_' .. ((st.kind or 1) * 6 - 5 + floor((t or 0) * (st.pace or 5)) % 6)
 end
 
+--- Décalage (px vers le bas de l'image) qui garde les épaules en place quand un corps couché perd
+-- un membre ou la tête : ses images d'amputé ne sont pas centrées comme les autres. S'il se
+-- relève, il le perd peu à peu.
+function downed.lowered(npc, st)
+	if not (npc.__dsMaim and st.at) then return 0 end
+	local part = st.rising and min(1, st.rising / max(0.01, cfg().getUp)) or 1
+	return (st.at - (npc.__dsMaim == 'head' and st.back and HEADLESS or PRONE)) * part
+end
+
 local function isLegs(anim)
 	local images = anim and anim.images
 	return images ~= nil and tostring(images.baseSpriteName):find('legs', 1, true) ~= nil
+end
+
+--- L'allure debout (scripts/zombie_anim.lua) s'arrête tout de suite, sans attendre son prochain
+-- passage : elle se dessinerait une image de plus, balancement compris, sur le corps couché.
+local function calm(npc)
+	local anim = zombie_anim.stateOf(npc)
+	if anim then anim.live = false end
 end
 
 --- Une seule enveloppe par zombie, inactive tant qu'il est debout. Jamais deux fois : maim.lua
@@ -155,14 +179,18 @@ local function wrapDraw(npc)
 		end
 		local dead = isGone(npc)
 		local name = downed.poseName(npc, dead, st, clock + st.seed)
-		local quad = zombie_anim.quadOf(npc.animVar or '', name)
+		local quad = name and zombie_anim.quadOf(npc.animVar or '', name)
 		if not (quad and quad.quad) then return original(self, x, y, rot, anims, section, reverse) end
 		-- les jambes debout : la pose couchée a les siennes
 		if isLegs(anim) then return original(self, x + FAR, y + FAR, rot, anims, section, reverse) end
 		zombie_anim.settle(anim)
 		local frame, ox, oy = anim.curFrame, anim.origOffX, anim.origOffY
 		anim.curFrame, anim.origOffX, anim.origOffY = quad.quad, (tonumber(quad.w) or 48) / 2,
-			(tonumber(quad.h) or 48) / 2
+			(tonumber(quad.h) or 48) / 2 - downed.lowered(npc, st)
+		-- assommé sur le ventre : le sursaut est peint sur le dos, tête de l'autre côté
+		if st.own and not st.back and not npc.__dsMaim then
+			rot, anim.origOffY = rot + pi, anim.origOffY - 4
+		end
 		local ok, err = pcall(original, self, x, y, rot,
 			{ anim }, section, reverse)
 		anim.curFrame, anim.origOffX, anim.origOffY = frame, ox, oy
@@ -286,6 +314,127 @@ local function hitStanding(npc, take, amount, damageType, attacker, inflictor, .
 end
 
 -- ---------------------------------------------------------------------------
+-- Mourir là où il gît
+-- ---------------------------------------------------------------------------
+-- Une mort ordinaire est une chute : goon:_die tourne le regard au hasard (35 degrés de part et
+-- d'autre), puis goToDeathAnimation relève le corps, le met en miroir et le recouche, 4 px plus
+-- loin ou d'un quart de tour, selon les murs et l'angle du coup. Sur un corps déjà étendu, cela
+-- se voyait comme une rotation sur lui-même. Il meurt donc sans elle (le drapeau du jeu lui-même,
+-- celui d'« Achever ») : l'angle, la place et le sens de l'image restent ceux du dernier dessin.
+
+-- Images du jeu où le corps est face contre terre, tête devant lui, et ses épaules (voir PRONE).
+local BELLY = { { 'death_4', -15 }, { 'knockdown_forward', -9 }, { 'knockdown_side', -7 } }
+
+--- Nom de l'animation du jeu qui porte le torse.
+local function ownImage(npc)
+	local avatar = npc.avatar
+	for _, list in pairs(type(avatar) == 'table' and type(avatar.curAnimObjs) == 'table' and avatar.curAnimObjs or {}) do
+		local anim = type(list) == 'table' and list[1]
+		if anim and anim.images and not isLegs(anim) then return tostring(anim.images.baseSpriteName) end
+	end
+	return ''
+end
+
+--- Comment gît ce zombie, que ce fichier n'a pas couché : { back, at, pose, own, jolt }, ou nil
+-- s'il est debout. back : tête derrière lui ; at : ses épaules (voir PRONE) ; pose : l'image du
+-- mod ; own : celle du jeu ; jolt : il a droit au sursaut.
+local function lying(npc)
+	if npc.__dsBoss or npc.carried or isGone(npc) then return nil end
+	local maimed = npc.__dsMaim ~= nil
+	local nest = npc.__dsNest -- endormi (scripts/slumber.lua)
+	if nest and not maimed then return { back = true, at = 2, pose = 'pose_slump_' .. nest.kind * 2 - 1 } end
+	-- après un plongeon, ou tombé d'un mur (scripts/wall_wake.lua)
+	local anim = zombie_anim.stateOf(npc)
+	local pose = npc.__dsLaid or anim and zombie_anim.stretched(anim) and 'pose_dive_1'
+	if pose and not maimed then return { at = PRONE, pose = pose } end
+	-- assommé ou trébuché par le jeu, une fois au sol
+	local state = try(npc, 'getState')
+	local tripped = type(state) == 'table' and state.id == 'goon_combat_tripped'
+	if not tripped and npc.unconscious ~= true
+		or (tonumber(npc.stateTime) or 1) < (tripped and 0.3 or 0.5) then return nil end
+	if maimed then return { at = PRONE, jolt = not tripped } end
+	local image, at = ownImage(npc), 9
+	for _, belly in ipairs(BELLY) do
+		if image:find(belly[1], 1, true) then at = belly[2] end
+	end
+	return { back = at > 0, at = at, own = true, jolt = not tripped }
+end
+
+--- Le corps d'un mort étendu, que ce fichier dessine désormais.
+local function rest(npc, way)
+	local types = actor and actor.DAMAGE_TYPE or {}
+	local last = npc.lastDamageType
+	local jolt = way.jolt and (last == nil or last ~= types.EXPLOSION and last ~= types.FIRE)
+	local seed = downed.random()
+	-- own : le premier sursaut est celui dont la tête tombe juste sur l'image du jeu
+	local st = { hits = 0, seed = seed * 10, kind = (way.own or seed < 0.5) and 1 or 2, fall = downed.FALL,
+		left = 0, grace = 0, blow = jolt and 'melee' or nil, jolt = jolt and 0 or nil,
+		back = way.back, at = way.at, pose = way.pose, own = way.own }
+	down[npc], npc.__dsDown = st, st
+	calm(npc)
+	wrapDraw(npc)
+	try(npc, 'setUpdated', true)
+end
+
+--- Un corps étendu meurt sans la chute du jeu. Une fois par zombie ; debout, rien ne change.
+function downed.guardDeath(npc)
+	if rawget(npc, '__dsDieHooked') then return end
+	npc.__dsDieHooked = true
+	local die, settle = npc.die, npc._die
+	if type(die) ~= 'function' or type(settle) ~= 'function' then return end
+	npc.die = function(self, ...)
+		if isGone(self) then return die(self, ...) end
+		local ok, way = pcall(lying, self)
+		local flat = down[self] ~= nil or self.__dsMaim == 'crawl'
+		local a, b = die(self, ...)
+		if isGone(self) then -- ni refusée, ni changée en évanouissement (scripts/rising.lua)
+			if ok and way and not down[self] then
+				rest(self, way)
+				flat = true
+			end
+			self.__dsRest = flat
+		end
+		return a, b
+	end
+	-- la file des morts du jeu : { zombie, tueur, arme, sans animation }
+	npc._die = function(self, data, ...)
+		if not self.__dsRest or self.dead == true or type(data) ~= 'table' then return settle(self, data, ...) end
+		local silent = data[4]
+		data[4] = true
+		local a, b = settle(self, data, ...)
+		local st = down[self]
+		if not st then -- rampant : scripts/maim.lua montre son dernier spasme pendant cette animation
+			if type(self.avatar) == 'table' and actor and tdas and tdas.ANIMATION_TYPES then
+				try(self.avatar, 'setAnimation', actor.ANIM_DEATH_1, 1.25, tdas.ANIMATION_TYPES.PLAYONCE, true)
+			end
+		elseif not st.own then
+			try(self, 'adjustLyingAnimation') -- l'animation de vivant ne court plus sous le cadavre
+		end
+		-- la flaque que la chute aurait laissée
+		if not silent then
+			try(self, 'createBlood', 'death_1_blood', (downed.random() - 0.5) * 6, (downed.random() - 0.5) * 6)
+		end
+		return a, b
+	end
+end
+
+--- Un zombie entier va perdre un membre (scripts/maim.lua, avant le changement d'image). S'il gît
+-- tête derrière lui, il montrerait la tête de l'autre côté : son regard passe donc à l'opposé, et
+-- le corps ne tourne pas à l'écran.
+function downed.loseLimb(npc)
+	local st = down[npc]
+	local way = st or npc.unconscious == true and lying(npc)
+	if not (way and way.back) then return end
+	local angle = ((st and st.angle or tonumber(npc.viewAngle) or 0) + 180) % 360
+	way.back, way.at = false, way.at and -way.at
+	if st then
+		st.angle = angle
+		if not isGone(npc) then try(npc, 'setTargetViewAngleOverride', angle) end
+	end
+	try(npc, 'setViewAngle', angle)
+end
+
+-- ---------------------------------------------------------------------------
 -- Accrochage au zombie (une fois ; sans effet tant qu'il est debout)
 -- ---------------------------------------------------------------------------
 
@@ -298,6 +447,7 @@ end
 local function install(npc)
 	if rawget(npc, '__dsDownHooked') then return end
 	npc.__dsDownHooked = true
+	downed.guardDeath(npc)
 	local take = npc.takeDamage
 	if type(take) == 'function' then
 		npc.takeDamage = function(self, amount, damageType, attacker, inflictor, ...)
@@ -399,13 +549,22 @@ function downed.drop(npc, seconds, feign)
 			if d > 1 and d < gap then pushed = { px + (x - px) / d * gap, py + (y - py) / d * gap } end
 		end
 	end
+	local flat = lying(npc)
+	if flat and not (flat.own or flat.at == PRONE) then flat = nil end -- un dormeur glisse de son siège
 	local st = { hits = 0, seed = seed * 10, feign = feign or nil, grace = clock + c.grace,
-		angle = tonumber(npc.viewAngle),
+		angle = tonumber(npc.viewAngle), back = not npc.__dsMaim, at = npc.__dsMaim and PRONE or FALLEN,
 		left = feign and math.huge or seconds or c.delayMin + (c.delayMax - c.delayMin) * downed.random(),
 		kind = seed < 0.5 and 1 or 2, fall = feign and downed.FALL or 0 }
-	local anim = zombie_anim.stateOf(npc)
-	-- déjà allongé par un plongeon : il ne se redresse pas pour retomber
-	if anim and zombie_anim.stretched(anim) then st.fall = downed.FALL * 0.6 end
+	-- déjà allongé (plongeon, faux pas) : ni redressé, ni retourné. Tête devant lui, il regarde
+	-- désormais à l'opposé, et le corps couché garde la tête du même côté.
+	if flat then
+		st.fall = downed.FALL
+		if not flat.back and st.back and st.angle then
+			st.angle = (st.angle + 180) % 360
+			try(npc, 'setTargetViewAngleOverride', st.angle)
+			try(npc, 'setViewAngle', st.angle)
+		end
+	end
 	if not feign then st.total = st.left end
 	install(npc)
 	down[npc], npc.__dsDown = st, st
@@ -419,6 +578,7 @@ function downed.drop(npc, seconds, feign)
 	end
 	hits[npc], shaken[npc] = nil, nil
 	zombie_anim.release(npc) -- ni élan, ni bond, ni sonnerie
+	calm(npc)
 	npc.meleeQueue = false
 	try(npc, 'cancelMeleeAttack')
 	wrapDraw(npc)
@@ -474,17 +634,12 @@ local function held(npc, st)
 	return type(state) == 'table' and state.id == 'player_finishing_enemy_off' and state.target == npc
 end
 
---- Un corps assommé par le jeu (scripts/rising.lua) vient d'être achevé : le jeu ne joue
--- alors aucune animation, il reçoit le même sursaut et la même pose de cadavre.
+--- Un corps assommé par le jeu (scripts/rising.lua) vient d'être achevé sans passer par
+-- guardDeath : le jeu ne joue alors aucune animation, il reçoit le même sursaut et la même pose.
 function downed.corpse(npc)
 	if not (cfg() and cfg().enabled) or down[npc] or npc._isValid == false
 		or not zombie_anim.quadOf(npc.animVar or '', 'pose_dive_1') then return false end
-	local seed = downed.random()
-	local st = { hits = 0, seed = seed * 10, kind = seed < 0.5 and 1 or 2, fall = downed.FALL,
-		blow = 'melee', jolt = 0, left = 0, grace = 0 }
-	down[npc], npc.__dsDown = st, st
-	wrapDraw(npc)
-	try(npc, 'setUpdated', true)
+	rest(npc, { back = not npc.__dsMaim, at = npc.__dsMaim and PRONE or FALLEN, jolt = true })
 	return true
 end
 
@@ -527,7 +682,8 @@ end
 --- Recul de la première balle : l'attaque tombe et il est sonné un pas plus loin.
 local function stagger(npc)
 	local x, y = try(npc, 'getCenter')
-	if not x then return end
+	-- assis ou en train de se lever de son siège : le jeu tient sa place, et l'y ramènerait d'un coup
+	if not x or npc.bodyStatic then return end
 	zombie_anim.release(npc)
 	npc.meleeQueue = false
 	try(npc, 'cancelMeleeAttack')

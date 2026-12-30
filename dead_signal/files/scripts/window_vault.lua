@@ -372,11 +372,14 @@ local function finish(npc, v)
 	records[npc] = clock + config.window.cooldown
 end
 
---- Abandon, quelle qu'en soit la cause : jamais laissé dans le mur.
-local function abort(npc, v, reason)
+--- Abandon, quelle qu'en soit la cause : jamais laissé dans le mur. Il glisse jusqu'au bord le
+--- plus proche (scripts/pace.lua) ; `now` : il y est posé (scripts/downed.lua le fait glisser, ou
+--- le mode s'arrête).
+local function abort(npc, v, reason, now)
 	if v.phase == 'leap' then
-		if v.t < config.window.leap / 2 then place(npc, v.way.ax, v.way.ay)
-		else place(npc, v.way.bx, v.way.by) end
+		local way, early = v.way, v.t < config.window.leap / 2
+		local tx, ty = early and way.ax or way.bx, early and way.ay or way.by
+		if now or not require('scripts/pace').glide(npc, tx, ty) then place(npc, tx, ty) end
 	end
 	dlog('abandon (' .. reason .. ', ' .. v.phase .. ')')
 	finish(npc, v)
@@ -547,13 +550,13 @@ end
 --- Franchissement en cours de ce zombie (essais).
 --- Abandonne le saut en cours (le zombie s'effondre) : il est posé d'un côté de la fenêtre.
 function window_vault.release(npc)
-	if vaults[npc] then abort(npc, vaults[npc], 'à terre') end
+	if vaults[npc] then abort(npc, vaults[npc], 'à terre', true) end
 end
 
 function window_vault.stateOf(npc) return vaults[npc] end
 
 function window_vault.reset(keepFailed)
-	for npc, v in pairs(vaults) do pcall(abort, npc, v, 'arret') end
+	for npc, v in pairs(vaults) do pcall(abort, npc, v, 'arret', true) end
 	vaults = {}
 	records = setmetatable({}, { __mode = 'k' })
 	cache, clock, tickIn, cursor = nil, 0, 0, 0

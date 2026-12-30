@@ -53,6 +53,21 @@ T.test('superposé : recul progressif jusqu’à la distance, vitesse vers le jo
 	assert(not horde_ai.glueKeepApart(npc, 100, 100), 'à distance : plus rien ne bouge')
 end)
 
+T.test('le recul va à la même vitesse à 30, 60 ou 144 images/s, plus celle du joueur qui avance', function()
+	for _, fps in ipairs({ 30, 60, 144 }) do
+		local npc = makeNpc(103, 100)
+		local _, dx = horde_ai.glueKeepApart(npc, 100, 100, nil, 1 / fps)
+		T.assertNear(dx * fps, horde_ai.contactCfg.speed, 1)
+		npc = makeNpc(103, 100)
+		_, dx = horde_ai.glueKeepApart(npc, 100, 100, nil, 1 / fps, 100, 0)
+		T.assertNear(dx * fps, horde_ai.contactCfg.speed + 100, 1)
+	end
+	-- trop serrés, ils glissent de côté sans dépasser la leur
+	local a, b = makeNpc(131, 98), makeNpc(131, 102)
+	horde_ai.glueShoulder({ a, b }, 100, 100, nil, 1 / 60)
+	assert(math.abs(a.body.y - 98) <= horde_ai.contactCfg.slide / 60 + 0.01 and a.body.y < 98)
+end)
+
 T.test('centres confondus, mur derrière, position invalide', function()
 	local npc = makeNpc(100, 100)
 	assert(horde_ai.glueKeepApart(npc, 100, 100) and dist(npc, 100, 100) > 0)

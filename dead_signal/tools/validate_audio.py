@@ -2,7 +2,7 @@
 """Validation audio DEAD SIGNAL, sans modifier les assets.
 
 Pour chaque OGG : décodage FFmpeg complet et peak `astats` (échec si > 0 dBFS).
-Pour les quatre boucles : comparaison du saut dernier->premier échantillon au
+Pour les cinq boucles : comparaison du saut dernier->premier échantillon au
 p99,9 des sauts internes (heuristique de discontinuité, pas une écoute).
 Couverture : chaque chemin .ogg litteral de files/scripts/audio_director.lua
 (définitions registerAll + contenus de playlist) doit exister dans files/ —
@@ -30,9 +30,10 @@ PROJECT_DIR = pathlib.Path(__file__).resolve().parent.parent
 FILES_DIR = PROJECT_DIR / "files"
 AUDIO_DIRECTOR = FILES_DIR / "scripts" / "audio_director.lua"
 LOOP_FILES = (
-    "music/ds_ambience_calm.ogg",
-    "music/ds_ambience_combat.ogg",
     "music/ds_ambience_tank.ogg",
+    "music/ds_music_night.ogg",
+    "music/ds_music_hunt.ogg",
+    "music/ds_music_menu.ogg",
     "sounds/ambience/ds_wind_loop.ogg",
 )
 PEAK_RE = re.compile(r"Peak level dB:\s*(-?[0-9.]+)")

@@ -25,8 +25,7 @@
 --   4. des caisses de munitions REELLES (objects.create('ammo_pickup'),
 --      sequence canonique player_controller.lua:12305) sont placees loin
 --      du joueur — les approcher declenche une embuscade ;
---   5. une lame est donnee immediatement (fallback katana documente :
---      throwing_knife, seul « blade » du jeu).
+--   5. avec le modificateur Katana, une lame en plus (controller:giveBlade).
 --
 -- Separation logique pure / colle API : les fonctions plan*? / stepSpawn /
 -- stepScan / pickCategory / candidatePoint / ambushSize / shouldConvert /

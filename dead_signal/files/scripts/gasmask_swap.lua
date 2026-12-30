@@ -1,6 +1,6 @@
 -- DEAD SIGNAL — le geste du changement de masque, vu de l'intérieur (mode zombie).
 --
--- Un masque ramassé remplace l'autre d'un coup : protection, air et filtre sont ceux du neuf dès
+-- Un masque pris (touche d'interaction) remplace l'autre d'un coup : protection, air et filtre sont ceux du neuf dès
 -- la première image, et le geste ne fait que le montrer. Rien n'est donc perdu s'il est coupé.
 --   0,00 s  la visière portée se décolle : le bord du masque entre dans l'image, par le bas ;
 --   0,36 s  elle est sortie par le haut : visage nu, l'image est celle du jeu ;
@@ -20,7 +20,7 @@
 -- API du jeu (désassemblage d'Intravenous 2) :
 --   actor:playTakeAnimation (actor.lua:1247) : le bras se tend puis la main revient au visage ; le
 --     jeu l'emploie pour tout objet pris. Elle bloque aussi l'arme 0,4 s : on lance donc la même
---     animation, takeItemAnimation, sans ce blocage (le masque se ramasse sans qu'on le demande) ;
+--     animation, takeItemAnimation, sans ce blocage (on change souvent de masque en plein combat) ;
 --   avatar:setAnimation(nom, vitesse, type) : vitesse 1 = une seconde ; finie, elle rend la visée ;
 --   weapon:getBusyForReload() : recharge, rangement ou blocage ; weapon:isFiring() ;
 --   'equip_kevlar' (game/sounds/armor.lua) : le bruit du jeu quand on enfile un gilet.
@@ -196,11 +196,6 @@ function swap.update(dt, frozen)
 	if before < swap.DON and state.t >= swap.DON and sound and sound.play then
 		pcall(sound.play, sound, 'equip_kevlar', nil, nil, nil, 0.5)
 	end
-	if state.t >= swap.OFF and not state.bared then -- les traces de mains partent avec le verre
-		state.bared = true
-		local seen = state.signs
-		if seen then seen.marks = {} end
-	end
 	if state.t >= swap.DONE then swap.stop() end
 end
 
@@ -217,7 +212,6 @@ end
 function swap.model(m)
 	if not state then return m end
 	local t = state.t
-	state.signs = m.signs
 	m.swapping = true
 	if t < swap.ON then
 		m.integrity, m.exposure, m.air = state.integrity, state.exposure, state.air

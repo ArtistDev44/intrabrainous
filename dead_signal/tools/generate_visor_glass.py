@@ -8,9 +8,13 @@ Images livrées dans files/textures/visor/, lues par scripts/gasmask_view.lua, p
 (1 à VARIANTES) et chaque palier d'usure (1 à PALIERS, le dernier : masque détruit) :
   ds_glass_R_P.png  réfraction : r, v = décalage de l'image (128 : aucun ; 127 pas = DECALAGE px
                     en 1080p), b = clarté (127 pas = CLARTE), a = 0 là où le verre manque ;
-  ds_crack_R_P.png  dessin posé dessus : fissures biseautées, verre broyé, tranche des brèches.
+  ds_crack_R_P.png  dessin posé dessus : fissures biseautées, verre broyé, tranche des brèches ;
+  ds_hold_R_P.png   où le verre porte encore le sang (alpha 255), une case = 3 px en 1080p comme lui
+                    (scripts/visor_blood.lua) : ni les brèches, ni les petites plaques décrochées,
+                    si claires ou si sombres qu'elles se lisent comme des morceaux absents.
 
-Usage : generate_visor_glass.py [--sortie DOSSIER] [--reseau R]     (Python, numpy, PIL)
+Usage : generate_visor_glass.py [--sortie DOSSIER] [--reseau R] [--porte]     (Python, numpy, PIL)
+--porte : les ds_hold seuls.
 """
 import argparse
 import math
@@ -27,6 +31,9 @@ GW, GH = 960, 540         # grain de la réfraction
 DECALAGE, CLARTE = 18, 0.7  # comme view.GLASS_PX et SHADER_GLSL
 CENTRE_LIBRE = 0.42       # rayon de visière où aucun morceau ne tombe
 BEANT = 0.4               # part du verre tombée, au plus, masque détruit
+SW, SH = 640, 360         # cases du sang
+# une plaque « absente » : écart de clarté moyen, au moins, et part du verre, au plus
+ABSENTES = ((.15, .06), (.07, .02))
 CX, CY = W / 2, H / 2
 LUMIERE = np.array([-0.55, -0.83])  # d'en haut à gauche
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
@@ -235,7 +242,7 @@ def gris(v, r=.92, g=1., b=.98):
 
 
 def plaques(segs, usure, chocs, chute, dents, avant):
-    """Découpe le verre et choisit ce qui tombe. @return décalage, clarté, manque"""
+    """Découpe le verre et choisit ce qui tombe. @return décalage, clarté, manque, porte (ce qui tient)"""
     trait = Image.new('L', (W, H))
     d = ImageDraw.Draw(trait)
     for g in segs:
@@ -285,7 +292,11 @@ def plaques(segs, usure, chocs, chute, dents, avant):
     loin = lisse(.2, .62, RAYON)
     dx, dy = dx * (.4 + .6 * loin), dy * (.4 + .6 * loin)
     clair = np.where(clair < 0, clair * (.25 + .75 * loin), clair * (.6 + .4 * loin))
-    return dx, dy, clair, manque
+    nu = manque.copy()
+    ecart = np.bincount(plat, np.abs(clair).ravel(), n + 1) / aire
+    for seuil, part in ABSENTES:
+        nu |= ((ecart > seuil) & (aire < part * W * H))[lab]
+    return dx, dy, clair, manque, ~nu
 
 
 def rubans(img, dx, dy, segs):
@@ -415,18 +426,18 @@ def tranche(img, dx, dy, manque, segs):
 
 
 def rend(net, usure, chocs, chute, dents, avant):
-    """Un palier d'usure. @return dx, dy (px en 1080p), clarté, verre absent, [rvb, alpha], manque"""
+    """Un palier d'usure. @return dx, dy (px en 1080p), clarté, verre absent, [rvb, alpha], manque, porte"""
     vus = [g for g in net.seg if g[6] <= usure]
     ouvert = [.5 + .5 * min(1, (usure - g[6]) / .35) for g in vus]  # jeune et fine, puis elle s'ouvre
     segs = [(*g[:4], g[4] * o, g[5] * o, *g[6:]) for g, o in zip(vus, ouvert)]
-    dx, dy, clair, manque = plaques(segs, usure, chocs, chute, dents, avant)
+    dx, dy, clair, manque, porte = plaques(segs, usure, chocs, chute, dents, avant)
     img = [np.zeros((H, W, 3), np.float32), np.zeros((H, W), np.float32)]
     rubans(img, dx, dy, segs)
     coquilles(img, dx, dy, segs, ouvert)
     broyat(img, dx, dy, usure, chocs)
     clair[manque] = 0
     absent = tranche(img, dx, dy, manque, segs) if manque.any() else manque.astype(np.float32)
-    return dx, dy, clair, absent, img, manque
+    return dx, dy, clair, absent, img, manque, porte
 
 
 # --- Les trois réseaux ----------------------------------------------------------------------
@@ -503,12 +514,20 @@ def image_dessin(rvb, a):
     return Image.fromarray(np.dstack([couleur, a.astype(np.uint8)]), 'RGBA')
 
 
+def image_porte(porte):
+    a = np.asarray(Image.fromarray(porte.astype(np.uint8) * 255).resize((SW, SH), Image.BOX)) > 127
+    return Image.fromarray(np.dstack([np.zeros_like(a, np.uint8), a.astype(np.uint8) * 255]), 'LA')
+
+
 def genere(tache):
-    numero, sortie = tache
+    numero, sortie, seul = tache
     net, chocs, chute, dents = reseau(numero)
     avant = np.zeros((H, W), bool)
     for palier in range(1, PALIERS + 1):
-        dx, dy, clair, absent, img, avant = rend(net, palier / PALIERS, chocs, chute, dents, avant)
+        dx, dy, clair, absent, img, avant, porte = rend(net, palier / PALIERS, chocs, chute, dents, avant)
+        image_porte(porte).save(sortie / f'ds_hold_{numero}_{palier}.png', optimize=True)
+        if seul:
+            continue
         image_verre(dx, dy, clair, absent).save(sortie / f'ds_glass_{numero}_{palier}.png', optimize=True)
         image_dessin(*img).save(sortie / f'ds_crack_{numero}_{palier}.png', optimize=True)
         print(f'réseau {numero}, palier {palier} : {100 * avant.mean():.1f} % de verre tombé', flush=True)
@@ -518,11 +537,12 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--sortie', type=Path, default=SORTIE)
     p.add_argument('--reseau', type=int, choices=range(1, VARIANTES + 1))
+    p.add_argument('--porte', action='store_true')
     o = p.parse_args()
     o.sortie.mkdir(parents=True, exist_ok=True)
     numeros = [o.reseau] if o.reseau else range(1, VARIANTES + 1)
     with multiprocessing.Pool(len(numeros)) as pool:
-        pool.map(genere, [(n, o.sortie) for n in numeros])
+        pool.map(genere, [(n, o.sortie, o.porte) for n in numeros])
 
 
 if __name__ == '__main__':

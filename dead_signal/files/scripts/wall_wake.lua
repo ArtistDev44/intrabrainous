@@ -547,20 +547,32 @@ end
 --- Un coup sur lui avant qu'il soit debout le dresse avant d'être appliqué.
 local function guard(owner, w)
 	local npc = w.z.actor
+	require('scripts/downed').guardDeath(npc)
 	for _, name in ipairs({ 'takeDamage', 'die', 'knockUnconscious' }) do
 		local original = npc[name]
 		if type(original) == 'function' then
 			npc[name] = function(self, ...)
+				-- tué net alors qu'il gît sous le mur : il meurt étendu, sans se redresser ni pivoter
+				local before, shown = self.__dsLaid, self.__dsWallPose
+				if shown == wall_wake.FALLING or shown == wall_wake.RISING[1] then self.__dsLaid = shown end
 				if state and state.wake == w then
 					local ok, err = pcall(stand, owner, w)
 					if not ok then unveil(self) dlog('sortie : ' .. tostring(err)) end
 				elseif self.__dsWallPose then
 					pose(self, nil)
 				end
-				return original(self, ...)
+				local a, b = original(self, ...)
+				self.__dsLaid = before
+				return a, b
 			end
 		end
 	end
+end
+
+--- Ce qu'il porte tant qu'il sort du mur : son dessin à lui, et la garde contre les coups.
+function wall_wake.dress(owner, w)
+	veil(w.z.actor)
+	guard(owner, w)
 end
 
 --- Où poser ses pieds : devant le pan de mur, sur une case praticable.
@@ -702,8 +714,7 @@ function wall_wake.begin(owner, spot)
 		w.shadow = true
 		try(npc, 'setCanCastShadow', false)
 	end
-	veil(npc)
-	guard(owner, w)
+	wall_wake.dress(owner, w)
 	state.wake = w
 	state.used[spotKey(item)] = true
 	sound('ds_creak_1')

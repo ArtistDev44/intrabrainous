@@ -223,6 +223,38 @@ T.test('annonces : plaie contaminée, contamination élevée, puis aucun remède
 	T.assertFalse(env.view.exposed == true)
 end)
 
+T.test('armure : la griffure contamine moins, le crachat autant', function()
+	local env = newSession({ growth = 0 })
+	env.session:onScratch('normal', 0.55)
+	T.assertNear(env.session.model.exposure, config.infection.scratch * 0.55, 1e-9)
+	env.run(3)
+	env.session:onScratch('tank', 0.5)
+	T.assertNear(env.session.model.exposure, config.infection.scratch * 0.55 + config.infection.scratchTank * 0.5, 1e-9)
+	env = newSession({ growth = 0 })
+	env.session:onAcid()
+	T.assertEqual(env.session.model.exposure, config.infection.acid)
+end)
+
+T.test('griffure d un zombie du mod : le contrôleur transmet ce que l armure laisse passer', function()
+	local zombie, onHit, got = {}, nil, nil
+	local player = { onHitMelee = function() end,
+		getArmor = function() return { id = 'kevlar', health = 450, durability = 450 } end }
+	local saved = { getPlayerActor, horde_ai.glueWrapPlayerMeleeHit, controller.zombies, controller.infection, controller.horde }
+	_G.getPlayerActor = function() return player end
+	horde_ai.glueWrapPlayerMeleeHit = function(_, fn) onHit = fn end
+	controller.zombies = { { actor = zombie, category = 'normal' } }
+	controller.infection = { onScratch = function(_, category, passed) got = { category, passed } end }
+	local ok, err = pcall(function()
+		controller:ensureHorde()
+		onHit(zombie)
+	end)
+	_G.getPlayerActor, horde_ai.glueWrapPlayerMeleeHit = saved[1], saved[2]
+	controller.zombies, controller.infection, controller.horde = saved[3], saved[4], saved[5]
+	T.assertTrue(ok, tostring(err))
+	T.assertEqual(got[1], 'normal')
+	T.assertNear(got[2], 1 - config.armorGuard.kinds.kevlar.new, 1e-9)
+end)
+
 -- --- Effets sur le joueur ----------------------------------------------------
 
 T.test('gémissement : son du mod et petit bruit, à intervalle régulier', function()

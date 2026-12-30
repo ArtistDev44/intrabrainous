@@ -24,6 +24,9 @@ dead_signal.r2_mod=0-9:0.4; 30+:7.9
 dead_signal.r2_perf1=maj jeu 1.0 ; mod 2.0
 dead_signal.r2_mem=type:images; debut:120; fin:130; max:150
 dead_signal.r2_e01=2x ERREUR update: x.lua:12: nil
+dead_signal.r2_sauts=total:2
+dead_signal.r2_s01=saut 36 px en 3 images; normal; etat:alert; action:sonne>contact; a:41 s; image:9 ms
+dead_signal.r2_s02=apparu 0 px en 1 images; sprinter; etat:alert; action:naissance; a:60 s; image:9 ms
 dead_signal.r2_b01=probleme | Tank seul | vague 4, 12 zombies
 dead_signal.r1_info=partie:11; carte:quarantine; duree:59; fin:en cours
 dead_signal.r3_info=n'importe quoi
@@ -57,9 +60,11 @@ class TestRapport(unittest.TestCase):
                      'dont 7.9 ms par image dans le mod', 'sonde : maj jeu 1.0 ; mod 2.0',
                      'mémoire des images : 120 Mo au début, 130 à la fin, 150 au plus',
                      '2x ERREUR update: x.lua:12: nil', 'PROBLÈME  Tank seul (vague 4, 12 zombies)',
-                     'Partie 11 — carte quarantine', 'le jeu s\'est arrêté net', 'fautes du mod : aucune'):
+                     'Partie 11 — carte quarantine', 'le jeu s\'est arrêté net', 'fautes du mod : aucune',
+                     'infectés déplacés d\'un coup à l\'écran : 2\n    saut 36 px en 3 images; normal'):
             self.assertIn(text, out)
         self.assertLess(out.index('Partie 11'), out.index('Partie 12'))
+        self.assertEqual(out.count('infectés déplacés'), 1, 'ancienne version : rien n\'est dit')
         self.assertEqual(out.count('Partie '), 2, 'les parties abîmées sont ignorées')
         self.assertEqual(settings.read_text(encoding='utf-8'), SETTINGS, 'lecture seule')
         self.assertNotIn('Partie 11', self.run_tool('-n', '1')[1])

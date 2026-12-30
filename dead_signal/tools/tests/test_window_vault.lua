@@ -227,4 +227,34 @@ T.test('abattu en plein saut, ou mode arrêté : jamais laissé dans le mur', fu
 	end
 end)
 
+T.test('interrompu en plein saut : il glisse jusqu\'au bord, sans y être posé d\'un coup', function()
+	local pace = require('scripts/pace')
+	local anim = package.loaded['scripts/zombie_anim']
+	anim.stateOf, anim.shift = function() end, function() end
+	for _, how in ipairs({ 'aveuglé', 'mort' }) do
+		local owner, npc = scene()
+		_G.getPlayerActor = function() return nil end
+		for _ = 1, 400 do
+			run(owner, 0.05, npc)
+			local v = vault.stateOf(npc)
+			if v and v.phase == 'leap' and v.t > 0.15 then break end
+		end
+		T.assertEqual(vault.stateOf(npc).phase, 'leap')
+		owner.mode = 'global'
+		pace.update(owner, 0.01)
+		if how == 'mort' then npc.dead = true else npc.id = 'goon_flashbanged' end
+		local worst = 0
+		for _ = 1, 40 do
+			local x, y = npc.x, npc.y
+			vault.update(owner, 0.01, PX, PY)
+			pace.update(owner, 0.01)
+			worst = math.max(worst, math.sqrt((npc.x - x) ^ 2 + (npc.y - y) ^ 2))
+		end
+		T.assertTrue(worst > 0 and worst < 4, how .. ' : ' .. worst .. ' px en une image')
+		T.assertTrue(math.floor(npc.x / T16) + 1 ~= 20, how .. ' : hors du mur')
+		pace.reset()
+	end
+	_G.getPlayerActor = nil
+end)
+
 T.run()

@@ -29,6 +29,7 @@ local zombie_anim = require('scripts/zombie_anim')
 local settings = require('scripts/settings')
 local pace = require('scripts/pace')
 local pixel_ring = require('scripts/pixel_ring')
+local armor_guard = require('scripts/armor_guard')
 
 local bite = {}
 
@@ -100,6 +101,7 @@ local function free(owner, player)
 end
 
 bite.free = free -- aussi pour scripts/shove.lua
+bite.BACK = 0.3 -- s : le recul de celui qui lâche prise
 
 local function playSound(name, actor)
 	safely('son', function() require('scripts/audio_director').playAt(name, actor) end)
@@ -335,10 +337,20 @@ function bite.release(reason)
 			-- « ds_external_gargle » n'existait ni dans audio_director ni sur disque :
 			-- le son ne jouait pas. On prend la voix de la catégorie, comme plus bas.
 			playSound(s.z.category == 'sprinter' and 'ds_external_snarl_sprinter' or 'ds_external_growl_normal', npc)
-		elseif reason == 'echec' then
-			zombie_anim.stun(npc, cfg.pause, x, y)
 		else
-			zombie_anim.stun(npc, nil)
+			-- il lâche prise : collé au dos du joueur, il recule en glissant jusqu'à sa distance
+			local pause = reason == 'echec' and cfg.pause or 0
+			local px, py = try(s.player, 'getCenter')
+			local stop = horde_ai.stopDistance(npc.meleeRange,
+				type(npc.avatar) == 'table' and npc.avatar.__dsRenderScale or 1, npc.hitboxW)
+			local gone = false
+			if x and px and (x - px) ^ 2 + (y - py) ^ 2 < stop * stop then
+				local a = s.phase == 'grab' and viewAngle(s.player) + pi or atan2(y - py, x - px)
+				local tx, ty = px + cos(a) * stop, py + sin(a) * stop
+				gone = zombie_anim.clearLine(px, py, tx, ty)
+					and pace.slide(npc, tx, ty, max(0, pause - bite.BACK), bite.BACK)
+			end
+			if not gone then zombie_anim.stun(npc, pause > 0 and pause or nil, x, y) end
 		end
 	end)
 end
@@ -348,7 +360,8 @@ end
 local function hurt(s, amount)
 	local health = try(s.player, 'getHealth')
 	if type(health) ~= 'number' then return end
-	local taken = min(amount * (config.zombieDamageFactor or 1), health - cfg.floor) -- elle ne tue jamais
+	local passed = armor_guard.bite(s.player, amount * (config.zombieDamageFactor or 1))
+	local taken = min(passed, health - cfg.floor) -- elle ne tue jamais
 	if taken <= 0 then return end
 	safely('dégâts', function() s.player:changeHealth(-taken) end)
 	s.drops = 0.35
@@ -356,9 +369,10 @@ local function hurt(s, amount)
 end
 
 local function fail(s)
+	local passed = armor_guard.factor(s.player) -- avant ce coup, qui peut briser l'armure
 	hurt(s, cfg.fail)
 	if cfg.infectOnFail and owned and owned.infection then
-		safely('infection', function() owned.infection:onScratch(s.z.category) end)
+		safely('infection', function() owned.infection:onScratch(s.z.category, passed) end)
 	end
 	bite.release('echec')
 end

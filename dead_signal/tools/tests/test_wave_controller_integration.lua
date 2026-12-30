@@ -325,13 +325,12 @@ T.test('update réel : cache de cellule et unblock cancel/target nil/dest sans s
 		'cancel -> target nil -> destination canonique dans la même frame')
 	T.assertEqual(destCalls[2].frame, cancelFrames[1])
 
-	-- Mode zombie : le tir est entendu dans la zone (2500 px) — la réception
-	-- vanilla onHearSound s'exécute, mais le mock ne pose pas de destination :
-	-- le pilote de chasse continue d'imposer celle du joueur. À cellule
-	-- identique la frame suivante n'écrit pas ; un franchissement est immédiat.
+	-- Il court déjà vers le joueur : le tir ne passe pas par la réception du jeu, qui
+	-- l'enverrait là d'où le coup est parti. À cellule identique la frame suivante
+	-- n'écrit pas ; un franchissement est immédiat.
 	local beforeShot = #destCalls
 	npc:onHearSound(999, 999, 900, 4, player, 0)
-	T.assertEqual(vanillaHearCalls, 1, 'mode zombie : tir entendu dans la zone (2500 px)')
+	T.assertEqual(vanillaHearCalls, 0, 'le tir ne le détourne pas du joueur')
 	T.assertEqual(#destCalls, beforeShot, 'le tir ne remplace pas la destination')
 	controller:update(0.01)
 	T.assertEqual(#destCalls, beforeShot, 'même cellule après le tir : cache conservé')

@@ -486,6 +486,15 @@ function audio_director.registerAll()
 		'music/ds_ambience_tank.ogg', config.audio.tankLayerVolume,
 		(sound and sound.VOLUME_TYPES and sound.VOLUME_TYPES.MUSIC) or nil))
 
+	-- les deux musiques du mode zombie (scripts/zombie_music.lua), lues en flux
+	local function musicDef(name, file, volume)
+		local def = loopDef(name, file, volume, (sound and sound.VOLUME_TYPES and sound.VOLUME_TYPES.MUSIC) or nil)
+		def.soundType = 'stream'
+		return def
+	end
+	registerSound('ds_music_night', musicDef('ds_music_night', 'music/ds_music_night.ogg', config.music.night.volume))
+	registerSound('ds_music_hunt', musicDef('ds_music_hunt', 'music/ds_music_hunt.ogg', config.music.hunt.volume))
+
 	-- le morceau des égouts (scripts/sewer_story.lua) : une musique de combat du jeu, lue en flux chez
 	-- le joueur (rien n'est copié dans le mod), sur le volume de la musique. Absente : rien.
 	if audio_director.gameFileExists(audio_director.SEWER_LOOP) then
@@ -509,10 +518,9 @@ function audio_director.registerAll()
 		.. (drained and '' or (' ; drain echoue : ' .. tostring(drainErr))))
 end
 
---- Enregistre la playlist musicale du mod.
--- CALM/SUSPICION -> boucle calme (preparation/intermission) ;
--- ALERT/ALERT_SUSTAIN/COMBAT -> boucle combat (vagues, zombies alertes).
--- Les transitions sont gerees par le systeme de playlist du jeu.
+--- Enregistre les listes de lecture du mod.
+-- ds_ambience, celle des parties, est muette : la musique vient des deux boucles de
+-- scripts/zombie_music.lua, dont le fondu ne dépend pas de l'état d'alerte du jeu.
 --
 -- N'UTILISER PAS modDir avec le chemin absolu S:/... capture au boot :
 -- music_playlist.getTrackByPath ferait love.filesystem.setCurrentDirectory
@@ -525,12 +533,14 @@ function audio_director.registerPlaylist()
 	-- Les egouts d'ANTIDOTE (scripts/sewer_story.lua), quel que soit l'etat d'alerte : ds_silence fait
 	-- taire la musique sous la boucle ds_sewers_music ; ds_sewers la remplace si la boucle ne part pas.
 	-- Morceau du jeu absent : ds_sewers n'est pas enregistrée et la musique en cours continue.
-	local lists = { ds_silence = assetPath('music/ds_silence.ogg') }
+	local silence = assetPath('music/ds_silence.ogg')
+	local lists, all = { { 'ds_silence', silence }, { 'ds_ambience', silence } }, true
 	if audio_director.gameFileExists(audio_director.SEWER_TRACK) then
-		lists.ds_sewers = audio_director.SEWER_TRACK
+		lists[3] = { 'ds_sewers', audio_director.SEWER_TRACK }
 	end
-	for name, track in pairs(lists) do
-		local sewers, sewerErr = pcall(function()
+	for _, list in ipairs(lists) do
+		local name, track = list[1], list[2]
+		local ok, err = pcall(function()
 			local PT = musicPlayback.PLAYLIST_TYPE
 			musicPlayback:registerPlaylist({
 				name = name, startVolume = 1, snapVolume = 1, volume = 1,
@@ -538,35 +548,12 @@ function audio_director.registerPlaylist()
 					[PT.ALERT_SUSTAIN] = { track }, [PT.COMBAT] = { track } },
 			})
 		end)
-		if not sewers then dlog('echec playlist ' .. name .. ' : ' .. tostring(sewerErr)) end
-	end
-	local ok, err = pcall(function()
-		if not (musicPlayback and musicPlayback.registerPlaylist) then
-			error('musicPlayback.registerPlaylist absent')
+		if not ok then
+			all = false
+			dlog('echec playlist ' .. name .. ' : ' .. tostring(err))
 		end
-		local PT = musicPlayback.PLAYLIST_TYPE
-		local calm = assetPath('music/ds_ambience_calm.ogg')
-		local combat = assetPath('music/ds_ambience_combat.ogg')
-		musicPlayback:registerPlaylist({
-			name = 'ds_ambience',
-			startVolume = 0.8,
-			snapVolume = 0.8,
-			volume = 0.8,
-			contents = {
-				[PT.CALM] = { calm },
-				[PT.SUSPICION] = { calm },
-				[PT.ALERT] = { combat },
-				[PT.ALERT_SUSTAIN] = { combat },
-				[PT.COMBAT] = { combat },
-			},
-		})
-	end)
-	if ok then
-		dlog('playlist ds_ambience enregistree (chemins relatifs racine jeu)')
-	else
-		dlog('echec playlist : ' .. tostring(err))
 	end
-	return ok
+	return all
 end
 
 --- Tire au sort une variante reellement chargee pour une voix de categorie.

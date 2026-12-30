@@ -1,4 +1,4 @@
--- Katana du mod « Katana » en troisième arme (scripts/blade.lua). Le faux joueur reprend
+-- Katana du mod « Katana » en arme de plus (scripts/blade.lua). Le faux joueur reprend
 -- les cases du moteur (player_controller.lua : setPlayerObject, addWeapon, removeWeapon,
 -- grabKeyTypeSlot), constatées au désassemblage.
 package.path = package.path .. ';../../files/?.lua;./?.lua'
@@ -127,6 +127,31 @@ T.test('armes retirées puis rendues : le katana revient sur la même touche', f
 	give(p, 'medkit')
 	blade.ensure(p)
 	T.assertEqual(keys(p), 'katana=3 medkit=4')
+end)
+
+T.test('modificateur éteint : rien de donné, un katana choisi au menu reste l\'arme principale', function()
+	install(true)
+	local p = newPlayer()
+	give(p, 'p320')
+	blade.untangle(p)
+	T.assertEqual(keys(p), 'p320=2')
+	give(p, 'katana')
+	blade.untangle(p)
+	T.assertEqual(keys(p), 'katana=1 p320=2', 'laissé comme son mod l\'a prévu')
+end)
+
+T.test('modificateur éteint, katana et fusil ensemble : aucun des deux sans touche', function()
+	install(true)
+	local p = newPlayer()
+	give(p, 'katana') -- partie commencée quand il était donné d'office
+	local shotgun = give(p, 'remington_870')
+	T.assertEqual(shotgun.key, math.huge)
+	blade.untangle(p)
+	T.assertEqual(keys(p), 'remington_870=1 katana=3')
+	blade.untangle(p)
+	T.assertEqual(#p.weapons, 2)
+	install(false) -- mod du katana retiré depuis
+	blade.untangle(newPlayer())
 end)
 
 T.test('erreur du jeu : pas de plantage', function()

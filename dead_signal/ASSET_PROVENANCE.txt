@@ -5,9 +5,10 @@
 ORIGINAL 3b94244ee955729905b714dd41074886bd3b6658af7f2df00906274f8271cc05 files/maps/antidote.gdsmap | tools/map_antidote/carte_antidote.py
 ORIGINAL d1e075556824563542930a5f0efc0ad33fbcd3b31dde11b6f782dfa6263dd319 files/maps/quarantine.gdsmap | tools/map_antidote/carte_quarantaine.py, carte construite de zéro
 ORIGINAL 7af45253b62658df090a1562cbf3fb13d3c28ee93557192310ecb67744524f09 files/metadata | fiche du mod, écrite à la main
-ORIGINAL 1e1902ad7a5e22549be2e7ea46ddf26aa36a0ebd3e0d689d6b910d57302d7b89 files/music/ds_ambience_calm.ogg | tools/generate_audio.py
-ORIGINAL 9e9440b622331349b18e174db7db74de0a24ff14f925a537776783dc74cf4ea0 files/music/ds_ambience_combat.ogg | tools/generate_audio.py
 ORIGINAL 189ed3b6bc8977a88635de1c03cb99bbbe8dd69c58c7eede55fdf49e09d500b1 files/music/ds_ambience_tank.ogg | tools/generate_audio.py
+CC_BY aaf07c71035dca53993c93e651354f2d334cf6959941ff53ec26d39124608176 files/music/ds_music_hunt.ogg | Iwan Gabovitch, Dark Ambience Loop, CC-BY 3.0, auteur à citer, https://opengameart.org/content/dark-ambience-loop ; tools/prepare_music.py
+CC0 1404cc2e1b302d86301e230d30902f5bbd7e8b3d33a79d11f7bfb22b16290e17 files/music/ds_music_menu.ogg | Joth, Infestation in the Control Room, https://opengameart.org/content/ambience-pack-1-sci-fi-horror ; tools/prepare_music.py
+CC0 ed7dba0870257477bd6ab3bf8f325372a0745dc50cc06f5eeb9739739e4d9093 files/music/ds_music_night.ogg | Juhani Junkala, Post Apocalyptic Wastelands, https://opengameart.org/node/79273 ; tools/prepare_music.py
 ORIGINAL 3db04925a2b804f17eabb9ccd72ebfa4d0b79d9a0f7e485550f40d8f2fe2b964 files/music/ds_silence.ogg | une seconde de silence (ffmpeg anullsrc)
 ORIGINAL 3612331948a4311d4f827cc32a82c693627339907cc4add37be4a36f203adcb2 files/sounds/ambience/ds_amb_branche.ogg | tools/generate_ambiance_audio.py, synthèse
 ORIGINAL 72e9e3035a673600f897bedbb02d341aa0bacf48f256878deb6d8d16aedc81d3 files/sounds/ambience/ds_amb_carillon.ogg | tools/generate_ambiance_audio.py, synthèse
@@ -250,6 +251,36 @@ ORIGINAL 82808f7b8465577f53ba57f8c66c782d92e2f521927de44f830b8dad20e2fe61 files/
 ORIGINAL 19eca382968abd63437a5504777cbba7ed0f785288e75d8ef235234ed789a2bc files/textures/visor/ds_glass_3_7.png | tools/generate_visor_glass.py, dessin calculé
 ORIGINAL 295c312d72f422377acdc94519be89597588732efed08ef5501442597bf0c6e6 files/textures/visor/ds_glass_3_8.png | tools/generate_visor_glass.py, dessin calculé
 ORIGINAL 4e498d64d371801c12b24da41ec402daf3df07d027124ed1b2045b3038acd9ce files/textures/visor/ds_glass_3_9.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 91e92df2a758578d25612652eb5451a84a7d268ab4d831bedb5aa36ba0145cd9 files/textures/visor/ds_hold_1_1.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 46307f7935f7224cafd6249f266cf1c95f3bfa9572db136519800bc92632e834 files/textures/visor/ds_hold_1_10.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 6e08491ead487a0798e9e537c15f8a6c994cc5b1d5fd0556c09f6ed0d5550bb8 files/textures/visor/ds_hold_1_2.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 9f1b9acd75cea2ae667b2f734c08eaaed04113b95912ba2c65109fad9ba13a3e files/textures/visor/ds_hold_1_3.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 3f2179c27a6527fd733bc1e72d38ba53da1fa510c3d8bcfa2f8db2af65625854 files/textures/visor/ds_hold_1_4.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 434cf9632a46408924458530d301c4ce2127a2325271d73c17dd02fc21bbbca8 files/textures/visor/ds_hold_1_5.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL b720465cc603c34589e87317d4048d719847062242797eba1424a9e373065f9f files/textures/visor/ds_hold_1_6.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 5012ccea10cfbd98c80fc4971c8f1a519f8c3f0116b0cffcd247e28dad7d8dfe files/textures/visor/ds_hold_1_7.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 31112c0aeba7114b27dfbbd569a028d309110edf626db4410d800e29b7be64b5 files/textures/visor/ds_hold_1_8.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 5ab7e35c918342b72e53be7c88d78648bd6f2d26f2e971ab489af6127dc760a5 files/textures/visor/ds_hold_1_9.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL f621e77ea39002157072d74afdd7d4399f231376ff8d66f1fc54fd2fcdbefa71 files/textures/visor/ds_hold_2_1.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL c0c15a271df16ef8754e64d07db4e230e83cd80be283fe95c26874948bf6978a files/textures/visor/ds_hold_2_10.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 5c1da198b6daa950e44b097159dd00386f540a081ab89afd45f7843a1a3e249d files/textures/visor/ds_hold_2_2.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 1760307803d785b3b9cbd1503cbae780afd9eb52f7f84a48b40a6f5ae8ac97c5 files/textures/visor/ds_hold_2_3.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 1161c9450ac4e177acf6d1f5b6997e6aa0c6028253ea168805f3fba4fb246dad files/textures/visor/ds_hold_2_4.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 218f3eb11994568457ed72e34299446648c7b522ad4f9a8a497d96ef45435c87 files/textures/visor/ds_hold_2_5.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 6657f7b0a59ada28879a59e2ad96d50f9c91f167b958aeb649236db6f7537b10 files/textures/visor/ds_hold_2_6.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 30edf638d452ab4d7fe75427ac1583c8d79e1e60787687dde6daaa3cc756fd99 files/textures/visor/ds_hold_2_7.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 68a19eafe9821f67bc7b0ba9364a41e08c2ef1190d2147b2d77c1c420dd8af41 files/textures/visor/ds_hold_2_8.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL fbd04981ce01b3eec19f797747d452a714fbe8ee1759af6bc294fed1f44c7f30 files/textures/visor/ds_hold_2_9.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 7732d4749daa7f87900d09091f4f8c6edec946cceb3a122a38e0834a07308ce6 files/textures/visor/ds_hold_3_1.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL c2f53a3d0613ce127827e1bf96e67a27f465e13ec433a1f78a446f9586621cd6 files/textures/visor/ds_hold_3_10.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 36e0e034675bf347f9146d844dd7ffc64ce7ebf1ca18900c574397722bcd3be8 files/textures/visor/ds_hold_3_2.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL b347dcccff6176ba193fc8105c3d103415e7fc7f2a4aa21feae93e5e8a92446f files/textures/visor/ds_hold_3_3.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 027106c69f041f4d94a2da77923c0d43c780ce383cbd31bce719a8836a27285f files/textures/visor/ds_hold_3_4.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 0e0ccff510c90d5c4b4b76733e8f71c742b8629a60caf2ee5e876bd8193af72f files/textures/visor/ds_hold_3_5.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 06b5852f12b48da4e5ca540e66e615ed860ecc005c78b965ef15e388060bc5df files/textures/visor/ds_hold_3_6.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL eb29d43ee30864f5cd26cbb4989937c6d49aa994b974a66638103c88b3bfa053 files/textures/visor/ds_hold_3_7.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 4ee7fc9259688cba10fc89314f324028da3f286cb39063d6f7b2e1c2266fd263 files/textures/visor/ds_hold_3_8.png | tools/generate_visor_glass.py, dessin calculé
+ORIGINAL 4ee7fc9259688cba10fc89314f324028da3f286cb39063d6f7b2e1c2266fd263 files/textures/visor/ds_hold_3_9.png | tools/generate_visor_glass.py, dessin calculé
 ORIGINAL 52a72524708ced5f7a1bf6657674037ac6abd275e17f668dd37cb486ac111932 files/textures/weapons/ds_crossbow.png | tools/generate_crossbow.py, entièrement calculé
 ORIGINAL c9086993b279898d21c90d6181dd3ed7635193f254c1da91eec26a42c80bc707 files/textures/weapons/ds_crossbow.txt | tools/generate_crossbow.py, entièrement calculé
 ORIGINAL 87e057bbc83e49102c2b639be63c6e40e4faabcec279b2c7136971a9f9501a84 files/textures/world/ds_decay.png | tools/generate_decay.py, dessin entièrement calculé

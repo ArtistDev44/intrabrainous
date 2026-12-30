@@ -4,7 +4,8 @@ local KEYS = { 'ds_mask_start', 'ds_mask_cracked', 'ds_mask_broken', 'ds_mask_fa
 	'ds_mask_health_ok', 'ds_mask_health_hurt', 'ds_mask_health_bad', 'ds_mask_health_dying', 'ds_mask_word_none',
 	'ds_mask_word_failing', 'ds_mask_word_broken', 'ds_mask_word_cracked', 'ds_mask_word_fine', 'ds_mask_choking',
 	'ds_mask_countdown', 'ds_mask_title', 'ds_mask_subtitle', 'ds_mask_winded',
-	'ds_filter_low', 'ds_filter_empty', 'ds_filter_picked', 'ds_filter_change' }
+	'ds_filter_low', 'ds_filter_empty', 'ds_filter_picked', 'ds_filter_change',
+	'ds_mask_take', 'ds_mask_change' }
 
 local function add(language, t)
 	if not (translation and translation.defaultTexts and translation.defaultTexts[language]) then return end
@@ -27,6 +28,7 @@ add('en', {
 	'CONTAMINATED ZONE', 'The air is toxic. Keep your filter.',
 	'Running burns your air — Slow down',
 	'Filter clogging — Change it', 'Filter saturated — You can barely breathe', 'Fresh filter', 'Change filter',
+	'Put on the mask', 'Change mask',
 })
 
 add('fr', {
@@ -43,4 +45,5 @@ add('fr', {
 	'ZONE CONTAMINÉE', 'L\'air est toxique. Gardez votre filtre.',
 	'Courir brûle votre air — Ralentissez',
 	'Filtre encrassé — Changez-le', 'Filtre saturé — Vous suffoquez', 'Filtre neuf', 'Changer le filtre',
+	'Mettre le masque', 'Changer de masque',
 })

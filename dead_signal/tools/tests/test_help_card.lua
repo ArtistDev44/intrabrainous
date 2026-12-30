@@ -72,6 +72,7 @@ local function press(k) return h.handleKeyPress(h, k) end
 check('P ouvre', press('p') and first ~= nil and not first.dead)
 local function find(text) for _, r in ipairs(rows) do if r.text:find(text, 1, true) then return r end end end
 check('les deux fiches', find('Dead Signal') and find('Drone'))
+check('auteur de la musique cité (CC-BY)', find('Dark Ambience Loop (CC-BY 3.0)').key == 'Iwan Gabovitch')
 check('AZERTY', find('Voler').key == 'Z Q')
 check('commande réattribuable', find('Bitten').key == 'C')
 check('jeu en pause', next(held) ~= nil)

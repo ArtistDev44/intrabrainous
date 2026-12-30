@@ -17,9 +17,11 @@ local world_layer = require('scripts/world_layer')
 local ground_art = require('scripts/ground_art')
 local pixels = require('scripts/pixels')
 local visor_blood = require('scripts/visor_blood')
+local visor_flow = require('scripts/visor_flow') -- le trajet du sang sur le verre brisé
 local signs = require('scripts/visor_signs') -- morsure, infection, lunettes
 local visor_spores = require('scripts/visor_spores') -- grains des champignons sur le verre
 local spread = require('scripts/spread')
+local mask_pointer = require('scripts/mask_pointer') -- le repère vers un masque, peint au sol
 local swap = require('scripts/gasmask_swap') -- le changement de masque : m.seat, m.bare, m.fade
 local asset_paths = require('scripts/asset_paths')
 
@@ -192,7 +194,7 @@ local function upload(w, h, bytes)
 	return love.graphics.newImage(pixels.toData(love, w, h, bytes))
 end
 
-local glassCache, crackCache, redCache = {}, {}, {}
+local glassCache, crackCache, holdCache, redCache = {}, {}, {}, {}
 
 --- Lit une image du verre ; lissée : ses traits sont plus fins que les pixels du jeu.
 local function readGlass(kind, seed, level)
@@ -211,6 +213,27 @@ end
 
 local function glassFor(seed, level)
 	return cached(glassCache, seed .. ':' .. level, function() return readGlass('glass', seed, level) end)
+end
+
+--- Où ce verre porte encore le sang : { image pour le shader, octets pour le trajet des gouttes }.
+local function holdFor(seed, level)
+	return cached(holdCache, seed .. ':' .. level, function()
+		local path = asset_paths.resolve(view.directory, view.glassPath('hold', seed, level))
+		local why
+		for _, candidate in ipairs({ path, 'intravenous/' .. path }) do
+			local ok, data = pcall(love.image.newImageData, candidate)
+			if ok and data then
+				local image = love.graphics.newImage(data)
+				if image.setFilter then image:setFilter('nearest', 'nearest') end
+				local bytes = data:getString()
+				if #bytes ~= visor_flow.COLS * visor_flow.ROWS * 4 then error('taille inattendue : ' .. path, 0) end
+				if data.release then data:release() end
+				return { image = image, bytes = bytes, maps = {} }
+			end
+			why = data
+		end
+		error(path .. ' : ' .. tostring(why), 0)
+	end)
 end
 
 local function crackImage(seed, level)
@@ -494,94 +517,6 @@ local function drawFigures(g, m)
 	end
 end
 
--- Le repère vers un masque ou un filtre : un petit cadran (boîtier jaune
--- olive, fond crème, un masque à gaz dedans), qui fait le tour de Sean du côté visé. Un ergot
--- rouge sur son bord dit le sens. Rien ne bouge.
-local POINTER_GLYPH = {
-	'..ooooo..',
-	'.ohhrrro.',
-	'ohrrrrrro',
-	'ooorrrooo',
-	'owGorowGo',
-	'oGLoroGLo',
-	'.ooohooo.',
-	'.oraaaro.',
-	'..oyyqo..',
-	'..obbbo..',
-	'...ooo...',
-}
-local POINTER_COLORS = {
-	o = { 11, 13, 10 }, h = { 132, 134, 96 }, r = { 94, 101, 70 }, w = { 214, 232, 226 },
-	G = { 104, 152, 156 }, L = { 52, 86, 94 }, a = { 156, 152, 134 }, b = { 96, 93, 80 },
-	y = { 196, 152, 54 }, q = { 126, 98, 40 }, x = { 176, 52, 40 },
-	c = { 206, 196, 164 }, k = { 168, 158, 130 }, -- le fond crème et son bord
-	J = { 176, 148, 54 }, j = { 146, 124, 46 }, i = { 112, 96, 40 }, -- le boîtier, éclairé en haut à gauche
-}
-
---- Une grille carrée de côté 2 × half + 1, peinte par paint(dx, dy) depuis son centre.
-local function grid(half, paint)
-	local rows = {}
-	for dy = -half, half do
-		local row = {}
-		for dx = -half, half do row[#row + 1] = paint(dx, dy) or '.' end
-		rows[#rows + 1] = table.concat(row)
-	end
-	return rows
-end
-
-local POINTER_PIXELS = grid(8, function(dx, dy)
-	local col, row = dx + 5, dy + 6 -- la case du masque, centré
-	local glyph = (POINTER_GLYPH[row] or ''):sub(math.max(col, 0), col)
-	if #glyph == 1 and glyph ~= '.' then return glyph end
-	local d = math.sqrt(dx * dx + dy * dy)
-	if d <= 5.5 then return 'c' end
-	if d <= 6.3 then return 'k' end
-	if d <= 7.6 then return dx + dy < -2 and 'J' or dx + dy > 2 and 'i' or 'j' end
-	if d <= 8.5 then return 'o' end
-end)
-
--- L'ergot, une image par direction : tourner l'image au vol casserait la grille des pixels.
-local POINTER_TIPS = {}
-local TIP_STEPS = 16
-for step = 0, TIP_STEPS - 1 do
-	local a = step * 2 * math.pi / TIP_STEPS
-	local c, s = math.cos(a), math.sin(a)
-	local function inside(dx, dy)
-		local along, across = dx * c + dy * s, dy * c - dx * s
-		-- base sur le bord du boîtier (7,8), pointe à 12,4 : nette même en biais
-		return along >= 7.8 and along <= 12.4 and math.abs(across) <= (12.4 - along) * 0.7 + 0.25
-	end
-	local function red(dx, dy) -- sans pixel orphelin, détaché par la découpe en biais
-		return inside(dx, dy) and (inside(dx - 1, dy) and 1 or 0) + (inside(dx + 1, dy) and 1 or 0)
-			+ (inside(dx, dy - 1) and 1 or 0) + (inside(dx, dy + 1) and 1 or 0) >= 1
-	end
-	POINTER_TIPS[step + 1] = grid(13, function(dx, dy)
-		if red(dx, dy) then return 'x' end
-		if red(dx - 1, dy) or red(dx + 1, dy) or red(dx, dy - 1) or red(dx, dy + 1) then return 'o' end
-	end)
-end
-
-view.POINTER_PIXELS = POINTER_PIXELS
-view.POINTER_RADIUS = 52
-
---- Le dessin de l'ergot pour cette direction (radians).
-function view.pointerTip(angle)
-	return POINTER_TIPS[math.floor(angle / (2 * math.pi) * TIP_STEPS + 0.5) % TIP_STEPS + 1]
-end
-
-local function drawArrow(g, m)
-	local a = m.arrow
-	if not a or a.distance < 60 then return end
-	local angle = math.atan2(a.y - m.py, a.x - m.px)
-	local x = math.floor(m.px + math.cos(angle) * view.POINTER_RADIUS + 0.5)
-	local y = math.floor(m.py + math.sin(angle) * view.POINTER_RADIUS + 0.5)
-	for _, rows in ipairs({ POINTER_PIXELS, view.pointerTip(angle) }) do
-		local half = (#rows - 1) / 2
-		drawArt(g, rows, POINTER_COLORS, x - half, y - half)
-	end
-	g.setColor(255, 255, 255, 255)
-end
-
 --- Le verre troué de ce masque et son sens ; nil : aucun morceau ne manque.
 local function holedGlass(m)
 	local level = view.level(view.wear(m))
@@ -589,6 +524,19 @@ local function holedGlass(m)
 	local ok, image = pcall(glassFor, m.seed or 1, level)
 	if not ok then return fail('glass', image) end
 	return image, select(2, view.pattern(m.seed))
+end
+
+--- Pour le sang : l'image de ce qui tient, son sens et la carte des cases ; nil : verre entier.
+local function heldBlood(m, w, h)
+	local level = view.level(view.wear(m))
+	if level == 0 or failed.hold then return nil end
+	local ok, held = pcall(holdFor, m.seed or 1, level)
+	if not ok then return fail('hold', held) end
+	local _, mirror = view.pattern(m.seed)
+	local cols = math.ceil(w / math.max(1, h / visor_flow.ROWS))
+	local key = mirror * cols
+	held.maps[key] = held.maps[key] or visor_flow.map(held.bytes, mirror, cols)
+	return held.image, mirror, held.maps[key]
 end
 
 local function drawVisor(g, m, w, h)
@@ -664,13 +612,17 @@ view.TINT_GLSL = [[
 	extern float u_lit;    // … éclaire les fissures (1)
 	extern Image u_glass;  // le verre…
 	extern float u_cut;    // … rien ne se pose dans ses brèches (1)
+	extern vec4 u_spot;    // place de l'image sur le verre, moins l'écran entier : coin, taille
 
 	#ifdef PIXEL
 		vec4 effect(vec4 color, Image tex, vec2 uv, vec2 screen)
 		{
 			vec4 c = Texel(tex, uv) * color;
 			vec2 other = vec2(0.5 + (uv.x - 0.5) * u_mirror, uv.y);
-			if (u_cut > 0.5) c.a *= Texel(u_glass, other).a;
+			if (u_cut > 0.5) {
+				vec2 at = uv + u_spot.xy + uv * u_spot.zw;
+				c.a *= Texel(u_glass, vec2(0.5 + (at.x - 0.5) * u_mirror, at.y)).a;
+			}
 			if (c.a <= 0.0) return c;
 			if (u_lit > 0.5) {
 				// le verre cassé prend la lumière de ce coin de la scène : discret dans le noir
@@ -743,6 +695,8 @@ local function goggleLight()
 	return { 0.62 + 0.38 * tint, 1 - 0.16 * tint, 0.68 - 0.24 * tint }, field
 end
 
+-- @param draw reçoit spot(x, y, w, h) : la place, en parts du verre, de l'image à découper ;
+-- sans appel, elle couvre l'écran
 -- @param glass verre troué : rien ne se dessine dans ses brèches ; mirror : son sens
 -- @param scene image du jeu en petit : elle éclaire ce qui est dessiné
 local function lit(g, light, draw, glass, mirror, scene)
@@ -755,8 +709,13 @@ local function lit(g, light, draw, glass, mirror, scene)
 	if glass then tint:send('u_glass', glass) end
 	tint:send('u_lit', scene and 1 or 0)
 	if scene then tint:send('u_scene', scene) end
+	local function spot(x, y, sw, sh) -- sans place : ce qui suit n'est plus découpé
+		tint:send('u_cut', x and 1 or 0)
+		if x then tint:send('u_spot', { x, y, sw - 1, sh - 1 }) end
+	end
+	if glass then spot(0, 0, 1, 1) end
 	g.setShader(tint)
-	local ok, err = pcall(draw)
+	local ok, err = pcall(draw, glass and spot)
 	g.setShader()
 	if not ok then error(err, 0) end
 end
@@ -770,22 +729,22 @@ function view.drawScreen(g, m)
 	g.origin()
 	local w, h = g.getWidth(), g.getHeight()
 	local light = goggleLight()
+	if m.integrity > 0 and not m.bare and (m.fade or 1) > 0.5 then
+		lit(g, light, function()
+			swap.apply(g, m.seat, w, h, function() visor_spores.draw(g, m.spores, w, h, m.reduced) end)
+		end)
+		if m.blood and m.blood[1] then
+			local glass, mirror, solid = heldBlood(m, w, h) -- le morceau tombé emporte son sang
+			lit(g, light, function(spot)
+				swap.apply(g, m.seat, w, h, function()
+					visor_blood.draw(g, m.blood, w, h, m.time, m.reduced, solid, spot)
+				end)
+			end, glass, mirror)
+		end
+	end
 	lit(g, light, function()
-		if m.integrity > 0 and not m.bare and (m.fade or 1) > 0.5 then
-			swap.apply(g, m.seat, w, h, function()
-				visor_spores.draw(g, m.spores, w, h, m.reduced)
-				visor_blood.draw(g, m.blood, w, h, m.time, m.reduced)
-			end)
-		end
 		drawRed(g, m, w, h) -- la vie : avec ou sans masque
-		local s = m.signs
-		if m.seat and s then -- les mains sur le verre le suivent ; les veines restent dans l'œil
-			swap.apply(g, m.seat, w, h, function()
-				signs.draw(g, { infection = 0, marks = s.marks, time = s.time, reduced = s.reduced }, w, h)
-			end)
-			s = { infection = s.infection, marks = {}, time = s.time, reduced = s.reduced }
-		end
-		signs.draw(g, s, w, h) -- traces des infectés, veines
+		signs.draw(g, m.signs, w, h) -- les veines, dans l'œil : elles ne suivent pas la visière
 	end)
 	if view.wear(m) > 0.01 and not m.bare then
 		local _, mirror = view.pattern(m.seed)
@@ -816,7 +775,7 @@ end
 function view.draw(g, m)
 	if not m or m.hidden then return end
 	drawFigures(g, m)
-	drawArrow(g, m)
+	mask_pointer.veil(g, m)
 	g.push()
 	g.origin()
 	local w, h = g.getWidth(), g.getHeight()
@@ -1138,7 +1097,8 @@ local function warmGlass(m)
 	local level, seed = view.level(view.wear(m)), m.seed or 1
 	warmed = level
 	for _, at in ipairs({ level, math.min(level + 1, view.LEVELS) }) do
-		for what, make in pairs({ cracks = crackImage, glass = ((m.cfg and m.cfg.glass) or 1) > 0 and glassFor or nil }) do
+		for what, make in pairs({ cracks = crackImage, hold = holdFor,
+			glass = ((m.cfg and m.cfg.glass) or 1) > 0 and glassFor or nil }) do
 			if at > 0 and not failed[what] then
 				local ok, err = pcall(make, seed, at)
 				if not ok then fail(what, err) end
@@ -1185,8 +1145,7 @@ function view.preload(m)
 	prepareRed()
 	visor_spores.prepare(g)
 	swap.prepare(view.vignetteAlpha)
-	artImage(g, POINTER_PIXELS, POINTER_COLORS)
-	for _, tip in ipairs(POINTER_TIPS) do artImage(g, tip, POINTER_COLORS) end
+	mask_pointer.prepare(g)
 	if not loadTextures() or not m then return end
 	warmGlass(m)
 end
@@ -1204,18 +1163,21 @@ function view.attach()
 		end }
 	end
 	view.preload(model) -- une fois par installation : ensuite, les couches sont posées
-	local made = { layer(view.drawGround, 'masques au sol'), layer(view.draw, 'visière') }
+	local made = { layer(view.drawGround, 'masques au sol'), layer(view.draw, 'visière'),
+		layer(mask_pointer.paint, 'repère') }
 	local ok, err = pcall(function()
 		priorityRenderer:add(made[1], world_layer.FLOOR) -- décor : éclairé par le jeu
 		priorityRenderer:add(made[2], base + 20)
+		priorityRenderer:add(made[3], world_layer.GROUND) -- peint au sol, sous les corps
 	end)
 	if ok then drawers = made else fail('couches', err) end
 end
 
 function view.stop()
 	model = nil
+	mask_pointer.reset()
 	woundNow, woundAt, warmed = nil, nil, nil
-	glassCache, crackCache, redCache, redWork = {}, {}, {}, nil
+	glassCache, crackCache, holdCache, redCache, redWork = {}, {}, {}, {}, nil
 	unhook()
 	if drawers then
 		for _, d in ipairs(drawers) do pcall(priorityRenderer.remove, priorityRenderer, d) end

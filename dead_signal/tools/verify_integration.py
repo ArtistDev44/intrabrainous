@@ -289,7 +289,7 @@ def check_sounds():
                                 'ds_pickup', 'ds_low', 'ds_player',
                                 'ds_ui', 'ds_wind', 'ds_creak',
                                 'ds_distant', 'ds_ambience', 'ds_external',
-                                'ds_impact')):
+                                'ds_impact', 'ds_music')):
                 used.add(name)
     unregistered = sorted(n for n in used if n not in registered
                           and n != 'ds_ambience')

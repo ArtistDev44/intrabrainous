@@ -39,7 +39,8 @@ function recoil.push(npc, ux, uy, px, entry)
 end
 
 local function step(npc, st, dt)
-	if npc.dead or npc.__dsDown then st.left = 0 return end
+	-- figé par le jeu (assis, en train de se lever) : il en repartirait d'un coup
+	if npc.dead or npc.__dsDown or npc.bodyStatic then st.left = 0 return end
 	local move = math.min(st.left, recoil.SPEED * dt)
 	local body = npc.body
 	local x, y = body:getPosition()

@@ -56,10 +56,11 @@ zombie_anim.cfg = {
 	hit = 14,           -- px de côté : au-delà, le joueur a esquivé
 	arc = { 32, 19 },   -- px : rayon de l'arc au sol, du début à la fin de l'élan
 	breathSway = 0.05,  -- rad : balancement au repos
-	release = 0.2,      -- s : le cracheur vient de cracher
+	release = 0.3,      -- s : le Lanceur vient de lâcher son bras ou sa grappe
 	sway = 0.14,        -- rad : roulis des épaules en marchant
 	swayRate = 5.5,     -- rad/s
 	lurch = 1.2,        -- px : embardée de côté
+	offsetSpeed = 360,  -- px/s au plus : l'image du corps glisse d'une pose à l'autre
 	bangImpact = 0.18,  -- s : bras abattus
 	bangHold = 1.4,     -- s sans nouveau coup : il ne martèle plus
 	bangBack = 4,       -- px : le corps se retire, bras armés
@@ -281,7 +282,7 @@ end
 
 --- Décalage d'image (dx, dy, rotation) : roulis, embardée, repos, festin, réveil. La cible des
 -- tirs reste au centre de l'acteur : pour avancer le corps, c'est l'acteur qu'on déplace.
-local function sway(st, kind, x, y, rot)
+local function offset(st, kind, x, y, rot)
 	local cfg = zombie_anim.cfg
 	local motion = st.motion or gaits.MOTION.normal
 	if st.shock then
@@ -360,6 +361,22 @@ local function sway(st, kind, x, y, rot)
 		x, y = x + sin(clock * 47 + st.seed * 9) * shake, y + cos(clock * 53) * shake
 	end
 	return x, y, rot
+end
+
+--- Le même décalage, rejoint en glissant : d'une pose à l'autre (épaule contre une porte, coup,
+--- charge), l'image du corps sautait de 8 à 20 px en une image.
+local function sway(st, kind, x, y, rot)
+	local nx, ny, turned = offset(st, kind, x, y, rot)
+	if kind == 'legs' then return nx, ny, turned end
+	local ox, oy = nx - x, ny - y
+	local since = st.offAt and clock - st.offAt or 1
+	if since < 0.25 then
+		local dx, dy = ox - st.offX, oy - st.offY
+		local d, reach = math.sqrt(dx * dx + dy * dy), zombie_anim.cfg.offsetSpeed * since
+		if d > reach then ox, oy = st.offX + dx / d * reach, st.offY + dy / d * reach end
+	end
+	st.offX, st.offY, st.offAt = ox, oy, clock
+	return x + ox, y + oy, turned
 end
 
 -- ---------------------------------------------------------------------------
@@ -809,10 +826,10 @@ end
 --- Palier d'annonce (1 à 4) du zombie, ou nil.
 local function tellOf(owner, z, st, dt, boss)
 	local npc = z.actor
-	local left, shape, known
+	local left, shape, known, pose
 	if z.category == 'spitter' then
 		local e = entryOf(owner.spitter, 'spitters', npc)
-		left = e and e.windup
+		left, pose = e and e.windup, e and e.tell -- le geste du bras a ses propres temps
 		local lancer = owner.spitter
 		if lancer and lancer.armState then st.arm, st.shot = lancer:armState(npc) end
 		if left then st.spitting = left
@@ -841,7 +858,7 @@ local function tellOf(owner, z, st, dt, boss)
 			if p > 0.8 then return 4 end
 			return sin(p * p * 40) > 0 and 3 or 1
 		end
-		return step(p)
+		return pose or step(p)
 	end
 	st.span = nil
 	if st.release then
@@ -1300,6 +1317,16 @@ function zombie_anim.stun(npc, seconds, x, y)
 		st.stun, st.stunX, st.stunY, st.sprawl, st.hit = seconds, x, y, nil, seconds and 0 or nil
 		st.show = nil
 	end
+end
+
+--- Écarté du joueur alors que sa place est tenue (élan, réception, sonné) : elle suit, sinon il y
+--- reviendrait d'un coup.
+function zombie_anim.shift(npc, dx, dy)
+	local st = states[npc]
+	if not st then return end
+	if st.lunger and st.sx then st.sx, st.sy = st.sx + dx, st.sy + dy end
+	if st.lunger and st.lx then st.lx, st.ly = st.lx + dx, st.ly + dy end
+	if st.stun and st.stunX then st.stunX, st.stunY = st.stunX + dx, st.stunY + dy end
 end
 
 zombie_anim.CHARGE = 0.7 -- s : à partir de cet élan, la charge est jouée en entier

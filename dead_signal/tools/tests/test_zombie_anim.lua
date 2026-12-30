@@ -429,7 +429,14 @@ T.test('lanceur : sa pose remplace l\'image du jeu, manchot tant que le bras man
 	entry.windup = 0.05
 	T.advancing(torso)
 	T.assertEqual(shown(), 'pose_fung_3', 'image du jeu qui change')
-	entry.windup, arm = nil, 'gone'
+	-- le geste du bras impose ses propres temps
+	for pose = 1, 3 do
+		entry.windup, entry.tell = 1.6 - pose * 0.4, pose
+		T.assertEqual(shown(), 'pose_fung_' .. pose)
+	end
+	entry.windup, entry.tell = 0.05, 3
+	T.assertEqual(shown(), 'pose_fung_3')
+	entry.windup, entry.tell, arm = nil, nil, 'gone'
 	T.assertEqual(shown(), 'pose_fung_4')
 	run(o, 0.5)
 	T.assertTrue(shown():find('pose_maim_1[0-3]'), 'marche sans bras droit')
@@ -510,6 +517,39 @@ T.test('porte : bras armés puis abattus à deux mains, aussi devant le coup du 
 	at(12.15)
 	state.live = {} -- porte cédée
 	T.assertEqual(at(12.2), 'jeu')
+end)
+
+T.test('épaule contre une porte, coup sur place : l\'image avance vite, jamais d\'un bond', function()
+	local dt = 1 / 112
+	-- @return le plus grand déplacement de l'image du corps entre deux images de jeu, et en tout
+	local function follow(o, draw, seconds, each)
+		local worst, low, high, last = 0, math.huge, -math.huge, nil
+		for i = 1, math.floor(seconds / dt) do
+			if each then each(i * dt) end
+			anim.update(o, dt)
+			local _, calls = draw()
+			local y = calls[1][4]
+			if last then worst = math.max(worst, math.abs(y - last)) end
+			last, low, high = y, math.min(low, y), math.max(high, y)
+		end
+		return worst, high - low
+	end
+	anim.reset({ quads = quads })
+	local npc, draw = zombie()
+	local door = { x = 0, y = 40, width = 48, body = { getAngle = function() return 0 end } }
+	local entry = { npc = npc, landAt = 10.6, heavy = true }
+	local state = { time = 10, live = { { door = door, attackers = { [npc] = entry } } } }
+	local o = owner({ actor = npc, category = 'normal' }, { barricade = { getState = function() return state end } })
+	local worst, reach = follow(o, draw, 1.4, function(t) state.time = 10 + t end)
+	T.assertTrue(worst < 4.5, 'épaule : ' .. worst .. ' px en une image')
+	T.assertTrue(reach > 18, 'l\'élan garde son ampleur : ' .. reach)
+	anim.reset({ quads = quads })
+	npc, draw = zombie()
+	o = near(npc, 'tank')
+	npc:performMelee()
+	worst, reach = follow(o, draw, 1.5)
+	T.assertTrue(worst < 4.5, 'coup : ' .. worst .. ' px en une image')
+	T.assertTrue(reach > 6, 'coup : ' .. reach)
 end)
 
 T.test('porte : élan du dessin vers la porte, sans entrer dans le panneau', function()

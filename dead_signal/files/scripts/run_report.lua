@@ -262,7 +262,7 @@ local function sampleMemory()
 	run.memory = mem
 end
 
-local MUTATORS = { 'zombie', 'waves', 'night', 'escape', 'infection', 'rising' }
+local MUTATORS = { 'zombie', 'waves', 'night', 'escape', 'infection', 'rising', 'katana' }
 
 --- Relève l'état du mode tant qu'il existe : teardownMode l'efface.
 local function observe(owner)
@@ -314,6 +314,13 @@ local function compose()
 	for i, line in ipairs(perf and perf.lines or {}) do put('perf' .. i, line) end
 	for i, entry in ipairs(log.errors) do
 		put(string.format('e%02d', i), entry.count .. 'x ' .. entry.text:gsub('^%[DS%] ', ''))
+	end
+	-- infectés qui ont changé de place d'un coup (scripts/jump_watch.lua) : un relevé, pas des fautes
+	local jumps = package.loaded['scripts/jump_watch']
+	if jumps then
+		local found, total = jumps.report()
+		put('sauts', 'total:' .. total)
+		for i, line in ipairs(found) do put(string.format('s%02d', i), line) end
 	end
 	for i, answer in ipairs(run.answers) do
 		put(string.format('b%02d', i), table.concat(answer, ' | '))
@@ -422,6 +429,8 @@ function run_report.close(outcome)
 		if run.outcome then write() else run_report.finish(ok and dead and 'mort' or outcome or 'rechargement') end
 	end
 	log.errors = {}
+	local jumps = package.loaded['scripts/jump_watch']
+	if jumps then jumps.reset() end
 	run = nil
 	pcall(function() events:removeDirectReceiver(receiver, watched(), 'handleEvent') end)
 	return true

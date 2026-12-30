@@ -29,7 +29,9 @@ local sent = {}
 g.newShader = function() return { send = function(_, key, value) sent[key] = value end } end
 g.newCanvas = function() return { setFilter = function() end } end
 g.draw = function(image) drawn[#drawn + 1] = type(image.from) == 'string' and image.from:match('ds_%a+') or 'autre' end
-love = { graphics = g, image = { newImageData = function() return { setPixel = function() end } end } }
+love = { graphics = g, image = { newImageData = function()
+	return { setPixel = function() end, getString = function() return ('\0\0\0\255'):rep(640 * 360) end }
+end } }
 
 local config = require('scripts/config')
 local swap = require('scripts/gasmask_swap')
@@ -83,8 +85,15 @@ local function ready(integrity)
 	run.spots, run.planned, run.last = {}, {}, player.health
 	frame(2)
 	run.spots = { { x = 0, y = 0 } }
+	frame() -- l'invite
 	played = {}
 	return run
+end
+
+--- Le joueur appuie sur la touche d'interaction, puis n images passent.
+local function take(n)
+	T.assertTrue(gasmask.interact(), 'rien à prendre')
+	frame(n)
 end
 
 local function clock() return swap.getState() and swap.getState().t end
@@ -174,9 +183,24 @@ T.test('le bord prolonge la vignette sans marche, et ne couvre jamais l\'écran 
 	T.assertTrue(select(4, swap.rimAt(swap.W / 2, math.floor((1 + 1.2) / 2 * swap.H), view.vignetteAlpha)) >= 250)
 end)
 
+T.test('jamais en passant dessus : il faut la touche d\'interaction', function()
+	local run = ready(0.4)
+	frame(120)
+	T.assertEqual(clock(), nil)
+	T.assertEqual(#run.spots, 1)
+	T.assertNear(run.mask.integrity, 0.4)
+	take()
+	T.assertEqual(#run.spots, 0)
+	T.assertEqual(clock(), 0)
+	run.spots = { { x = 0, y = 0 } }
+	run.mask.integrity = 0.3
+	frame()
+	T.assertFalse(gasmask.interact(), 'un seul geste à la fois')
+end)
+
 T.test('un masque pris : l\'ancien sort avec ses fêlures, puis visage nu, puis le neuf ; rien après', function()
 	local run = ready(0.4)
-	frame()
+	take()
 	T.assertEqual(clock(), 0, 'le geste commence')
 	T.assertEqual(run.mask.integrity, 1, 'le neuf protège dès la première image')
 	T.assertEqual(player.facts.ds_mask, 1, 'et c\'est lui que garde la sauvegarde')
@@ -203,7 +227,7 @@ end)
 
 T.test('sans masque qui protège : même geste, l\'air toxique s\'efface à mesure que le neuf descend', function()
 	ready(0)
-	frame()
+	take()
 	T.assertEqual(shown.integrity, 0)
 	local first, last
 	finish(function() first, last = first or shown.airLeft, shown.airLeft end)
@@ -213,7 +237,7 @@ end)
 
 T.test('les sons : le verre qu\'on décolle, le masque qu\'on enfile, puis la grande bouffée', function()
 	ready(0.4)
-	frame()
+	take()
 	finish()
 	local at = {}
 	for _, s in ipairs(played) do
@@ -228,7 +252,7 @@ end)
 
 T.test('un coup pendant le geste : le neuf se plaque aussitôt, fêlé, avec son bruit', function()
 	local run = ready(0.4)
-	frame(10)
+	take(10)
 	T.assertTrue(clock() < swap.OFF and shown.integrity == 0.4)
 	played = {}
 	player.health = player.health - 30
@@ -244,7 +268,7 @@ end)
 
 T.test('mort, cinématique, carte quittée : le geste s\'arrête net ; en pause, il attend', function()
 	ready(0.4)
-	frame(12)
+	take(12)
 	local t = clock()
 	gasmask.update(owner, 0)
 	T.assertEqual(clock(), t, 'pause')
@@ -253,12 +277,12 @@ T.test('mort, cinématique, carte quittée : le geste s\'arrête net ; en pause,
 	T.assertEqual(clock(), nil, 'cinématique')
 	T.assertTrue(shown.hidden and shown.seat == nil)
 	ready(0.4)
-	frame(12)
+	take(12)
 	owner.playerDead = true
 	frame()
 	T.assertEqual(clock(), nil, 'mort')
 	ready(0.4)
-	frame(12)
+	take(12)
 	T.assertTrue(clock() ~= nil)
 	gasmask.stop()
 	T.assertEqual(clock(), nil, 'carte quittée')
@@ -266,7 +290,7 @@ end)
 
 T.test('vu de dessus : le geste de prise du jeu, une fois, sans bloquer l\'arme ni couper une recharge', function()
 	ready(0.4)
-	frame(3)
+	take(3)
 	T.assertEqual(#player.moves, 1)
 	T.assertEqual(player.moves[1][1], 'take')
 	T.assertNear(player.moves[1][2], 1 / swap.DONE)
@@ -276,7 +300,7 @@ T.test('vu de dessus : le geste de prise du jeu, une fois, sans bloquer l\'arme 
 		function() player.canInteractWithObjects = function() return false end end, function() player.avatar = nil end }) do
 		ready(0.4)
 		busy()
-		frame(3)
+		take(3)
 		T.assertEqual(#player.moves, 0)
 		T.assertTrue(clock() ~= nil, 'le geste à l\'écran a lieu quand même')
 	end
@@ -287,7 +311,7 @@ T.test('« mouvements réduits » : rien ne bouge, l\'un s\'efface puis l\'autre
 	local was = overlay.reducedMotion
 	overlay.reducedMotion = true
 	ready(0.4)
-	frame()
+	take()
 	T.assertEqual(shown.fade, 1)
 	local low = 1
 	finish(function()

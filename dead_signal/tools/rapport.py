@@ -85,6 +85,10 @@ def read_runs(path):
         run['perf'] = [value for _, value in sorted(fields.get('perf', []))]
         run['memory'] = pairs(fields.get('mem', [('', '')])[0][1])
         run['errors'] = [value for _, value in sorted(fields.get('e', []))]
+        # infectés qui ont changé de place d'un coup ; None : version du mod qui ne le relève pas
+        jumps = pairs(fields.get('sauts', [('', '')])[0][1]).get('total')
+        run['jumps'] = None if jumps is None else int(number(jumps))
+        run['moves'] = [value for _, value in sorted(fields.get('s', []))]
         run['answers'] = [value.split(' | ') for _, value in sorted(fields.get('b', []))]
         runs.append(run)
     return sorted(runs, key=lambda run: run['number'])
@@ -124,6 +128,9 @@ def describe_run(run):
         lines.append('  écriture précédente du compte rendu : %s ms' % info['ecriture'])
     lines.append('  fautes du mod : ' + ('aucune' if not run['errors'] else ''))
     lines += ['    ' + text for text in run['errors']]
+    if run['jumps'] is not None:
+        lines.append('  infectés déplacés d\'un coup à l\'écran : ' + (str(run['jumps']) if run['jumps'] else 'aucun'))
+        lines += ['    ' + text for text in run['moves']]
     if run['answers']:
         lines.append('  banc d\'essai :')
         for answer in run['answers']:

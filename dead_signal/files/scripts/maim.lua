@@ -115,6 +115,7 @@ function maim.roll(kind, lethal, ratio, category)
 	local chances = table_ and table_[kind]
 	if not chances or (kind == 'gun' and not lethal and ratio < cfg().heavy) then return nil end
 	local r, sum, gore = rng(), 0, settings.scale('amputations') -- réglage « Gore »
+	if kind == 'blade' then gore = gore * require('scripts/katana').edge() end -- lame ébréchée
 	for _, part in ipairs({ 'head', 'arm', 'legs' }) do
 		sum = sum + (chances[part] or 0) * gore
 		if r < sum then
@@ -231,6 +232,8 @@ end
 function maim.apply(npc, state)
 	local sheet = sheetOf(npc.animVar)
 	if not sheet then return false end
+	-- étendu, il garde la tête du même côté (sans tête, il a son image : downed.poseName)
+	if npc.__dsMaim == nil and state ~= 'head' then require('scripts/downed').loseLimb(npc) end
 	npc.__dsMaim = state
 	local st = maimed[npc]
 	if not st then
@@ -439,6 +442,7 @@ end
 local function hook(owner, npc)
 	npc.__dsMaimHooked = true
 	wrapSave(npc)
+	require('scripts/downed').guardDeath(npc) -- un rampant meurt sans pivoter
 	local take = npc.takeDamage
 	if type(take) ~= 'function' then return end
 	npc.takeDamage = function(self, amount, damageType, attacker, inflictor, ...)

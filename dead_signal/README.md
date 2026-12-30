@@ -137,7 +137,7 @@ La musique est plus forte dehors qu'à l'intérieur ou dans les égouts.
 
 Les corps qui jalonnent la carte ont du matériel juste à côté. **Une seule sauvegarde
 automatique** : à la prise de l'antidote, une fois le calme revenu. Avant elle, mourir fait
-reprendre au début du niveau ; la sauvegarde manuelle reste possible. Vous partez avec le P320 et la lame (katana ou couteau) ; les autres armes se
+reprendre au début du niveau ; la sauvegarde manuelle reste possible. Vous partez avec le P320 ; les autres armes se
 prennent près des corps. **Vision nocturne** se décoche et **Percée** reste au choix ;
 **Zombie** y est toujours actif et **Vagues** n'a aucun effet. Avec Percée, son délai remplace
 le temps de Steve.
@@ -204,7 +204,7 @@ allumé.
 
 ### Les mutators
 
-Les six mutators sont indépendants et se combinent librement, sauf Breakthrough et Waves :
+Les mutators sont indépendants et se combinent librement, sauf Breakthrough et Waves :
 
 | Mutator | Effet |
 |---|---|
@@ -214,6 +214,7 @@ Les six mutators sont indépendants et se combinent librement, sauf Breakthrough
 | Breakthrough (Percée) | Traverser la carte par une route infestée jusqu'à une sortie, avant que la horde arrive par derrière. Active aussi Zombie et remplace Waves |
 | Infection | Les griffures et les projectiles fongiques vous infectent. Active aussi Zombie |
 | Rising Dead (Morts qui se relèvent) | Un zombie tué sur quatre environ se relève, une seule fois. Active aussi Zombie |
+| Katana | Mode zombie seulement : un katana en plus de vos autres armes, qui essouffle et s'ébrèche. Jamais coché d'avance |
 
 Avec **Zombie**, le joueur, les civils, les alliés et les radios parlent des zombies au lieu
 des gardes. Réglages : `config.talk`.
@@ -281,20 +282,23 @@ court prévient, puis vous suffoquez. Des filtres de rechange attendent près du
 morts ; on les change avec la touche d'interaction (`config.gasmask.filter`).
 
 **Courir** avec un masque fêlé consume l'air, d'autant plus vite qu'il est abîmé ; marcher ou
-s'arrêter le refait ; à bout d'air, la santé baisse. **Un ennemi abattu près de vous** éclabousse
-le verre de leur sang vert, en petites éclaboussures qui coulent puis s'effacent en quelques secondes ; un masque neuf est propre.
+s'arrêter le refait ; à bout d'air, la santé baisse. **Un infecté abattu près de vous** éclabousse
+le verre de son sang vert : il coule puis s'efface en quelques secondes. Rien ne se pose là où un morceau
+manque ou pend, décroché : le sang longe le rebord du verre en descendant et s'amasse au plus bas. Un
+masque neuf est propre.
 
 | Masque | Effet, en plus des précédents |
 |---|---|
 | Étanche (au-dessus de 75 %) | Aucun |
 | Fêlé | Silhouettes et voix qui n'existent pas, couleurs qui se dédoublent sur les bords |
-| Fissuré (sous 50 %) | La vue et la visée tremblent ; un petit cadran à ergot rouge montre la direction du masque le plus proche |
+| Fissuré (sous 50 %) | La vue et la visée tremblent ; un pochoir peint sur le sol, à pointe rouge, montre la direction du masque le plus proche |
 | Prêt à céder (sous 30 %) | La santé baisse, de plus en plus vite, jusqu'à la mort |
 | Détruit ou absent | 20 s pour en trouver un, puis vous étouffez (environ 12 s) |
 
-Des masques de rechange sont posés près du matériel et des morts : passez dessus,
-le changement se fait en une seconde et le neuf vous protège aussitôt. Un masque encore en bon état reste au sol. S'il n'y en a plus à portée quand vous en avez besoin, un
-autre apparaît ; entre deux vagues, ceux que vous avez pris reviennent. Soigner vos blessures ne
+Des masques de rechange sont posés près du matériel et des morts. Tout près, le jeu affiche « Changer
+de masque » et sa touche d'interaction (E) : appuyez, le changement se voit et dure une seconde, et le
+neuf vous protège aussitôt. Passer dessus ne prend rien, et tant que le vôtre est presque neuf (95 %),
+rien n'est proposé. S'il n'y en a plus à portée quand vous en avez besoin, un autre apparaît ; entre deux vagues, ceux que vous avez pris reviennent. Soigner vos blessures ne
 répare pas le masque. Réglages : `config.gasmask` (`scripts/gasmask.lua`).
 
 ### Le mutator Infection
@@ -303,6 +307,11 @@ On n'est pas infecté à la première griffure. Chaque coup contamine (griffure 
 16, projectile 5, un seul coup compté toutes les 2,5 s) et l'infection se déclare à 100 : environ
 12 griffures. Après 20 s sans coup, la contamination retombe de 4 points par minute. En mode
 zombie, un liseré qui bat au bord de l'écran remplace la jauge.
+
+**L'armure compte.** Neuve, la plaque arrête 25 % d'une morsure, le kevlar 45 %, plaque et kevlar
+60 % ; abîmée, elle protège moins. Elle réduit d'autant la contamination des morsures et des
+griffures (21 griffures pour être infecté en kevlar neuf). Chaque morsure l'use, jusqu'à la briser.
+Les dégâts des griffures ne changent pas. Réglages : `config.armorGuard`.
 
 **Une fois infecté, il n'y a plus de retour en arrière** : ni bandage, ni trousse, ni antidote.
 Bandages et trousses soignent toujours les blessures. L'infection monte seule de 1,5 % par
@@ -429,7 +438,8 @@ le bonus des vagues (voir « Difficulté et réglages »), dégâts doublés com
 - **Lanceur** : dès la vague 1 (12 % de la vague, 5 au plus). Il alterne son bras arraché
   (repoussé par les champignons) et une grappe de polypores, qui éclate en spores et laisse 2,5 s un
   tapis toxique. Un coup retire 34 % de santé, une seule fois par lancer. Il avance sur vous comme les
-  autres et ne s'arrête que pour lancer.
+  autres et ne s'arrête que pour lancer : 1,6 s pour le bras (il le saisit, l'arrache, le brandit),
+  0,85 s pour la grappe. Sa visée se fige juste avant : un pas de côté suffit.
 - **Tank** : dès la vague 4, deux au plus par vague. Une fois sur trois, il explose en mourant.
 
 - **Explosif** : le plus dangereux, donc rare et en fin de parcours. Dans un niveau, un ou deux au
@@ -462,7 +472,8 @@ dans `config.audio`.
 réagissent aussitôt, sans sursaut, ni soupçon, ni jauge de détection : un bruit les fait partir
 à l'endroit **du bruit**, et vous entrevoir suffit à déclencher la chasse. Sur ANTIDOTE, une
 approche discrète dans le dos laisse 1,2 s. Celui qui vous voit charge, seul : il ne prévient
-personne, sauf le hurleur. S'il vous perd de vue, il court à votre dernière position connue,
+personne, sauf le hurleur. Alerté par un bruit, il vous attaque dès que vous êtes devant lui, même dans
+le noir, au lieu de finir sa route vers le bruit. S'il vous perd de vue, il court à votre dernière position connue,
 puis reprend son repos.
 
 **Zombies des vagues (mutator Waves).** Ceux qui arrivent courent droit vers vous.
@@ -614,10 +625,22 @@ Réglages : `config.specialWaves` et `config.bonus`.
   une fois celui-ci débloqué. Il tombe à un endroit accessible à pied : une boîte par
   munition, à ramasser en passant dessus. Ce qui dépasse la réserve reste dedans.
 - Les munitions au sol disparaissent après 45 s ; 24 lots au plus.
-- En mode zombie ou vagues, le katana est donné au départ si le mod « Katana » (Workshop
-  3489887638) est installé : troisième touche d'arme, en plus des deux armes, les gadgets
-  avancent d'une touche. Sans ce mod, un couteau de lancer. Le corps à corps du jeu reste
-  disponible.
+- Le katana est un mutator à cocher (**Katana**), sur toutes les cartes, en mode zombie seulement :
+  il vient du mod « Katana » (Workshop 3489887638), sur la troisième touche d'arme, en plus des
+  deux armes, et les gadgets avancent d'une touche. Sans ce mod, un couteau de lancer. Décoché, le
+  mod ne donne aucune lame ; le corps à corps du jeu reste disponible. Une partie commencée quand
+  il était donné d'office garde le sien.
+- Ses limites (`config.katana`), sans aucune jauge :
+  - **Souffle** : 0,8 s entre deux coups. Après 4 coups d'affilée Sean est essoufflé : 2 s entre deux
+    coups, un geste plus lent, une respiration courte. Tout revient après 4 s sans frapper.
+  - **Usure** : 80 dégâts neuve (ceux du mod « Katana »), 45 après 40 coups portés, et elle ne coupe
+    presque plus de membres. Un tank, le Blindé, une porte ou un mur l'usent deux fois plus. La lame
+    s'ébrèche dans la main et sonne plus sourd. Elle est neuve à chaque mission et toutes les 5 vagues ;
+    une sauvegarde garde son usure.
+  - **Lame coincée** : 15 % de chances sur un tank ou le Blindé. Il faut 1 s pour la dégager, presque
+    sur place, sans frapper ni changer d'arme.
+  - Le mod « Katana » n'a pas de parade : son fichier existe, mais il ne le charge jamais.
+  - Choisi au menu comme arme principale, sans le mutator, il garde les règles de son mod.
 - Sur ANTIDOTE, la mitrailleuse des égouts est le minigun du mod « Minigun » (Workshop
   3474052846) s'il est installé, sinon un AK-47. Ses réglages de puissance ne durent que la
   séquence.
@@ -670,7 +693,7 @@ Tous les réglages sont dans **`files/scripts/config.lua`** ; la table ci-dessus
 
 Réglages courants : `config.waves` (nombre, rythme, tiers), `config.zombies` (classes),
 `config.spitter` (lanceur), `config.exploder` (explosion), `config.screamer` (cri), `config.battery` (lunettes),
-`config.escape` (Percée), `config.infection`, `config.rising`, `config.barricade` (portes), `config.specialWaves`,
+`config.escape` (Percée), `config.infection`, `config.armorGuard` (armure contre les morsures), `config.rising`, `config.barricade` (portes), `config.specialWaves`,
 `config.bonus`, `config.audio` (voix), `config.darkness`
 (largeur et portée du cône). Relancez le jeu après une modification.
 
@@ -714,10 +737,24 @@ l'infection du moment où elle a été faite.
 
 ## 10. Musique et sons
 
-122 fichiers OGG (dont une seconde de silence) : 3 musiques en couches (calme, combat, tank) et
-118 effets et voix.
-La plupart sont synthétisés par `tools/generate_audio.py` ; les autres viennent de
-sources libres, citées avec leurs licences dans `LICENSES.md`.
+En mode zombie, la musique dépend du modificateur **Vision nocturne** :
+
+- **coché** : une nappe angoissante, en boucle, pendant toute la partie ;
+- **décoché** : le silence. Quand un infecté vous voit, une musique de tension monte ; elle retombe
+  quand plus aucun ne vous poursuit.
+
+Les deux entrent et sortent en fondu, et suivent le réglage **Music volume** du jeu. Volumes et durées :
+`config.music`. Le menu du mode zombie a sa propre musique.
+
+| Où | Morceau | Auteur | Licence |
+| --- | --- | --- | --- |
+| Vision nocturne | [Post Apocalyptic Wastelands](https://opengameart.org/node/79273) | Juhani Junkala | CC0 |
+| Tension | [Dark Ambience Loop](https://opengameart.org/content/dark-ambience-loop) | Iwan Gabovitch, qubodup.net | CC-BY 3.0 |
+| Menu | [Infestation in the Control Room](https://opengameart.org/content/ambience-pack-1-sci-fi-horror) | Joth | CC0 |
+
+Le mod livre 180 fichiers OGG : ces 3 musiques, une couche grave pour le Tank (éteinte), une seconde de
+silence et 175 effets et voix. La plupart des effets sont synthétisés par `tools/generate_audio.py` ;
+les autres viennent de sources libres, citées avec leurs licences dans `LICENSES.md`.
 
 Égouts d'ANTIDOTE : une musique de combat d'Intravenous 2 (`13_side_s4`, 4 min 42, en boucle), lue
 chez le joueur et non copiée dans le mod. Elle suit le volume de la musique.
@@ -789,7 +826,7 @@ files/
   music/, sounds/           sons
   textures/                 effets, icônes, illustrations de l'introduction ; planches de zombies vides, remplies au chargement
   scripts/
-    bootstrap.lua           déclare les deux maps et les six mutators
+    bootstrap.lua           déclare les deux maps et les mutators
     antidote.lua            règles d'ANTIDOTE (antidote_data.lua : classe des ennemis, grille du chemin)
     guide.lua               prochain point d'ANTIDOTE, flèche du jeu
     guide_hud.lua           nom du point et vue d'ensemble (touche M)
@@ -820,6 +857,12 @@ files/
     barricade.lua           portes qui résistent et planches
     open_doors.lua          portes sans clé ni carte pour le joueur
     gasmask_swap.lua        animation du changement de masque
+    visor_blood.lua, visor_flow.lua  sang vert sur la visière, et son trajet au bord du verre brisé
+    mask_pointer.lua        repère peint au sol vers le masque ou le filtre le plus proche
+    armor_guard.lua         l'armure du jeu contre les morsures et les griffures
+    blade.lua, katana.lua   le katana en arme de plus ; son souffle, son usure, la lame coincée
+    blade_notch.lua         la lame ébréchée, dessinée dans la main
+    jump_watch.lua          relevé des infectés qui changent de place d'un coup
     special_waves.lua       vagues spéciales
     wave_bonus.lua, bonus_window.lua  bonus entre les vagues et leur fenêtre
     nvg_battery.lua         batterie des lunettes
@@ -835,6 +878,7 @@ files/
     hud.lua, hud_overlay.lua  messages, écran de mort, HUD
     ammo_economy.lua, supply_drops.lua  munitions
     global_mode.lua         mode Zombie sur toutes les maps
+    zombie_music.lua        la musique : nappe de nuit, ou silence puis tension
     audio_director.lua, asset_paths.lua, log.lua
 tools/                      générateurs, validateurs, tests
 ```

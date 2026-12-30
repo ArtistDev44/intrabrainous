@@ -166,6 +166,49 @@ T.test('planche d\'un autre mod (katana) : habillée, rendue à l\'identique, lu
 	T.assertEqual(f.readbacks, 1, 'pixels d\'origine gardés')
 end)
 
+T.test('katana : la lame s\'ébrèche sur ses images seules, quelques-unes à la fois', function()
+	local notch = require('scripts/blade_notch')
+	local f, writes, order = fixture(), {}, {}
+	local sheet = f.all.sean_autre_mod_1.texture
+	sheet.getHeight = function() return 64 end
+	sheet.replacePixels = function(_, data, _, _, x, y, reload)
+		writes[x .. ',' .. y] = data.bytes
+		order[#order + 1] = { x = x, reload = reload }
+	end
+	for i = 1, 7 do f.all['sean_katana_idle_' .. i] = { texture = sheet, x = 100 + 10 * i, y = 5, w = 4, h = 2 } end
+	outfit._deps.love.graphics = fakeGraphics(f)
+	local apply, asked = notch.apply, 0
+	notch.apply = function(_, bytes, stage)
+		asked = asked + 1
+		return stage == 0 and bytes or ('lame' .. stage):rep(#bytes):sub(1, #bytes)
+	end
+	outfit.setEdge(0)
+	outfit.sync('sean')
+	T.assertEqual(asked, 7)
+	local dressed = writes['60,5']
+	order = {}
+	outfit.setEdge(0)
+	T.assertEqual(#order, 0, 'rien de neuf : rien à reposer')
+	outfit.setEdge(2)
+	T.assertEqual(#order, 3)
+	T.assertTrue(order[3].reload and not order[2].reload)
+	outfit.setEdge(2)
+	outfit.setEdge(2)
+	outfit.setEdge(2)
+	T.assertEqual(#order, 7)
+	T.assertTrue(order[7].reload, 'mipmaps refaites après la dernière')
+	for i = 1, 7 do T.assertTrue(writes[(100 + 10 * i) .. ',5']:find('^lame2') ~= nil) end
+	T.assertEqual(writes['60,5'], dressed, 'les autres images ne bougent pas')
+	outfit.sync(nil)
+	T.assertEqual(writes['110,5'], (CLOTH .. SKIN):rep(4), 'images du mod rendues')
+	order = {}
+	outfit.setEdge(3)
+	T.assertEqual(#order, 0, 'sans tenue, rien')
+	outfit.sync('sean')
+	T.assertTrue(writes['110,5']:find('^lame3') ~= nil, 'reprise avec la bonne lame')
+	notch.apply = apply
+end)
+
 T.test('styles : trois tenues différentes, la recommandée par défaut', function()
 	local piece = { w = 3, h = 2, bytes = (HAIR .. CLOTH .. SKIN):rep(2) }
 	local seen = {}

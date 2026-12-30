@@ -184,9 +184,10 @@ T.test('cracheur : tire, blesse le joueur et joue ses sons', function()
 	T.assertEqual(player.damage[1].amount, 17)
 	T.assertEqual(player.damage[1].kind, 7)
 	T.assertEqual(player.damage[1].inflictor, nil)
-	T.assertEqual(sounds[1], 'ds_fung_rip')
-	T.assertEqual(sounds[2], 'ds_fung_whoosh')
-	T.assertEqual(sounds[3], 'ds_fung_thud')
+	T.assertEqual(sounds[1], 'ds_external_retch_spitter')
+	T.assertEqual(sounds[2], 'ds_fung_rip')
+	T.assertEqual(sounds[3], 'ds_fung_whoosh')
+	T.assertEqual(sounds[4], 'ds_fung_thud')
 end)
 
 T.test('cracheur : dessiné avant la composition du jeu (lumière, vision nocturne)', function()
@@ -209,7 +210,7 @@ T.test('cracheur : occupé pendant la visée seulement, jamais pour un autre zom
 		if controller:isZombieBusy(z) then busy = busy + 1 end
 		T.assertFalse(controller:isZombieBusy(other))
 	end
-	T.assertTrue(busy >= 30 and busy <= 90, 'images occupées : ' .. busy)
+	T.assertTrue(busy >= 90 and busy <= 110, 'images occupées : ' .. busy)
 end)
 
 T.test('cracheur endormi : aucun tir', function()

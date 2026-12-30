@@ -266,4 +266,26 @@ T.test('le ralenti du jeu ralentit aussi le souffle', function()
 	sound.manager.pitch = 1
 end)
 
+T.test('à bout de souffle après des coups de katana : il halète aussitôt, puis se calme', function()
+	local katana = require('scripts/katana')
+	local effort = katana.effort
+	local mask = reset()
+	run(mask, 12)
+	local calm = count('^ds_mask_in_')
+	T.assertEqual(count('court'), 0)
+	katana.effort = function() return 1 end
+	local from = clock
+	run(mask, 0.2)
+	T.assertEqual(count('^ds_mask_in_court', from), 1, 'tout de suite')
+	run(mask, 11.8)
+	T.assertTrue(count('^ds_mask_in_', from) >= calm * 1.6, 'plus rapide : ' .. count('^ds_mask_in_', from) .. ' contre ' .. calm)
+	T.assertEqual(count('siffle', from), 0)
+	katana.effort = function() return 0 end
+	run(mask, 3)
+	from = clock
+	run(mask, 8)
+	T.assertEqual(count('court', from), 0, 'le souffle est revenu')
+	katana.effort = effort
+end)
+
 T.run()

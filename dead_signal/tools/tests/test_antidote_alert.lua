@@ -11,8 +11,8 @@ local alert = require('scripts/antidote_alert')
 local cfg = config.antidoteAlert
 local S = cfg.easy
 
-local player, wall
-horde_ai.glueClearLine = function() return not wall end
+local player, wall, hidden
+horde_ai.glueClearLine = function(_, _, _, x) return not wall and not (hidden and x == player.x) end
 
 local function reset(mapID)
 	player = { x = 0, y = 0 }
@@ -24,7 +24,7 @@ local function reset(mapID)
 	controller.currentMapID = mapID or 'antidote'
 	controller.director, controller.screamer = nil, nil
 	controller.mode = 'global'
-	wall = false
+	wall, hidden = false, false
 end
 
 --- angle : regard, en radians ; par défaut dos au joueur placé à l'origine.
@@ -148,11 +148,14 @@ T.test('bruit : portée courte, moitié derrière un mur, quelques curieux seule
 	for i = 1, 10 do
 		local _, npc = add(100 + i, 0)
 		npc:onHearSound(0, 0, 3000, 2, player)
-		heard = heard + curious(npc)
+		-- le joueur est devant eux : ils l'attaquent au lieu d'aller voir d'où vient le coup
+		T.assertEqual(curious(npc), 0)
+		if not controller:findZombieEntry(npc).senses then heard = heard + 1 end
 	end
 	T.assertEqual(heard, S.investigators)
 	controller.gameTime = controller.gameTime + cfg.investigateTime + 1
-	behind:onHearSound(0, 0, 3000, 2, player)
+	hidden = true -- le bruit passe, le joueur reste caché
+	behind:onHearSound(20, 0, 3000, 2, player)
 	T.assertEqual(curious(behind), 1)
 	T.assertEqual(behind.heard, nil, 'le jeu ne reçoit rien : ni délai ni soupçon')
 end)

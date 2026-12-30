@@ -168,6 +168,10 @@ end
 local function place(npc)
 	local angle = npc:getViewAngleRad() - npc.body:getAngle()
 	local front, back = crawl_hitbox.extents(shownPose(npc))
+	-- amputé à terre : son image est dessinée un peu plus loin (scripts/downed.lua)
+	local downed = npc.__dsDown and package.loaded['scripts/downed']
+	local shift = downed and downed.lowered(npc, npc.__dsDown) or 0
+	front, back = front - shift, back + shift
 	local avatar = npc.avatar
 	local scale = type(avatar) == 'table' and tonumber(avatar.__dsRenderScale) or 1
 	local radius = crawl_hitbox.RADIUS

@@ -221,9 +221,10 @@ local function breathe(mask)
 	s = math.max(s, mask.fright or 0) -- un infecté dans le cou : il halète
 	-- près des colonies de champignons, la respiration s'alourdit
 	s = math.max(s, ((config.fungusAir or {}).breath or 0.7) * (mask.haze or 0))
+	if state.winded then s = math.max(s, 0.61 * state.winded) end -- « court », sans aller au sifflement
 	state.strain = s
 	local way = state.inhale and 'in' or 'out'
-	local period = gasmask_audio.period(s) * jitter(0.09)
+	local period = gasmask_audio.period(s) * jitter(0.09) * (state.winded and 0.6 or 1)
 	local family = 'ds_mask_' .. way .. '_' .. gasmask_audio.tier(s)
 	-- À bout de souffle, une expiration part parfois en quinte.
 	if way == 'out' and s > 0.85 and gasmask_audio.rng() < 0.12 then family = 'ds_mask_cough' end
@@ -257,6 +258,10 @@ local function step(dt, mask, player, px, py, frozen)
 		mask.spored = mask.spored - dt
 		state.exertion = math.max(state.exertion, 0.75)
 	end
+	-- à bout de souffle après des coups de katana : il halète aussitôt, et cesse dès qu'il a repris
+	local effort = require('scripts/katana').effort()
+	if effort > 0 and not state.winded then state.wait, state.inhale = math.min(state.wait, 0.1), true end
+	state.winded = effort > 0 and effort or nil
 	glass(mask)
 	-- filtre neuf : une grande bouffée
 	if state.filter and (mask.filter or 1) > state.filter + 0.001 then state.wait, state.inhale = 0.25, true end

@@ -85,6 +85,7 @@ end
 --- Enveloppe les deux façons de tomber, une fois par zombie.
 local function wrap(npc)
 	npc.__dsRising = true
+	require('scripts/downed').guardDeath(npc) -- achevé au sol, il y meurt sans pivoter
 	local die, knock = npc.die, npc.knockUnconscious
 	if type(die) ~= 'function' or type(knock) ~= 'function' then return end
 	npc.die = function(self, attacker, inflictor, skip, ...)

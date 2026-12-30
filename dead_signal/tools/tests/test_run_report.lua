@@ -289,6 +289,30 @@ T.test('réponses du banc : une par situation, écrites tout de suite', function
 	T.assertEqual(field('r1_b02'), nil)
 end)
 
+T.test('infectés déplacés d\'un coup : relevés, jamais comptés comme des fautes, remis à zéro après', function()
+	disk = nil
+	reboot()
+	local watch = require('scripts/jump_watch')
+	watch.reset()
+	_G.camera = { getViewBox = function() return 0, 0, 1000, 600 end }
+	local owner = newOwner()
+	local npc = { x = 200, y = 200, getState = function() return { id = 'goon_alert' } end }
+	owner.mode, owner.zombies = 'global', { { actor = npc, category = 'normal' } }
+	owner.getPlayerPos = function() return 500, 300 end
+	watch.update(owner, 0.01)
+	play(owner, 6)
+	npc.x = 260
+	watch.update(owner, 0.01)
+	run_report.finish('mort')
+	T.assertEqual(field('r1_sauts'), 'total:1')
+	T.assertTrue(field('r1_s01'):find('^saut 60 px'), field('r1_s01'))
+	T.assertEqual(field('r1_e01'), nil)
+	run_report.close()
+	T.assertEqual(select(2, watch.report()), 0, 'la partie suivante repart de rien')
+	_G.camera = nil
+	package.loaded['scripts/jump_watch'] = nil
+end)
+
 T.test('mode zombie du menu : gardé au lancement suivant, avec le code du jeu seul', function()
 	local zombie_state = require('scripts/zombie_state')
 	-- Comme en jeu : ni `bitser` ni écriture de fichier pour un mod.

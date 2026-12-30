@@ -116,7 +116,7 @@ T.test('menu : bouton avant Options ; le clic change fond, musique et libellé, 
 	T.assertEqual(#f.menu.bgElements, 1)
 	T.assertEqual(f.menu.bgElements[1].quad, zombie_menu.IMAGE)
 	T.assertEqual(f.played[#f.played], 7)
-	T.assertEqual(f.registered.contents[1][1], 'mods/ds/files/music/ds_ambience_calm.ogg')
+	T.assertEqual(f.registered.contents[1][1], 'mods/ds/files/music/ds_music_menu.ogg')
 
 	f.click()
 	T.assertFalse(f.synced[#f.synced])
@@ -196,7 +196,7 @@ T.test('Zombie : retiré du menu des modificateurs, toujours enregistré pour le
 	local f = makeBootstrap()
 	T.assertTrue(f.mutators.zombie ~= nil)
 	for _, m in ipairs(f.game.DIFFICULTY_MUTATORS) do T.assertTrue(m.id ~= 'zombie') end
-	T.assertEqual(#f.game.DIFFICULTY_MUTATORS, 8)
+	T.assertEqual(#f.game.DIFFICULTY_MUTATORS, 9)
 end)
 
 T.test('mode : allume Zombie et le vert sans case ; les autres cases ne l éteignent pas', function()

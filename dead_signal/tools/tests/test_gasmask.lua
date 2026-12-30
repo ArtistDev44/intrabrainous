@@ -167,7 +167,7 @@ T.test('les coups du jeu abîment le masque, lus sur la santé', function()
 	T.assertNear(player.facts.ds_mask, shown.integrity)
 end)
 
-T.test('un masque se ramasse en passant, s\'il vaut mieux que le sien', function()
+T.test('un masque se prend avec la touche d\'interaction, s\'il vaut mieux que le sien', function()
 	local owner = fresh()
 	run(owner, 1)
 	local state = gasmask.getState()
@@ -175,8 +175,12 @@ T.test('un masque se ramasse en passant, s\'il vaut mieux que le sien', function
 	local before = #state.spots
 	player.x, player.y = spot.x, spot.y
 	run(owner, 0.1)
-	T.assertEqual(#state.spots, before, 'masque intact : on le laisse')
+	T.assertFalse(gasmask.interact(), 'masque intact : rien à proposer')
 	state.mask.integrity = 0.3
+	run(owner, 0.5)
+	T.assertEqual(#state.spots, before, 'en passant dessus, rien ne se passe')
+	T.assertEqual(state.offer, spot)
+	T.assertTrue(gasmask.interact())
 	run(owner, 0.1)
 	T.assertEqual(state.mask.integrity, 1)
 	T.assertEqual(#state.spots, before - 1)
@@ -353,7 +357,20 @@ T.test('filtres posés, proposés à portée, pris par la touche d\'interaction 
 	T.assertTrue(objectSelector:attemptInteract(player))
 	T.assertEqual(state.mask.filter, 1)
 	T.assertEqual(state.mask.air, 1)
+	T.assertEqual(prompt.text, 'Change filter')
 	T.assertEqual(#state.filters, before - 1)
+	-- un masque : la même touche, un autre mot
+	for i, words in ipairs({ 'Change mask', 'Put on the mask' }) do
+		local at = state.spots[1]
+		player.x, player.y = at.x, at.y + 20
+		state.mask.integrity = i == 1 and 0.6 or 0
+		run(owner, 1.5)
+		T.assertEqual(prompt.text, words)
+		T.assertEqual(prompt.at, at)
+		T.assertTrue(objectSelector:attemptInteract(player))
+		run(owner, 0.1)
+		T.assertEqual(state.mask.integrity, 1)
+	end
 	T.assertTrue(killed > 0, 'invite retirée')
 	run(owner, 0.1)
 	T.assertTrue(player.facts.ds_filter > 0.99, 'gardé par la sauvegarde')

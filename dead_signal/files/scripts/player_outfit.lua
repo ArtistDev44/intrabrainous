@@ -19,6 +19,7 @@ local player_outfit = {}
 
 local log = require('scripts/log')
 local painter = require('scripts/player_outfit_painter')
+local blade_notch = require('scripts/blade_notch')
 local pixels = require('scripts/pixels')
 
 -- Une image de repère par planche du jeu : elle dit quelle texture vient d'où. Un nom
@@ -39,6 +40,9 @@ local VARIANTS = { sean = 'sean', player = 'steve' }
 local state = { applied = nil, texture = nil, failed = {} }
 -- Pixels d'origine des planches d'autres mods : texture -> { nom -> morceau }.
 local originals = setmetatable({}, { __mode = 'k' })
+-- Images du katana déjà habillées, à ébrécher : { texture, frame, piece, bytes, stage }.
+local blades = {}
+local PER_FRAME = 3 -- images de la lame reposées à chaque image du jeu
 
 local function deps() return player_outfit._deps or {} end
 local function loveAPI() return deps().love or love end
@@ -151,7 +155,7 @@ local function rewriteModSheets(kind, redraw)
 					piece = pixels.crop(api, sheet, frame.x, frame.y, frame.w, frame.h)
 					saved[frame.name] = piece
 				end
-				put(api, texture, frame, redraw(piece, frame.name), i == #frames)
+				put(api, texture, frame, redraw(piece, frame.name, texture, frame), i == #frames)
 				done = done + 1
 			end
 		end)
@@ -188,7 +192,14 @@ end
 --- Habille le type de joueur donné ('sean' | 'steve').
 local function apply(kind)
 	-- une image empruntée à Steve se peint avec ses couleurs à lui
-	local function dress(piece, name) return painter.paint(piece, player_outfit.wearer(name), name) end
+	blades = {}
+	local function dress(piece, name, texture, frame)
+		local bytes = painter.paint(piece, player_outfit.wearer(name), name)
+		if not (texture and name:find('_katana_', 1, true)) then return bytes end
+		local stage = state.edge or 0
+		blades[#blades + 1] = { texture = texture, frame = frame, piece = piece, bytes = bytes, stage = stage }
+		return blade_notch.apply(piece, bytes, stage)
+	end
 	local done = rewrite(kind, dress)
 	done = done + rewriteModSheets(kind, dress)
 	dlog(kind .. ' habillé, ' .. done .. ' images')
@@ -197,6 +208,7 @@ end
 
 --- Remet les images du jeu, relues dans ses propres fichiers.
 local function restore(kind)
+	blades = {}
 	local function original(piece) return piece.bytes end
 	local done = rewrite(kind, original)
 	done = done + rewriteModSheets(kind, original)
@@ -251,10 +263,30 @@ end
 
 function player_outfit.applied() return state.applied end
 
+--- L'usure de la lame tenue par Sean (katana.stage, 0 à 3) : ses images sont reposées quelques-unes
+-- à la fois, sans à-coup. Sans tenue posée, rien.
+function player_outfit.setEdge(stage)
+	state.edge = stage
+	if not state.applied then return end
+	local todo = {}
+	for _, b in ipairs(blades) do
+		if b.stage ~= stage and #todo < PER_FRAME then todo[#todo + 1] = b end
+	end
+	for i, b in ipairs(todo) do
+		b.stage = stage
+		local ok, err = pcall(put, loveAPI(), b.texture, b.frame, blade_notch.apply(b.piece, b.bytes, stage), i == #todo)
+		if not ok then
+			blades = {}
+			dlog('lame ébréchée : ' .. tostring(err))
+			return
+		end
+	end
+end
+
 --- À appeler quand le jeu a rechargé ses textures (résolution changée) : l'objet
 -- Image reste le même mais retrouve les pixels du fichier, donc plus rien à rendre.
-function player_outfit.forget() state.applied, state.texture = nil, nil end
+function player_outfit.forget() state.applied, state.texture, blades = nil, nil, {} end
 
-function player_outfit._reset() state.applied, state.texture, state.failed = nil, nil, {} end
+function player_outfit._reset() state.applied, state.texture, state.failed, state.edge, blades = nil, nil, {}, nil, {} end
 
 return player_outfit

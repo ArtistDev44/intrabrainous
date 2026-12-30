@@ -705,7 +705,15 @@ local function forceAlert(npc)
 		return false
 	end
 	local alert = npc:getStateObject(npc.ALERT_STATE or 'goon_alert')
-	if not alert or npc:getState() == alert then return false end
+	local current = npc:getState()
+	if not alert or current == alert then return false end
+	-- Assis : l'animation du jeu le lève et l'écarte du siège. Mis en alerte tel quel, il restait
+	-- figé dans son siège (corps statique) jusqu'au garde-fou.
+	if type(current) == 'table' and current.id == 'goon_idle_sitting' and current.object
+		and type(current.goToAlert) == 'function' then
+		current:goToAlert()
+		return npc:getState() ~= current
+	end
 	npc:setState(alert)
 	if npc:getState() ~= alert and horde_ai.isStunned(npc) then return false end
 	-- « always » empêche tout retour au calme (alert.lua:834).
@@ -780,10 +788,35 @@ local function chaseUpdate(npc)
 	end
 end
 
+--- Assis : aveuglé, électrisé ou tué, le jeu le posait d'un coup devant son siège (44 px,
+-- idle_sitting.lua:109, 132 et 137). Il y glisse (scripts/pace.lua).
+local SEATED = { goon_idle_sitting = true, goon_idle_sitting_down = true }
+
+local function leaveSeatSmoothly(npc, state)
+	for _, name in ipairs({ 'onFlashbanged', 'onHitTaser', '_adjustActorPosition' }) do
+		local original = state[name]
+		if type(original) == 'function' then
+			state[name] = function(...)
+				local x, y = npc.x, npc.y
+				local answer = original(...)
+				local tx, ty = npc.x, npc.y
+				if x and tx and math.abs(tx - x) + math.abs(ty - y) > 4 then
+					pcall(function()
+						npc:setPos(x, y)
+						if not require('scripts/pace').glide(npc, tx, ty) then npc:setPos(tx, ty) end
+					end)
+				end
+				return answer
+			end
+		end
+	end
+end
+
 local function simplifyState(npc, state)
 	if type(state) ~= 'table' or state.__dsSimple then return end
 	if state.id == 'goon_dead' or state.id == 'goon_choked' then return end
 	state.__dsSimple = true
+	if SEATED[state.id] then leaveSeatSmoothly(npc, state) end
 	-- zombie_types.protectState poserait un goToFear qui repasse par goToAlert.
 	state.__dsZombieProtected = true
 	silence(state, HUMAN_REACTIONS)
@@ -1218,10 +1251,12 @@ horde_ai.contactCfg = {
 	gap = 4,         -- px : ce que les mains gardent sur le corps du joueur
 	playerHalf = 15, -- px : demi-corps du joueur (player_controller, hitbox 30)
 	margin = 2,      -- px : sous meleeRange, sinon le coup ne trouve plus sa cible
-	step = 6,        -- px : recul maximal par image, jamais un saut visible
+	speed = 180,     -- px/s : il recule en glissant, jamais d'un bond (6 px par image en faisaient un)
+	follow = 320,    -- px/s : plus la vitesse du joueur qui avance sur lui, à concurrence de celle-ci
 	crowd = 70,      -- px : à moins du joueur, les corps ne se recouvrent plus...
 	overlap = 2,     -- px : ...au-delà de ce frottement
-	slide = 1.2,     -- px : pas de côté maximal par image (environ 70 px/s)
+	slide = 90,      -- px/s : pas de côté
+	yield = 0.5,     -- part du chevauchement rendue par image : à 1, serrés à plusieurs, ils tremblaient
 }
 
 --- Distance de centre à centre à garder : les bras selon la taille, jamais moins
@@ -1233,11 +1268,33 @@ function horde_ai.stopDistance(meleeRange, scale, hitbox)
 	return math.min(wanted, (tonumber(meleeRange) or 33) - c.margin)
 end
 
+--- Vitesse d'écartement (px/s) vers (ux, uy) : la sienne, plus celle du joueur qui avance sur lui.
+function horde_ai.apartSpeed(ux, uy, pvx, pvy)
+	local c = horde_ai.contactCfg
+	return c.speed + math.max(0, math.min(c.follow, (pvx or 0) * ux + (pvy or 0) * uy))
+end
+
+--- Ce zombie est-il écarté du joueur par controller:updateContactDistance (en chasse, debout,
+--- libre de ses mouvements) ? Les autres le sont par scripts/pace.lua : jamais les deux à la fois.
+function horde_ai.keepsContact(owner, z)
+	local npc = z.actor
+	return npc ~= nil and not (owner.isDormantZombie and owner:isDormantZombie(z)) and not npc.__dsSenses
+		and not npc.dead and not npc.unconscious and not npc.__dsDown and not npc.__dsVaulting
+		and not horde_ai.isPhysicalState(horde_ai.stateID(npc))
+end
+
+--- Tenu ou tué par le joueur (égorgement, prise) : le jeu superpose exprès les deux corps.
+function horde_ai.isHeld(npc)
+	local id = horde_ai.stateID(npc)
+	return id ~= nil and id ~= 'goon_burning' and HELD_STATES[id] == true
+end
+
 --- Fait reculer un zombie trop près, le long de l'axe joueur → zombie. Seul le
 -- zombie bouge (le joueur n'est jamais poussé ni bloqué) et sa vitesse vers le
 -- joueur est annulée. `isFree(x, y)` refuse un recul dans un mur.
--- @return true si le corps a été déplacé
-function horde_ai.glueKeepApart(npc, px, py, isFree)
+-- @param dt durée de l'image ; pvx, pvy vitesse du joueur
+-- @return true si le corps a été déplacé, et de combien (x, y)
+function horde_ai.glueKeepApart(npc, px, py, isFree, dt, pvx, pvy)
 	local body = npc and npc.body
 	if not (body and px and py) then return false end
 	local x, y = body:getPosition()
@@ -1250,7 +1307,7 @@ function horde_ai.glueKeepApart(npc, px, py, isFree)
 	if not (dist < stop - 0.5) then return false end
 	local ux, uy = 1, 0
 	if dist > 0.001 then ux, uy = dx / dist, dy / dist end
-	local move = math.min(stop - dist, horde_ai.contactCfg.step)
+	local move = math.min(stop - dist, horde_ai.apartSpeed(ux, uy, pvx, pvy) * (dt or 1 / 60))
 	local nx, ny = x + ux * move, y + uy * move
 	if isFree and not isFree(nx, ny) then return false end
 	body:setPosition(nx, ny)
@@ -1259,16 +1316,17 @@ function horde_ai.glueKeepApart(npc, px, py, isFree)
 		local toward = vx * ux + vy * uy
 		if toward < 0 then body:setLinearVelocity(vx - toward * ux, vy - toward * uy) end
 	end
-	return true
+	return true, nx - x, ny - y
 end
 
 --- Au contact, chacun se fait sa place : deux corps qui se recouvrent glissent le long du
 -- cercle autour du joueur, chacun de son côté, juste assez pour être côte à côte. Le jeu coupe la
 -- collision entre deux PNJ après 0,5 s de frottement (goon.lua:5570) : allant tous droit au
 -- joueur, ils finiraient en un seul point. Personne ne va chercher une place plus loin.
--- @param list acteurs en chasse ; isFree(x, y) refuse un pas dans un mur
-function horde_ai.glueShoulder(list, px, py, isFree)
+-- @param list acteurs en chasse ; isFree(x, y) refuse un pas dans un mur ; dt durée de l'image
+function horde_ai.glueShoulder(list, px, py, isFree, dt)
 	local c = horde_ai.contactCfg
+	local reach = c.slide * (dt or 1 / 60)
 	local near = {}
 	for _, npc in ipairs(list) do
 		if npc.body and px and py then
@@ -1293,7 +1351,7 @@ function horde_ai.glueShoulder(list, px, py, isFree)
 		end
 	end
 	for _, m in ipairs(near) do
-		local move = math.max(-c.slide, math.min(c.slide, m.push))
+		local move = math.max(-reach, math.min(reach, m.push * c.yield))
 		if math.abs(move) > 0.05 then
 			local ux, uy = -math.sin(m.angle), math.cos(m.angle)
 			if not isFree or isFree(m.x + ux * move, m.y + uy * move) then
@@ -1404,7 +1462,7 @@ function horde_ai.glueAttachPlayerSlow(player)
 			local r = pself.__dsHordeSlow
 			if r then
 				r.base = tonumber(pself.slowdown) or r.base
-				pself.slowdown = r.base * r.mult * (r.infection or 1)
+				pself.slowdown = r.base * r.mult * (r.infection or 1) * (r.blade or 1)
 				if pself.updateMoveSpeed then
 					pcall(pself.updateMoveSpeed, pself)
 				end
@@ -1427,7 +1485,7 @@ function horde_ai.glueSetPlayerSlow(player, mult)
 	horde_ai.glueAttachPlayerSlow(player)
 	local rec = player.__dsHordeSlow
 	rec.mult = mult
-	player.slowdown = rec.base * mult * (rec.infection or 1)
+	player.slowdown = rec.base * mult * (rec.infection or 1) * (rec.blade or 1)
 	if player.updateMoveSpeed then
 		pcall(player.updateMoveSpeed, player)
 	end
@@ -1442,6 +1500,14 @@ function horde_ai.glueSetInfectionSlow(player, mult)
 	horde_ai.glueAttachPlayerSlow(player)
 	local rec = player.__dsHordeSlow
 	rec.infection = math.max(0.5, math.min(1, mult))
+	return horde_ai.glueSetPlayerSlow(player, rec.mult)
+end
+
+--- Troisième facteur : la lame coincée dans un corps (scripts/katana.lua).
+function horde_ai.glueSetBladeSlow(player, mult)
+	if not player or type(mult) ~= 'number' or not horde_ai.glueAttachPlayerSlow(player) then return false end
+	local rec = player.__dsHordeSlow
+	rec.blade = math.max(0.05, math.min(1, mult))
 	return horde_ai.glueSetPlayerSlow(player, rec.mult)
 end
 

@@ -2,8 +2,9 @@
 --
 -- Un lanceur qui voit le joueur s'arrête, arme, lance vers l'endroit visé puis reprend sa
 -- course. Deux lancers alternent, chacun avec son annonce, sa traînée et son impact :
---   'arm'    il s'arrache le bras droit et le jette, tournoyant, dans un sillage de sang vert
---            et de spores. Il reste manchot, moignon couvert de champignons, qui finissent
+--   'arm'    il saisit son bras droit, se l'arrache, le brandit derrière lui (visée figée) et le
+--            jette, tournoyant, dans un sillage de sang vert et de spores. Un geste long, à voir
+--            venir ; joueur caché ou bras déjà perdu avant l'arrachement : il renonce. Il reste manchot, moignon couvert de champignons, qui finissent
 --            par refaire un bras (armState) ;
 --   'bunch'  il arrache de son dos une grappe de polypores, qui éclate en nuage de spores et
 --            laisse un tapis fongique toxique (là où il retombe sans toucher le joueur).
@@ -21,13 +22,15 @@
 --   api:isBusy(actor)                        true pendant la préparation du tir
 --   api:armState(actor)                      nil (deux bras), 'gone' ou la repousse 1..3
 --   api:reset() / configure(cfg, callbacks) / getState()
---   deps.onWindup(x, y, actor, sorte), deps.onSpit(x, y, actor, sorte) au départ,
+--   deps.onWindup(x, y, actor, sorte), deps.onTear(x, y, actor) quand le bras va céder,
+--   deps.onSpit(x, y, actor, sorte) au départ,
 --   deps.onHit(x, y, actor, degats), deps.onRegrow(x, y, actor),
 --   deps.onSplash(x, y, raison, sorte) avec raison = 'player' | 'wall' | 'range',
 --   deps.onCarpet(x, y) quand un tapis s'étale, deps.armSprite(actor) -> image du bras
 --   { texture, quad, w, h } (sans elle, un bras au pixel est dessiné)
 -- Tant que apply() n'a pas réussi, aucun cracheur ne tire : une attaque dont le
 -- signal visuel ne peut pas être dessiné serait impossible à esquiver.
+-- entry.tell (1 saisit, 2 arrache, 3 brandit) donne l'image du bras à scripts/zombie_anim.lua.
 --
 -- API MOTEUR, prouvées par désassemblage (_reference/api_dump/, « src » = ligne
 -- du source d'origine, « dump » = ligne du fichier .lua.txt) :
@@ -72,6 +75,7 @@ local spitter = {}
 
 local log = require('scripts/log')
 local kit = require('scripts/fungus_kit')
+local horde_ai = require('scripts/horde_ai')
 local world_layer = require('scripts/world_layer')
 
 spitter.CATEGORY = 'spitter'
@@ -84,14 +88,21 @@ spitter.DEFAULTS = {
 	maxRange = 320,          -- px : distance maximale pour commencer un tir
 	losRetry = 0.2,          -- s entre deux tests de vue ratés (coût des raycasts)
 	-- rythme
-	windup = 0.6,            -- s de préparation visible, zombie arrêté
-	aimLock = 0.15,          -- s avant le tir : la visée ne suit plus le joueur
+	windup = 0.85,           -- s de préparation visible de la grappe, zombie arrêté
+	aimLock = 0.2,           -- s avant le tir : la visée ne suit plus le joueur
+	armWindup = 1.6,         -- s : le bras, geste entier
+	armTear = 0.5,           -- s après le début : il l'arrache…
+	armRaise = 0.95,         -- … puis le brandit derrière lui
+	armLock = 0.35,          -- s avant le tir : visée figée
+	tearLead = 0.18,         -- s : le craquement de ds_fung_rip vient après son début
 	cooldown = 2.6,          -- s entre deux tirs d'un même zombie
 	cooldownSpread = 0.7,    -- s : décalage propre à chaque zombie, de 0 à cette valeur
 	firstDelay = 0.5,        -- s avant le premier tir (décalage en plus)
 	minGap = 0.25,           -- s entre deux débuts de préparation, tous zombies
 	-- projectile
 	speed = 260,             -- px/s : assez lent pour être esquivé
+	armSpeed = 210,          -- px/s : le bras, plus lent, qu'on voit tournoyer
+	armSpin = 0.075,         -- rad par px parcouru : deux tours et demi par seconde
 	maxFlight = 420,         -- px parcourus avant de retomber
 	hitRadius = 16,          -- px : rayon du corps du joueur (hitboxW = 32)
 	mouthOffset = 13,        -- px entre le centre du zombie et sa bouche
@@ -270,7 +281,7 @@ function spitter.new(cfg, deps)
 	--- Met fin à la préparation et rend sa course au zombie.
 	local function release(npc, entry)
 		if not entry.windup then return end
-		entry.windup = nil
+		entry.windup, entry.tell = nil, nil
 		if not isDown(npc) then try(npc, 'setPathUseDelay', 0) end
 	end
 
@@ -348,7 +359,10 @@ function spitter.new(cfg, deps)
 			return
 		end
 		entry.kind = nextKind(npc, entry)
-		entry.windup, entry.height = cfg.windup, height
+		local arm = entry.kind == 'arm'
+		entry.span, entry.lock = arm and cfg.armWindup or cfg.windup, arm and cfg.armLock or cfg.aimLock
+		entry.windup, entry.height, entry.torn = entry.span, height, nil
+		entry.tell = arm and 1 or nil
 		state.gap = cfg.minGap
 		aimAt(entry, x, y, px, py)
 		hold(npc, entry, x, y)
@@ -366,6 +380,7 @@ function spitter.new(cfg, deps)
 			actor = npc, x = x, y = y, startX = x, startY = y,
 			dirX = entry.dirX, dirY = entry.dirY, height = entry.height,
 			travelled = 0, lead = cfg.mouthOffset, damageMult = damageMult, kind = kind,
+			speed = kind == 'arm' and cfg.armSpeed or cfg.speed,
 			sprite = nil,
 		}
 		if kind == 'arm' and type(deps.armSprite) == 'function' then
@@ -376,6 +391,23 @@ function spitter.new(cfg, deps)
 		notify('onSpit', entry.x, entry.y, npc, kind)
 	end
 
+	--- Le geste du bras. false : il renonce avant de l'arracher (joueur caché, bras perdu).
+	local function armStep(npc, entry, x, y, px, py, ctx)
+		local age = entry.span - entry.windup
+		if not entry.torn and age >= cfg.armTear - cfg.tearLead then
+			local ok, wall = raycast(ctx.player, x, y, px, py, entry.height, ctx.world)
+			if not ok or wall or npc.__dsMaim then
+				release(npc, entry)
+				entry.cooldown, entry.kind = cfg.losRetry, 'bunch' -- le bras reste le prochain
+				return false
+			end
+			entry.torn = true
+			notify('onTear', x, y, npc)
+		end
+		entry.tell = age >= cfg.armRaise and 3 or age >= cfg.armTear and 2 or 1
+		return true
+	end
+
 	local function updateSpitter(npc, entry, dt, ctx, px, py, damageMult)
 		local x, y = centerOf(npc)
 		if not x then return release(npc, entry) end
@@ -384,13 +416,16 @@ function spitter.new(cfg, deps)
 			entry.stage = arm
 			notify('onRegrow', x, y, npc)
 		end
+		-- aveuglé, suffoquant, renversé : le geste s'arrête là
+		if horde_ai.isPhysicalState(horde_ai.stateID(npc)) then return release(npc, entry) end
 		if not entry.windup then
 			entry.cooldown = math.max(0, entry.cooldown - dt)
 			if entry.cooldown <= 0 then tryStart(npc, entry, x, y, px, py, ctx) end
 			return
 		end
 		entry.windup = entry.windup - dt
-		if entry.windup > cfg.aimLock then aimAt(entry, x, y, px, py) end
+		if entry.kind == 'arm' and not armStep(npc, entry, x, y, px, py, ctx) then return end
+		if entry.windup > entry.lock then aimAt(entry, x, y, px, py) end
 		hold(npc, entry, x, y)
 		if entry.windup <= 0 then fire(npc, entry, x, y, damageMult) end
 	end
@@ -425,7 +460,7 @@ function spitter.new(cfg, deps)
 
 	--- Avance un projectile. Retourne false quand il doit disparaître.
 	local function advance(shot, dt, ctx, px, py)
-		local distance = math.min(cfg.speed * dt + shot.lead, cfg.maxFlight - shot.travelled)
+		local distance = math.min(shot.speed * dt + shot.lead, cfg.maxFlight - shot.travelled)
 		shot.lead = 0
 		local nx, ny = shot.x + shot.dirX * distance, shot.y + shot.dirY * distance
 		local ok, wallX, wallY = raycast(ctx.player, shot.x, shot.y, nx, ny,
@@ -672,8 +707,8 @@ function spitter.new(cfg, deps)
 	-- L'éclat final, commun, annonce que la visée est figée.
 	local function drawWindup(g, entry)
 		local c = spitter.COLORS
-		local progress = math.max(0, math.min(1, 1 - entry.windup / cfg.windup))
-		local locked = entry.windup <= cfg.aimLock
+		local progress = math.max(0, math.min(1, 1 - entry.windup / entry.span))
+		local locked = entry.windup <= entry.lock
 		local cx, cy = entry.x - entry.dirX * cfg.mouthOffset, entry.y - entry.dirY * cfg.mouthOffset
 		if entry.kind == 'bunch' then
 			local x, y = cx + entry.dirX * 6, cy + entry.dirY * 6
@@ -688,7 +723,7 @@ function spitter.new(cfg, deps)
 			end
 		else
 			local sx, sy = cx - entry.dirY * 7, cy + entry.dirX * 7 -- épaule droite
-			if progress > 0.25 then
+			if entry.tell and entry.tell > 1 then
 				local out = math.atan2(entry.dirX, -entry.dirY)
 				for i = 1, 9 do
 					local t = (state.time * 2.2 + i * GOLDEN) % 1
@@ -734,7 +769,7 @@ function spitter.new(cfg, deps)
 		g.setBlendMode('alpha', 'alphamultiply')
 		disc(g, c.rim, 0.35, shot.x, shot.y, 8)
 		if arm then
-			severedArm(g, shot.x, shot.y, shot.travelled * 0.11, shot.sprite, 1)
+			severedArm(g, shot.x, shot.y, shot.travelled * cfg.armSpin, shot.sprite, 1)
 		else
 			cluster(g, shot.x, shot.y, shot.travelled * 0.06, 1, 1)
 		end
@@ -760,7 +795,7 @@ function spitter.new(cfg, deps)
 			return
 		end
 		local rest = math.max(0, math.min(1, (cfg.restTime - s.age) / 0.6))
-		severedArm(g, s.x, s.y, (s.spin or 0) * 0.11, s.sprite, rest)
+		severedArm(g, s.x, s.y, (s.spin or 0) * cfg.armSpin, s.sprite, rest)
 		if p >= 1 then return end
 		for i = 1, 9 do
 			local a = s.angle + i * 2 * math.pi / 9
@@ -829,7 +864,7 @@ function spitter.new(cfg, deps)
 	local function drawSignals(g, part)
 		if part ~= 'ground' then world_layer.emissive(g, function(pen)
 			for _, entry in pairs(state.spitters) do
-				if entry.windup and entry.windup <= cfg.aimLock then pen.circle('fill', entry.x, entry.y, 2, 12) end
+				if entry.windup and entry.windup <= entry.lock then pen.circle('fill', entry.x, entry.y, 2, 12) end
 			end
 			for _, shot in ipairs(state.projectiles) do pen.circle('fill', shot.x, shot.y, 4, 14) end
 		end) end

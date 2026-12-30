@@ -73,17 +73,34 @@ demandé. `tools/provenance.py` n'accepte que cette image exacte.
 
 ### Synthèse originale
 
-La musique et les effets de base sont **originaux, licence CC0 1.0**. Ils sont
+Les effets de base et la couche grave du Tank sont **originaux, licence CC0 1.0**. Ils sont
 synthétisés programmatiquement par `tools/generate_audio.py` (numpy) et encodés
 en OGG Vorbis avec ffmpeg — aucune musique commerciale ni bande-son extraite
 d'un autre jeu.
 
-- `files/music/ds_ambience_{calm,combat,tank}.ogg` (boucles de 72 s)
+- `files/music/ds_ambience_tank.ogg` (boucle de 72 s)
 - `files/sounds/**.ogg`, hors les trente-sept fichiers `ds_external_*.ogg`
   ci-dessous (la mèche et l'éclatement de l'explosif, `ds_exploder_fuse.ogg`,
   `ds_exploder_shot.ogg` et `ds_exploder_burst.ogg`, l'inspiration et le cri de secours du hurleur,
   `ds_screamer_inhale.ogg` et `ds_screamer_scream.ogg`, sont donc originaux ; son explosion est le son du jeu,
   joué par le jeu et non copié)
+
+### Musiques du mode zombie
+
+Trois morceaux d'OpenGameArt, préparés par `tools/prepare_music.py` (niveau, raccord de boucle,
+encodage) :
+
+| Fichier | Morceau | Auteur | Licence |
+| --- | --- | --- | --- |
+| `files/music/ds_music_night.ogg` | « Post Apocalyptic Wastelands » (Horror Atmosphere), https://opengameart.org/node/79273 | Juhani Junkala (SubspaceAudio) | CC0 1.0 |
+| `files/music/ds_music_menu.ogg` | « Infestation in the Control Room » (Ambience Pack 1), https://opengameart.org/content/ambience-pack-1-sci-fi-horror | Joth | CC0 1.0 |
+| `files/music/ds_music_hunt.ogg` | « Dark Ambience Loop », https://opengameart.org/content/dark-ambience-loop | Iwan Gabovitch | **CC-BY 3.0**, https://creativecommons.org/licenses/by/3.0/ |
+
+Le dernier n'est pas CC0 : son auteur doit être cité dans le jeu, sous la forme « Dark Ambience Loop by
+Iwan Gabovitch qubodup.net ». C'est fait dans la fiche « Aide des touches » (`files/scripts/help_sheet.lua`),
+ici et dans le README. Modifications apportées : niveau baissé, fin fondue sur le début, point de départ de
+la boucle déplacé. Il est déclaré `CC_BY`, statut qui bloque `package.sh --workshop` tant que l'auteur du
+mod n'a pas accepté cette condition.
 
 ### Voix externes libres et dérivés distribués
 

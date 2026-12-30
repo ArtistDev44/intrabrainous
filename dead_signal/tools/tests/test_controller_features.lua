@@ -8,6 +8,7 @@ local zombie_types = require('scripts/zombie_types')
 local originalStartQuarantineMode = controller.startQuarantineMode
 local originalGivePlayerLoadout = controller.givePlayerLoadout
 local originalGiveBlade = controller.giveBlade
+local originalOnMapLoaded = controller.onMapLoaded
 
 _G.print = function() end
 _G.love = { timer = { getTime = function() return 1000 end } }
@@ -26,7 +27,7 @@ local function reset()
 	controller.director = nil
 	controller.zombies = {}
 	controller.spawnPoints = {}
-	controller.features = { zombie = false, waves = false }
+	controller.features = { zombie = false, waves = false, katana = false }
 	controller.rng = T.makeRng(42)
 	controller.gameTime = 0
 	controller.started = true
@@ -303,6 +304,12 @@ T.test('giveBlade : donnée une fois, jamais en double après une reprise de sau
 		addWeapon = function(_, w) bag[#bag + 1] = w end,
 	} end
 	controller.bladeGiven, controller.bladeWeapon = nil, nil
+	controller.features = { zombie = true, waves = true, katana = false }
+	controller:giveBlade()
+	controller.bladeTimer = 0
+	controller:keepBlade(1)
+	T.assertEqual(#bag, 0, 'modificateur Katana éteint : aucune lame, même en mode zombie')
+	controller.features.katana = true
 	controller:giveBlade()
 	T.assertEqual(#bag, 1)
 	controller.bladeGiven, controller.bladeWeapon = nil, nil
@@ -310,6 +317,44 @@ T.test('giveBlade : donnée une fois, jamais en double après une reprise de sau
 	T.assertEqual(#bag, 1, 'la lame de la sauvegarde suffit')
 	T.assertEqual(controller.bladeWeapon, bag[1])
 	_G.weapons = savedWeapons
+end)
+
+T.test('Katana : hors du mode zombie, il ne donne rien et n\'accroche rien', function()
+	reset()
+	controller.giveBlade = originalGiveBlade
+	controller.features = { zombie = false, waves = false, night = false, minimap = false, katana = true }
+	local savedWeapons, savedPlayer, savedWorld = _G.weapons, _G.getPlayerActor, _G.game.worldObject
+	local savedMap, savedTeardown, savedHook = controller.onMapLoaded, controller.teardownMode, controller.installUpdateHook
+	controller.onMapLoaded, controller.teardownMode = originalOnMapLoaded, function() end
+	local bag, hooks = {}, 0
+	controller.installUpdateHook = function() hooks = hooks + 1 end
+	_G.weapons = { registeredByID = { katana = {} }, instantiate = function(_, id) return { id = id } end }
+	_G.getPlayerActor = function() return {
+		getWeaponByID = function(_, id) for _, w in ipairs(bag) do if w.id == id then return w end end end,
+		addWeapon = function(_, w) bag[#bag + 1] = w end,
+	} end
+	_G.game.worldObject = { getMapID = function() return 'iv2_map3' end }
+	controller.bladeGiven, controller.bladeWeapon, controller.mode, controller.modeActive = false, nil, nil, false
+	controller:onMapLoaded()
+	T.assertEqual(controller.mode, nil)
+	T.assertEqual(hooks, 0)
+	for _, other in ipairs({ 'minimap', 'night' }) do -- un autre modificateur ne le donne pas non plus
+		controller.features = { zombie = false, waves = false, katana = true, [other] = true }
+		controller:giveBlade()
+		controller.bladeTimer = 0
+		controller:keepBlade(1)
+	end
+	T.assertEqual(#bag, 0)
+	controller.features = { zombie = true, katana = true }
+	controller.bladeTimer = 0
+	controller:keepBlade(1)
+	T.assertEqual(bag[1] and bag[1].id, 'katana', 'en mode zombie')
+	bag[1] = nil -- le menu d'équipement de la campagne retire toutes les armes
+	controller.bladeTimer = 0
+	controller:keepBlade(1)
+	T.assertEqual(bag[1] and bag[1].id, 'katana', 'il revient')
+	controller.onMapLoaded, controller.teardownMode, controller.installUpdateHook = savedMap, savedTeardown, savedHook
+	_G.weapons, _G.getPlayerActor, _G.game.worldObject = savedWeapons, savedPlayer, savedWorld
 end)
 
 T.test('armes du mod : le joueur en est propriétaire avant de les recevoir', function()
@@ -327,6 +372,7 @@ T.test('armes du mod : le joueur en est propriétaire avant de les recevoir', fu
 	end
 	_G.getPlayerActor = function() return player end
 	controller.playerWeaponGiven, controller.shotgunGiven, controller.bladeGiven = false, false, false
+	controller.features.katana, controller.features.zombie = true, true
 	controller:givePlayerLoadout()
 	controller:giveShotgun()
 	controller:giveBlade()

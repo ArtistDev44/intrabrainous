@@ -17,7 +17,8 @@ import sys
 
 MOD = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 PUBLISHABLE = {'ORIGINAL', 'CC0', 'PUBLIC_DOMAIN'}
-STATUSES = PUBLISHABLE | {'DERIVED_GAME', 'DERIVED_WORKSHOP', 'UNKNOWN'}
+# CC_BY : publiable à condition de citer l'auteur dans le jeu ; bloqué tant que l'auteur du mod n'a pas dit oui.
+STATUSES = PUBLISHABLE | {'CC_BY', 'DERIVED_GAME', 'DERIVED_WORKSHOP', 'UNKNOWN'}
 # Approuvé par l'auteur du mod le 25/12/2026 : l'image de présentation, faite avec un tableau du jeu.
 # L'accord vaut pour cette image exacte ; la moindre modification redemande son accord.
 EXCEPTIONS = {'preview.png': 'e7e5dfb953d82d80608ece5f9fd69249c088f733e1222b1d512269e5923add69'}

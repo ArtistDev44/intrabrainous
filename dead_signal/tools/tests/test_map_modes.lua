@@ -10,7 +10,7 @@ local controller = require('scripts/controller')
 
 _G.print = function() end
 local QUARANTINE, ANTIDOTE, OTHER = 'quarantine', 'antidote', 'iv2_map3'
-local IDS = { 'zombie', 'waves', 'scavenge', 'night', 'escape', 'infection', 'rising', 'minimap' }
+local IDS = { 'zombie', 'waves', 'scavenge', 'night', 'escape', 'infection', 'rising', 'minimap', 'katana' }
 
 local function newGame()
 	local env = { receivers = {}, registered = {}, played = {}, logs = {} }
@@ -233,6 +233,9 @@ local CASES = {
 	{ QUARANTINE, { 'scavenge' }, 'zombie waves infection rising' },
 	{ QUARANTINE, { 'minimap' }, 'zombie waves scavenge infection rising minimap' },
 	{ OTHER, { 'minimap' }, 'minimap' },
+	{ QUARANTINE, { 'katana' }, 'zombie waves scavenge infection rising katana' },
+	{ ANTIDOTE, { 'katana' }, 'zombie night infection rising katana' },
+	{ OTHER, { 'katana' }, 'katana' },
 	{ QUARANTINE, { 'night' }, 'zombie waves scavenge night infection rising' },
 	{ QUARANTINE, { 'escape' }, 'zombie escape infection rising' },
 	{ QUARANTINE, { 'infection', 'rising' }, 'zombie waves scavenge' },

@@ -23,7 +23,7 @@ Les lettres ci-dessous sont celles d'un clavier **AZERTY** avec les réglages d'
 | Ouvrir ou enfoncer une porte | Espace (escalader) | selon vos réglages |
 | Porte fermée : clouer une planche | E (interagir) | selon vos réglages |
 | Lunettes de vision nocturne | Tab | selon vos réglages |
-| Katana (avec le mod Katana) | troisième arme (touche 3) | selon vos réglages |
+| Katana (modificateur Katana) | troisième arme (touche 3) | selon vos réglages |
 
 ### SOURDINE et début guidé
 

@@ -173,15 +173,15 @@ T.test('playlist differee : chemins racine jeu, jamais de modDir absolu S:/', fu
 	}
 	_G.musicPlayback = {
 		PLAYLIST_TYPE = PT,
-		registerPlaylist = function(self, def) playlist = def end,
+		registerPlaylist = function(self, def) if def.name == 'ds_ambience' then playlist = def end end,
 	}
 	T.assertTrue(audio.registerPlaylist())
 	T.assertTrue(playlist ~= nil)
 	T.assertEqual(playlist.modDir, nil)
-	T.assertEqual(playlist.contents[PT.CALM][1],
-		'mods/dead_signal/files/music/ds_ambience_calm.ogg')
-	T.assertEqual(playlist.contents[PT.COMBAT][1],
-		'mods/dead_signal/files/music/ds_ambience_combat.ogg')
+	-- muette quel que soit l'état d'alerte : la musique vient de scripts/zombie_music.lua
+	for _, state in pairs(PT) do
+		T.assertEqual(playlist.contents[state][1], 'mods/dead_signal/files/music/ds_silence.ogg')
+	end
 	T.assertFalse(playlist.contents[PT.CALM][1]:match('^%a:') ~= nil)
 	audio.setModDirectory(nil)
 	_G.musicPlayback = nil

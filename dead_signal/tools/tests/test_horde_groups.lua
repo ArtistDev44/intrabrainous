@@ -489,21 +489,23 @@ T.test('un tir n attire pas plus de 4 rôdeurs à la fois', function()
 	T.assertTrue(moved >= 2 and moved <= 4, tostring(moved))
 end)
 
-T.test('ouïe mode zombie : zone 2500 px, un éveillé entend le tir (réception vanilla)', function()
+T.test('ouïe mode zombie : zone 2500 px ; en chasse, aucun bruit ne le détourne', function()
 	reset()
 	-- Valeurs verrouillées : mode zombie aligné sur le bruit du P320 vanilla
 	-- (noiseRadius 2500), autres modes sur le comportement historique (700 px).
 	T.assertEqual(config.horde.hearZone, 2500, 'mode zombie : bruit du P320 vanilla')
 	T.assertEqual(config.horde.hearZoneOther, 700, 'autres modes : inchangé')
-	-- Un zombie de vague déjà éveillé entend un tir du joueur à 2000 px : la
-	-- réception vanilla onHearSound s'exécute (avant : veto systématique).
+	-- Déjà en chasse, il court vers le joueur : le jeu l'enverrait là d'où le coup est parti.
 	local awake, awakeNpc = add(2000, 0, nil, 0)
 	awakeNpc:onHearSound(0, 0, 2500, 2, player, 0)
-	T.assertEqual(awakeNpc.vanillaHeard, true, 'tir à 2000 px entendu en mode zombie')
-	-- Au-delà de la zone, le bruit reste ignoré.
-	local far, farNpc = add(config.horde.hearZone + 50, 0, nil, 0)
+	T.assertEqual(awakeNpc.vanillaHeard, nil)
+	-- Aux aguets : un tir à 2000 px l'attire, au-delà de la zone il l'ignore.
+	local near, nearNpc = add(2000, 0, 'lurker', 0)
+	nearNpc:onHearSound(0, 0, 2500, 2, player, 0)
+	T.assertEqual(near.probe and near.probe.x, 0)
+	local far, farNpc = add(config.horde.hearZone + 50, 0, 'lurker', 0)
 	farNpc:onHearSound(0, 0, 2500, 2, player, 0)
-	T.assertEqual(farNpc.vanillaHeard, nil, 'au-delà de hearZone, toujours ignoré')
+	T.assertEqual(far.probe, nil, 'au-delà de hearZone, toujours ignoré')
 end)
 
 T.test('ouïe mode zombie : les bruits des autres zombies sont entendus aux aguets', function()

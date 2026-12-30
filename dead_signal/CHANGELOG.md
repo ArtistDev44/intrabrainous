@@ -2,6 +2,60 @@
 
 ## Non publié
 
+### Poursuite, armure, masque avec E, repère peint au sol (30/12/2026)
+
+- Un infecté attiré par un coup de feu vous attaque dès que vous êtes devant lui, même dans le noir. Avant,
+  il pouvait vous passer à côté pour aller jusqu'à l'endroit du tir. Celui qui vous poursuit déjà ne se
+  détourne plus vers un bruit.
+- L'armure du jeu protège des morsures : neuve, la plaque arrête 25 % des dégâts et de la contamination,
+  le kevlar 45 %, les deux ensemble 60 % ; abîmée, moins. La morsure l'use jusqu'à la briser. Les
+  griffures contaminent moins, leurs dégâts ne changent pas (`config.armorGuard`).
+- Lanceur : le jet du bras se voit venir. Le geste dure 1,6 s au lieu de 0,6 (il saisit son bras,
+  l'arrache, le brandit), la visée se fige 0,35 s avant le jet et le bras vole moins vite. La grappe
+  passe à 0,85 s. Il renonce si vous vous cachez avant l'arrachement ; une grenade éclair ou de gaz
+  l'interrompt.
+- Visière : le sang vert ne se pose plus là où un morceau de verre manque, ou pend si décroché qu'il
+  paraît absent. Une goutte qui arrive au bord longe le rebord en descendant et s'amasse au plus bas ;
+  ce que la tranche du verre a pris coule à son tour. Le sang lui-même est plus fin et translucide : on
+  voit la partie à travers.
+- Masque de rechange : il se prend avec la touche d'interaction (E), comme les filtres, et l'animation
+  du changement suit. Passer dessus ne le prend plus.
+- Le repère vers un masque ou un filtre est peint sur le sol, comme un pochoir usé : éclairé par les
+  lampes, sous les corps, teinté par la vision nocturne. Il reste à sa place quand vous bougez ; une autre
+  marque apparaît plus loin.
+- Un infecté tué alors qu'il est à terre (effondré, rampant, assommé, trébuché, endormi ou tombé d'un
+  mur) meurt là où il gît : il ne pivote plus sur lui-même, ne se redresse plus et ne change plus de
+  place, même si le coup lui arrache un membre.
+- Les infectés ne changent plus de place d'un coup : au contact, au relevé, après une morsure, à une
+  fenêtre, en quittant un siège ou contre une porte, ils glissent. Un relevé des sauts restants est
+  écrit au journal.
+
+### Musique du mode zombie (30/12/2026)
+
+- Avec le modificateur Vision nocturne : « Post Apocalyptic Wastelands » (Juhani Junkala), en boucle
+  pendant toute la partie, sans musique de tension par-dessus.
+- Sans lui : le silence. « Dark Ambience Loop » (Iwan Gabovitch) monte quand un infecté vous voit, tient
+  tant qu'on vous poursuit, puis retombe.
+- Les deux entrent et sortent en fondu, s'effacent à la mort, à la fin de la mission et dans les égouts
+  d'ANTIDOTE, qui gardent leur musique. Volumes et durées dans `config.music`.
+- Menu du mode zombie : « Infestation in the Control Room » (Joth).
+- Les anciennes boucles calme et combat du mod sont retirées. Les auteurs sont cités dans la fiche « Aide
+  des touches ».
+
+### Katana : un modificateur, avec du souffle et de l'usure (30/12/2026)
+
+- Le katana n'est plus donné d'office : c'est un modificateur, **Katana**, éteint par défaut, qui ne vaut
+  qu'en mode zombie. Coché, il s'ajoute à vos armes sur sa propre touche (mod « Katana » du Workshop ;
+  sans lui, un couteau de lancer). Une partie commencée avant garde le sien.
+- Souffle : 0,8 s entre deux coups. Après 4 coups d'affilée, Sean est essoufflé : 2 s entre deux coups,
+  geste plus lent, respiration courte. Tout revient après 4 s sans frapper.
+- Usure : 80 dégâts neuve, 45 après 40 coups portés, et elle ne tranche presque plus. Les tanks, le Blindé,
+  les portes et les murs l'usent deux fois plus. La lame s'ébrèche dans la main et sonne plus sourd. Elle
+  est neuve à chaque mission et toutes les 5 vagues.
+- Lame coincée : 15 % de chances sur un tank ou le Blindé, 1 s pour la dégager.
+- Cliquer deux fois de suite n'allonge plus la portée de toutes les armes (défaut du mod « Katana »).
+- L'épaulière de la tenue ne déborde plus sur la pointe du katana.
+
 ### Tourelles : des munitions à recharger (29/12/2026)
 
 - Les tourelles ne tirent plus sans fin. La mitraillette a 150 balles (une dizaine de classiques),

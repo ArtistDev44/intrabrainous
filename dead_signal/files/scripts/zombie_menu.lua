@@ -10,14 +10,14 @@
 --   gui/open_credits_button.lua : onClick(self, x, y, touche).
 --
 -- Le fond est peint chez le joueur à partir des images du menu du jeu (story_painter.lua),
--- rien n'en est livré. La musique est la boucle calme du mod (tools/generate_audio.py), au
+-- rien n'en est livré. La musique est « Infestation in the Control Room » (LICENSES.md), au
 -- volume « musique » du joueur.
 local asset_paths = require('scripts/asset_paths')
 
 local zombie_menu = {}
 
 zombie_menu.PLAYLIST = 'ds_menu'
-zombie_menu.TRACK = 'music/ds_ambience_calm.ogg'
+zombie_menu.TRACK = 'music/ds_music_menu.ogg'
 zombie_menu.IMAGE = 'ds_menu_zombie'
 zombie_menu.BUTTON = 'DSZombieModeButton'
 zombie_menu.BACKGROUND = { 9, 26, 20 }

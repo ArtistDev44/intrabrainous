@@ -98,7 +98,7 @@ local function makeFixture()
 	return f
 end
 
-T.test('boot sans mutator : map + huit déclarations, aucun require runtime', function()
+T.test('boot sans mutator : map + dix déclarations, aucun require runtime', function()
 	local f = makeFixture()
 	local api = bootstrap.new(f.deps)
 	api:start()
@@ -116,7 +116,7 @@ T.test('boot sans mutator : map + huit déclarations, aucun require runtime', fu
 	T.assertEqual(f.mapFiles[2], 'antidote.gdsmap')
 	T.assertEqual(f.mapDataCalls, 1)
 	T.assertEqual(api.getState().modDirectory, 'mock-mod-dir')
-	T.assertEqual(f.mutatorRegisterCalls, 9, 'un appel DOT par mutator')
+	T.assertEqual(f.mutatorRegisterCalls, 10, 'un appel DOT par mutator')
 	T.assertEqual(f.mutators.debug.display, 'Debug (god mode)')
 	T.assertFalse(api.isFeatureActive('debug'), 'décoché par défaut')
 	T.assertEqual(f.mutators.rising.display, 'Rising Dead')

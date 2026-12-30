@@ -9,8 +9,9 @@
 --
 -- Le filtre (config.gasmask.filter) s'encrasse avec le temps, plus vite en courant ou masque
 -- fêlé. Saturé, l'air ne se refait plus : souffle (gasmask_audio), voile sur le verre, puis
--- santé. Des filtres de rechange sont posés comme les masques ; on les prend avec l'invite
--- INTERACT du jeu (objectSelector:attemptInteract, enveloppé comme par boss_loot).
+-- santé. Des filtres de rechange sont posés comme les masques. Masques et filtres se prennent avec
+-- l'invite INTERACT du jeu (objectSelector:attemptInteract, enveloppé comme par boss_loot) :
+-- jamais en passant dessus.
 --
 -- Les coups sont lus sur la santé, image par image : toute source compte (griffes, crachat,
 -- explosion, morsure, attaque à repousser) sans accrocher chacune. Les petites pertes (infection,
@@ -545,24 +546,24 @@ local function nearest(px, py, list)
 	return best, bestD
 end
 
-local function pickUp(owner, player, px, py)
-	local c, mask = cfg(), run.mask
-	local i, d = nearest(px, py)
-	if not i or d > (c.pickupRadius or 22) then return false end
-	-- Un masque en bon état reste au sol : il servira plus tard.
-	if mask:protecting() and mask.integrity >= (c.swapBelow or 0.75) then return false end
-	table.remove(run.spots, i)
+--- Le masque au sol remplace celui du joueur, avec le geste (gasmask_swap).
+local function wearMask(player)
+	local mask = run.mask
 	swap.begin(mask, run.splats, player, reducedMotion())
 	mask:equip()
 	run.splats = {} -- un masque neuf est propre
-	run.stage = 'fine'
+	run.stage, run.filterStage, run.winded = 'fine', 'fine', nil
 	run.figures = {}
 	say('picked')
-	audio_director.play('ds_pickup_ammo')
-	return true
 end
 
--- --- Changer de filtre : l'invite du jeu --------------------------------------------------
+local function wearFilter()
+	run.mask:refilter()
+	run.filterStage, run.winded = 'fine', nil
+	say('filterPicked')
+end
+
+-- --- Changer de masque ou de filtre : l'invite du jeu -------------------------------------
 
 local function clearPrompt()
 	local prompt = run and run.prompt
@@ -573,6 +574,12 @@ local function clearPrompt()
 	end)
 end
 
+local function promptText()
+	if not run.offerMask then return tr('ds_filter_change', 'Change filter') end
+	if run.mask:protecting() then return tr('ds_mask_change', 'Change mask') end
+	return tr('ds_mask_take', 'Put on the mask')
+end
+
 local function showPrompt(spot)
 	if not spot then return clearPrompt() end
 	if not (gui and gui.create and game and game.addHUDElement and keyBinding) then return end
@@ -581,28 +588,29 @@ local function showPrompt(spot)
 		local prompt = gui.create('HUDKeyPrompt')
 		run.prompt = prompt
 		prompt:setCommand(keyBinding.COMMANDS.INTERACT)
-		prompt:setText(tr('ds_filter_change', 'Change filter'))
 		prompt:addDepth(playerActor.UI_PROMPTS_DEPTH)
 		game.addHUDElement(prompt)
 	end
-	if run.promptAt ~= spot then
-		run.promptAt = spot
+	local text = promptText()
+	if run.promptAt ~= spot or run.promptText ~= text then
+		run.promptAt, run.promptText = spot, text
+		run.prompt:setText(text)
 		run.prompt:setCenterObject(spot, gasmask.PROMPT_X, gasmask.PROMPT_Y)
 	end
 end
 
---- La touche d'interaction : le filtre proposé est pris.
+--- La touche d'interaction : le masque ou le filtre proposé est pris.
 function gasmask.interact()
 	local offer = run and run.offer
 	if not offer then return false end
-	for i, spot in ipairs(run.filters) do
+	local list = run.offerMask and run.spots or run.filters
+	for i, spot in ipairs(list) do
 		if spot == offer then
-			table.remove(run.filters, i)
+			table.remove(list, i)
 			run.offer = nil
-			run.mask:refilter()
-			run.filterStage, run.winded = 'fine', nil
 			clearPrompt()
-			say('filterPicked')
+			-- le masque à l'image suivante : le geste et le souffle partent ensemble (step)
+			if run.offerMask then run.taken = true else wearFilter() end
 			audio_director.play('ds_pickup_ammo')
 			return true
 		end
@@ -610,7 +618,7 @@ function gasmask.interact()
 	return false
 end
 
---- Avant le jeu, la touche va au filtre proposé ; sinon elle reste au jeu.
+--- Avant le jeu, la touche va au masque ou au filtre proposé ; sinon elle reste au jeu.
 local function hook()
 	local selector = objectSelector
 	if not selector or type(selector.attemptInteract) ~= 'function' then return end
@@ -634,11 +642,20 @@ local function unhook()
 	if run then run.hook = nil end
 end
 
---- Le filtre à portée, s'il vaut mieux que celui du masque.
+--- Le masque ou le filtre à portée, s'il vaut mieux que celui du joueur. Le masque d'abord : il
+-- vient avec son filtre. Rien pendant le geste.
 local function offer(px, py)
-	local mask = run.mask
+	local c, mask = cfg(), run.mask
 	local f = mask:filterConfig()
-	run.offer = nil
+	run.offer, run.offerMask = nil, nil
+	if swap.getState() then return nil end
+	if not mask:protecting() or mask.integrity < (c.swapBelow or 0.95) then
+		local i, d = nearest(px, py)
+		if i and d <= (c.pickupRadius or 36) then
+			run.offer, run.offerMask = run.spots[i], true
+			return run.offer
+		end
+	end
 	if f and mask:protecting() and mask.filter < (f.swapBelow or 0.8) then
 		local i, d = nearest(px, py, run.filters)
 		if i and d <= (f.pickupRadius or 36) then run.offer = run.filters[i] end
@@ -784,7 +801,10 @@ local function step(owner, dt)
 
 	swap.update(dt, frozen)
 	if not frozen then
-		if not run.delay then pickUp(owner, player, px, py) end
+		if run.taken then
+			run.taken = nil
+			wearMask(player)
+		end
 		visor_spores.update(mask, dt, px, py) -- avant : l'usure du filtre en dépend
 		mask:breathe(dt, sprinting(player, px, py))
 		if mask.air < 0.35 and not run.winded and not mask:saturated() then

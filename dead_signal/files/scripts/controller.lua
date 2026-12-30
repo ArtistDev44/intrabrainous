@@ -90,7 +90,9 @@ local dialogue_silence = require('scripts/dialogue_silence') -- mode zombie : di
 local intro = require('scripts/intro')
 local ending = require('scripts/ending')
 local equipment = require('scripts/equipment')
-local blade = require('scripts/blade') -- katana du mod « Katana », troisième arme
+local blade = require('scripts/blade') -- modificateur Katana : la lame en arme de plus
+local katana = require('scripts/katana') -- son souffle, son usure
+local zombie_music = require('scripts/zombie_music') -- vision nocturne : nappe ; sinon silence, puis tension
 local map_repairs = require('scripts/map_repairs')
 local campaign = require('scripts/campaign')
 local broken_doors = require('scripts/broken_doors')
@@ -159,9 +161,9 @@ controller.waveDirectional = false
 controller.waveAngle = nil
 controller.modDirectory = nil
 local FEATURES = { minimap = true, scavenge = true, zombie = true, waves = true, night = true, escape = true, infection = true,
-	rising = true, debug = true }
+	rising = true, debug = true, katana = true }
 controller.features = { zombie = false, waves = false, night = false, escape = false, infection = false,
-	rising = false, debug = false, scavenge = false, minimap = false }
+	rising = false, debug = false, scavenge = false, minimap = false, katana = false }
 if hud.setProbes then
 	hud.setProbes(function() return controller.features.zombie == true end,
 		function() return controller.playerDead == true end)
@@ -323,7 +325,9 @@ function controller:ensureHorde()
 				if z then run_report.hurt(z.category) zombie_talk.onHit(self) end
 				if z then require('scripts/visor_signs').struck(attacker) end -- d'où vient le coup
 				-- SOURDINE : seule la morsure contamine (scripts/bite.lua)
-				if z and self.infection and not self:biteOnly() then self.infection:onScratch(z.category) end
+				if z and self.infection and not self:biteOnly() then
+					self.infection:onScratch(z.category, require('scripts/armor_guard').factor(player))
+				end
 				if not self.horde then return end
 				-- Seuls les vrais impacts de nos zombies ajoutent une pile ; une
 				-- attaque manquée ne passe jamais par player:onHitMelee.
@@ -464,7 +468,7 @@ function controller:onDetected(z, reason)
 	if not z or not z.senses or self:isPlayerDead() then return false end
 	-- un ancien ne voit pas ('hold' : la colle ne le met pas non plus en alerte)
 	if z.elder and reason ~= 'contact' then return 'hold' end
-	if reason ~= 'contact' then
+	if reason ~= 'contact' and reason ~= 'devant' then
 		local npc = z.actor
 		local ok, seen = pcall(function() return npc:getEnemyInSight() end)
 		if not ok or not seen then return false end
@@ -613,6 +617,7 @@ function controller:setupDormantHearing(z, player)
 			-- Endormi au loin : un cri de hurleur le tire de là, sauf s'il est en réserve.
 			-- retenu : si une porte l'arrête, il y va par une fenêtre
 			nself.__dsHeard = { x = x, y = y, at = self.gameTime or 0 }
+			if not nself.__dsDormant and self:noticesPlayer(z, true) then return false end
 			if not nself.__dsDormant or far_sleep.stir(self, z) then self:investigate(z, x, y) end
 			return false -- le jeu ajouterait son délai, son soupçon et son regard autour
 		end
@@ -623,18 +628,10 @@ function controller:setupDormantHearing(z, player)
 			z.goalX, z.goalY, z.lastSeen = x, y, self.gameTime or 0
 			return false
 		end
-		-- Déjà éveillé. Hors mode zombie, aucun bruit (tir compris) ne doit
-		-- déclencher la suspicion/enquête vanilla ni remplacer la destination du
-		-- joueur ; ce veto ne dépend pas de la disponibilité de la horde. En mode
-		-- zombie, la réception vanilla onHearSound est rétablie dans la limite de
-		-- la zone d'ouïe : le pilote de chasse (driveChase, reassertDirectChase)
-		-- continue d'imposer la destination du joueur.
-		if z.dormant ~= true then
-			if self:zombieHearingIsVanilla(z) then
-				return self:hearsNoise(nself, x, y, emitter, soundType, z) and true or false
-			end
-			return false
-		end
+		-- Déjà éveillé : il court vers le joueur. Aucun bruit, tir compris, ne remplace cette
+		-- destination : le jeu l'enverrait là d'où le coup est parti, et le cache de cellule ne
+		-- la réécrivait qu'au prochain pas du joueur. Ne dépend pas de la horde.
+		if z.dormant ~= true then return false end
 		local horde = self:ensureHorde()
 		if not horde then return true end
 		if horde:isAwake(nself) then return false end
@@ -660,6 +657,30 @@ function controller:investigate(z, x, y)
 	horde_ai.glueSetDestCached(z.actor, x, y, true)
 end
 
+--- Un zombie en route vers un bruit, ou qui vient de perdre le joueur, l'attaque s'il l'a
+-- devant lui, même dans le noir : la vue du jeu dépend de la lumière, il passait à côté de
+-- Sean pour aller là où le coup était parti. Au calme à son poste, seule la vue du jeu compte.
+-- @param facing il se tourne vers un bruit : son regard n'a pas de cône
+-- @return true si la chasse commence
+function controller:noticesPlayer(z, facing)
+	local c, npc, now = config.horde.alerted or {}, z.actor, self.gameTime or 0
+	if now < (z.nextNotice or 0) or npc.__dsDown or z.elder or z.held or self:isPlayerDead() then return false end
+	z.nextNotice = now + (c.every or 0.15)
+	local px, py = self:getPlayerPos()
+	local x, y = horde_ai.canonicalPlayerPos(npc)
+	if not (px and x) then return false end
+	-- SOURDINE se joue dans l'ombre : il faut l'avoir presque au contact
+	local range = sourdine.isMap(self.currentMapID) and (c.near or 130)
+		or (c.range or 420) * game_mods.visionMult()
+	local view = { range = range, touch = math.min(c.near or 130, range),
+		halfFov = facing and math.pi or math.rad((c.fov or 200) / 2) }
+	if not horde_ai.inSightCone(x, y, horde_ai.viewAngle(npc), px, py, view)
+		or horde_ai.glueClearLine(npc, x, y, px, py, getPlayerActor and getPlayerActor() or nil) ~= true then
+		return false
+	end
+	return self:onDetected(z, 'devant') == true
+end
+
 --- Zombies aux aguets : le joueur vu est chassé dès cette image, sans jauge de
 -- détection ; une fouille finie ou sans chemin rend aussitôt le repos.
 function controller:updateSenses()
@@ -669,6 +690,7 @@ function controller:updateSenses()
 		if npc and z.senses and not npc.__dsDormant then
 			local ok, seen = pcall(function() return npc:getEnemyInSight() end)
 			if ok and seen then self:onDetected(z, 'vue') end
+			if z.senses and (z.probe or now < (z.wary or 0)) then self:noticesPlayer(z) end
 		end
 		local probe = z.probe
 		if probe and npc then
@@ -1006,8 +1028,10 @@ function controller:updateSpitters(dt)
 	if not self.spitter then
 		self.spitter = spitter.get(config.spitter, {
 			onWindup = function(_, _, npc, kind)
-				audio_director.playAt(kind == 'arm' and 'ds_fung_rip' or 'ds_fung_pluck', npc)
+				-- le bras : un effort d'abord, l'arrachement quand il cède
+				audio_director.playAt(kind == 'arm' and 'ds_external_retch_spitter' or 'ds_fung_pluck', npc)
 			end,
+			onTear = function(_, _, npc) audio_director.playAt('ds_fung_rip', npc) end,
 			onSpit = function(_, _, npc) audio_director.playAt('ds_fung_whoosh', npc) end,
 			onSplash = function(x, y, _, kind)
 				audio_director.play(kind == 'bunch' and 'ds_fung_burst' or 'ds_fung_thud', x, y)
@@ -2735,26 +2759,36 @@ end
 -- convertis et boss compris. Exclus : les zombies qui
 -- n'ont pas repéré le joueur (égorgement dans le dos), les corps à terre, et le
 -- temps d'une mise à mort, où le jeu superpose exprès les deux corps.
-function controller:updateContactDistance()
+-- self.contactAt dit à scripts/pace.lua que c'est fait : une seule séparation par zombie.
+function controller:updateContactDistance(dt)
 	local player = getPlayerActor and getPlayerActor() or nil
 	if not player then return end
 	local state = player.getState and player:getState()
 	local id = type(state) == 'table' and tostring(state.id) or ''
 	if id:find('chok') or id:find('kill') or id:find('finish') then return end
 	local px, py = self:getPlayerPos()
+	dt = dt or 1 / 60
+	-- la vitesse du joueur : il avance dans un zombie, qui recule d'autant ; déplacé d'un coup
+	-- (scène, escalier), elle ne vaut rien
+	local last, pvx, pvy = self.contactFrom, 0, 0
+	if last and px and dt > 0 and math.abs(px - last[1]) + math.abs(py - last[2]) < 60 then
+		pvx, pvy = (px - last[1]) / dt, (py - last[2]) / dt
+	end
+	self.contactFrom, self.contactAt = px and { px, py } or nil, self.gameTime
 	local close = {}
 	for _, z in ipairs(near_zombies.list(self)) do
 		local npc = z.actor
-		if npc and not self:isDormantZombie(z) and not npc.__dsSenses
-			and not npc.dead and not npc.unconscious and not npc.__dsDown
-			and not horde_ai.isPhysicalState(horde_ai.stateID(npc)) then
-			local ok, err = pcall(horde_ai.glueKeepApart, npc, px, py, global_mode.isWalkable)
-			if not ok then dlog('distance au contact : ' .. tostring(err)) end
+		if horde_ai.keepsContact(self, z) and not pace.holdsPlace(npc) then
+			local ok, moved, mx, my = pcall(horde_ai.glueKeepApart, npc, px, py, global_mode.isWalkable,
+				dt, pvx, pvy)
+			if not ok then dlog('distance au contact : ' .. tostring(moved)) end
+			-- en plein élan : sa place tenue recule avec lui
+			if ok and moved then zombie_anim.shift(npc, mx, my) end
 			-- celui qui enfonce une porte ou prend son élan garde sa place
 			if not z.doorGoal and not zombie_anim.locked(npc) then close[#close + 1] = npc end
 		end
 	end
-	local ok, err = pcall(horde_ai.glueShoulder, close, px, py, global_mode.isWalkable)
+	local ok, err = pcall(horde_ai.glueShoulder, close, px, py, global_mode.isWalkable, dt)
 	if not ok then dlog('place au contact : ' .. tostring(err)) end
 end
 
@@ -3101,6 +3135,7 @@ end
 function controller:calmZombie(z)
 	z.senses, z.tracks, z.sees = true, nil, nil
 	z.goalX, z.goalY, z.physicalSince = nil, nil, nil
+	z.wary = (self.gameTime or 0) + (config.horde.alerted and config.horde.alerted.wary or 8)
 	if self.aiTracker then self.aiTracker:forget(z.actor) end
 	self:setZombiePace(z.actor, z.category, z.wave, false)
 	horde_ai.glueCalm(z.actor)
@@ -3113,7 +3148,7 @@ end
 -- réveillent sur blessure, sur vue (updateSight) ou sur un tir (rôdeurs). Les
 -- zombies aux aguets appartiennent à l'IA du jeu jusqu'à leur détection.
 function controller:updateHorde(dt)
-	self:updateContactDistance()
+	self:updateContactDistance(dt)
 	local horde = self:ensureHorde()
 	if not horde then return end
 	local now = self.gameTime or 0
@@ -3316,6 +3351,8 @@ function controller:update(dt)
 	ending.update(self, dt)
 	equipment.update(function() self:adoptLoadout() end)
 	self:keepBlade(dt)
+	katana.update(self, dt)
+	zombie_music.update(self, dt)
 	local debugOk, debugErr = pcall(debug_mode.update, self, dt)
 	if not debugOk then self:dbg('debugmode', 'mode debug ERREUR: ' .. tostring(debugErr), true) end
 	special_waves.update(self, dt)
@@ -3326,6 +3363,7 @@ function controller:update(dt)
 	require('scripts/hud_quiet').update() -- mode zombie : ni aides de tir et de lunettes, ni munitions
 	require('scripts/mission_quiet').update(self, dt) -- missions : aucune indication tant qu'il reste un zombie
 	self:syncPlayerLook() -- tenue de survivant : avant le dessin de cette frame
+	player_outfit.setEdge(katana.stage()) -- et la lame qu'il tient, ébréchée
 	self:updateAmbientOverlay(dt)
 	self:updateDarkness(dt)
 	require('scripts/zone_mood').update(self, dt) -- mode zombie : lumières par zone
@@ -3626,6 +3664,7 @@ function controller:update(dt)
 				hud.message(string.format((_T and _T('ds_msg_wave_cleared', 'Vague %d terminee') or 'Vague %d terminee'), ev.wave), 3)
 			end
 			audio_director.play('ds_wave_end')
+			katana.waveEnded(ev.wave)
 		elseif ev.type == 'intermission_start' then
 			dlog('intermission (' .. config.waves.intermissionTime .. 's)')
 			self:spawnSupplyDrop()
@@ -3864,7 +3903,7 @@ end
 --   map QUARANTAINE (config.isQuarantineMap : 'quarantine' ou 'quarantine_usine')
 --                    -> mode QUARANTAINE (directeur de vagues)
 --   autre map + mod actif -> MODE GLOBAL (conversion zombies, ambiance,
---                            flux continu, caisses a risque, lame immediate)
+--                            flux continu, caisses a risque)
 --   pas de world (menu)   -> aucun mode
 function controller:onMapLoaded()
 	local mapID = nil
@@ -3978,6 +4017,8 @@ function controller:teardownMode()
 	bite.reset() -- avant zombie_anim.reset : il rend le joueur et le dessin du zombie
 	shove.reset()
 	pace.reset()
+	katana.stop()
+	zombie_music.reset()
 	require('scripts/recoil').reset()
 	window_vault.reset() -- personne ne reste en plein saut
 	require('scripts/stomp').reset()
@@ -4268,7 +4309,7 @@ function controller:startQuarantineMode(mapID)
 	-- même si startGlobalMode a déjà équipé le couteau avant ce chargement.
 	self:equipPlayerLoadout()
 	self:neutralizeSlomo()
-	-- La map statique ne référence plus ds_ambience : cette activation n'a
+	-- La liste du mod, muette (scripts/zombie_music.lua). Cette activation n'a
 	-- lieu que lorsque le mutator a chargé le runtime et enregistré la playlist.
 	global_mode.applyAmbiance()
 	dlog('mode quarantine initialise — etat=' .. self.director.state)
@@ -4569,22 +4610,22 @@ function controller:onEscaped()
 	end
 end
 
---- Lame immediate : le katana du mod « Katana » en troisième arme (scripts/blade.lua),
--- sinon le couteau de lancer, seule lame du jeu (attaque « stab » et lancer).
+--- Modificateur Katana, éteint par défaut, en mode zombie seulement : le katana du mod
+-- « Katana » en arme de plus (scripts/blade.lua), sinon le couteau de lancer, seule lame du jeu.
 function controller:giveBlade()
 	local gcfg = config.global
-	if not (gcfg and gcfg.bladeImmediate and gcfg.bladeWeaponID) then return end
+	if not (self.features.katana and self.features.zombie and gcfg and gcfg.bladeWeaponID) then return end
 	local player = getPlayerActor()
 	if not player then return end
-	local katana = blade.ensure(player)
-	if katana then
+	local weapon = blade.ensure(player)
+	if weapon then
 		if not self.bladeGiven then
 			if not (hud.isZombie and hud.isZombie()) then
 				hud.message(_T and _T('ds_msg_blade_given', 'Lame equipee ( mêlée silencieuse )')
 					or 'Blade equipped', 3)
 			end
 		end
-		self.bladeWeapon, self.bladeGiven = katana, true
+		self.bladeWeapon, self.bladeGiven = weapon, true
 		return
 	end
 	if self.bladeGiven then return end
@@ -4620,13 +4661,13 @@ function controller:keepBlade(dt)
 	self.bladeTimer = (self.bladeTimer or 0) - dt
 	if self.bladeTimer > 0 then return end
 	self.bladeTimer = 0.5
-	local gcfg = config.global
-	if not (gcfg and gcfg.bladeImmediate) or self.playerDead or equipment.isOpen()
-		or not (self.features.zombie or self.features.waves)
+	if self.playerDead or equipment.isOpen()
 		or (loadoutSelectionMenu and loadoutSelectionMenu.loadoutMenuOpen) then return end
 	local ok, player = pcall(getPlayerActor)
-	local katana = ok and player and blade.ensure(player)
-	if katana then self.bladeWeapon, self.bladeGiven = katana, true end
+	if not (ok and player) then return end
+	if not (self.features.katana and self.features.zombie) then return blade.untangle(player) end
+	local weapon = blade.ensure(player)
+	if weapon then self.bladeWeapon, self.bladeGiven = weapon, true end
 end
 
 --- Installe le hook par frame.
@@ -4646,6 +4687,7 @@ function controller:installUpdateHook()
 		if not ok then
 			dlog('ERREUR update: ' .. tostring(err))
 		end
+		require('scripts/jump_watch').update(selfRef, dt) -- infectés qui changent de place d'un coup
 		probe:finish(tracked)
 		run_report.update(selfRef, probe)
 		if selfRef.bench then selfRef.bench.update(selfRef) end

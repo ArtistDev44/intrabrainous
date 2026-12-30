@@ -1,4 +1,6 @@
--- DEAD SIGNAL — le katana du mod « Katana » (Workshop 3489887638) en troisième arme.
+-- DEAD SIGNAL — le katana du mod « Katana » (Workshop 3489887638) en arme de plus : le
+-- modificateur Katana, éteint par défaut (scripts/bootstrap.lua), en mode zombie seulement. Son
+-- souffle et son usure : scripts/katana.lua.
 -- Rien n'est copié de ce mod : on demande au jeu l'arme qu'il a enregistrée. Sans lui,
 -- blade.ensure rend nil et le mod garde le couteau de lancer.
 --
@@ -122,6 +124,28 @@ function blade.ensure(player)
 		dlog('ÉCHEC : ' .. blade.failure)
 	end
 	return nil
+end
+
+--- Le katana tenu en plus des deux armes, ou nil : absent, ou choisi au menu comme arme principale.
+function blade.second(player)
+	local id = blade.id()
+	for _, weapon in ipairs(id and player and player.weapons or {}) do
+		if weapon.keyType == KEY_TYPE and weapon.id == id then return weapon end
+	end
+end
+
+--- Modificateur éteint : rien n'est donné, et un katana choisi au menu reste l'arme principale
+-- que son mod a prévue. Deux armes principales à la fois (partie commencée quand le katana
+-- était donné d'office, fusil offert par une vague) : la seconde n'aurait pas de touche, le
+-- katana lui rend la sienne.
+function blade.untangle(player)
+	local ok, held = pcall(function() return player:getWeaponByID(blade.id()) end)
+	if not (ok and held) or held.keyType == KEY_TYPE or not (weapons and weapons.KEY_TYPE) then return end
+	for _, weapon in ipairs(player.weapons or {}) do
+		if weapon ~= held and weapon:getKeyType() == weapons.KEY_TYPE.PRIMARY then
+			return blade.ensure(player)
+		end
+	end
 end
 
 return blade
